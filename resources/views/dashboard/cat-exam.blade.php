@@ -1,43 +1,91 @@
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
     <title>CAT Ujian: {{ $tryout->title }} - Forecasting Academy</title>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ asset('dashboard/css/cat-exam.css') }}">
+    <link rel="icon" href="{{ asset('assets/Logo_FAC.png') }}" type="image/png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="{{ asset('assets-dashboard/css/cat-exam.css') }}">
 </head>
-<body>
+
+<body class="cat-protected-body" oncontextmenu="return false;">
+
+    <!-- Pesan Khusus Anti-Print (Hanya tampil jika user memaksa Print / Save PDF) -->
+    <div class="print-blocker-notice">
+        <h2>🚫 Akses Cetak Diblokir</h2>
+        <p>Dokumen soal ujian CAT Forecasting Academy dilindungi hak cipta dan tidak diperbolehkan untuk dicetak atau
+            disimpan sebagai PDF.</p>
+    </div>
+
+    <!-- Container Toast Notifikasi Modern (Pengganti alert() browser yang kaku) -->
+    <div id="cat-toast-container" class="cat-toast-container" aria-live="polite"></div>
+
+    <!-- Tirai Privasi Anti-Screenshot / Anti-Inspect / Pindah Tab -->
+    <div id="cat-privacy-curtain" class="cat-privacy-curtain">
+        <div class="curtain-card">
+            <div class="curtain-icon">🛡️</div>
+            <h2 id="curtain-title">Layar Ujian Dilindungi</h2>
+            <p id="curtain-msg">
+                Sistem mendeteksi upaya keluar dari halaman ujian, tangkapan layar, atau pembukaan alat pengembang
+                (Inspect Element).
+            </p>
+            <div class="curtain-violation-badge" id="curtain-violation-badge">
+                Peringatan Keamanan: 1x
+            </div>
+            <button type="button" id="btn-resume-curtain" class="btn-curtain-resume" onclick="dismissPrivacyCurtain()">
+                Kembali ke Ruang Ujian
+            </button>
+        </div>
+    </div>
 
     <!-- =====================================================================
          TAHAP 1: HALAMAN PENJELASAN / BRIEFING TRYOUT SEBELUM MULAI
          ===================================================================== -->
     <div id="screen-briefing" class="briefing-wrapper">
         <div class="briefing-container">
-            <!-- Header Navigasi Kembali -->
             <div class="briefing-topbar">
                 <a href="{{ url('/dashboard') }}" class="btn-back-dash">
-                    ← Kembali ke Dashboard Peserta
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M19 12H5M12 19l-7-7 7-7" />
+                    </svg>
+                    <span>Kembali ke Dashboard</span>
                 </a>
                 <div class="brand-pill">
-                    <span class="dot-live"></span> COMPUTER ASSISTED TEST (CAT) — FORECASTING ACADEMY
+                    <span class="dot-live"></span>
+                    <span>CAT SYSTEM • FORECASTING ACADEMY</span>
                 </div>
             </div>
 
-            <!-- Kartu Utama Penjelasan Tryout -->
             <div class="briefing-card">
                 <div class="bc-header">
-                    <div>
-                        <span class="bc-badge">{{ $tryout->program_name ?? 'Program Kedinasan & SKD' }} • Kode: {{ $tryout->code ?? 'TO-CAT' }}</span>
+                    <div class="bc-header-text">
+                        <div class="bc-badges-row">
+                            <span class="bc-badge">{{ $tryout->program_name ?? 'Program Kedinasan & SKD' }}</span>
+                            <span class="bc-code-pill">Kode: {{ $tryout->code ?? 'TO-CAT' }}</span>
+                        </div>
                         <h1 class="bc-title">{{ $tryout->title }}</h1>
-                        <p class="bc-subtitle">Harap baca seluruh informasi dan petunjuk pengerjaan tryout di bawah ini dengan seksama sebelum menekan tombol mulai.</p>
+                        <p class="bc-subtitle">Baca informasi paket dan mekanisme pengerjaan di bawah ini dengan seksama
+                            sebelum memulai waktu hitung mundur.</p>
                     </div>
                     <div class="bc-emblem">
-                        <div class="cat-badge-logo">
+                        <img src="{{ asset('assets/Logo_FAC.png') }}" alt="Forecasting Academy" class="bc-logo-img"
+                            draggable="false"
+                            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                        <div class="cat-badge-logo" style="display: none;">
                             <span>SISTEM</span>
                             <strong>CAT</strong>
-                            <small>STANDAR BKN</small>
+                            <small>STANDARD</small>
                         </div>
                     </div>
                 </div>
@@ -45,107 +93,130 @@
                 <!-- Ringkasan Data Peserta & Spesifikasi Ujian -->
                 <div class="bc-info-grid">
                     <div class="info-box">
-                        <span class="ib-label">Nomor Peserta</span>
-                        <strong class="ib-val">{{ 1000 + ($user->id ?? 1) }}</strong>
+                        <div class="ib-icon ib-slate">🪪</div>
+                        <div>
+                            <span class="ib-label">Nomor Peserta</span>
+                            <strong class="ib-val">{{ 1000 + ($user->id ?? 1) }}</strong>
+                        </div>
                     </div>
                     <div class="info-box">
-                        <span class="ib-label">Nama Peserta Ujian</span>
-                        <strong class="ib-val">{{ strtoupper($user->name ?? 'PESERTA UJIAN') }}</strong>
+                        <div class="ib-icon ib-indigo">👤</div>
+                        <div>
+                            <span class="ib-label">Nama Peserta</span>
+                            <strong
+                                class="ib-val text-truncate">{{ strtoupper($user->name ?? 'PESERTA UJIAN') }}</strong>
+                        </div>
                     </div>
                     <div class="info-box highlight-blue">
-                        <span class="ib-label">Batas Waktu Ujian</span>
-                        <strong class="ib-val">{{ $tryout->duration_minutes ?? 30 }} Menit</strong>
+                        <div class="ib-icon ib-blue">⏱️</div>
+                        <div>
+                            <span class="ib-label">Batas Waktu</span>
+                            <strong class="ib-val">{{ $tryout->duration_minutes ?? 30 }} Menit</strong>
+                        </div>
                     </div>
                     <div class="info-box highlight-cyan">
-                        <span class="ib-label">Total Jumlah Soal</span>
-                        <strong class="ib-val">{{ $tryout->total_questions ?? 40 }} Butir Soal</strong>
+                        <div class="ib-icon ib-cyan">📝</div>
+                        <div>
+                            <span class="ib-label">Jumlah Soal</span>
+                            <strong class="ib-val">{{ $tryout->total_questions ?? 40 }} Butir</strong>
+                        </div>
                     </div>
                 </div>
 
-                <!-- Tabel Struktur Kategori & Passing Grade (Jika ada di tryout_category_rules) -->
-                @if($rules->count() > 0)
-                <div class="bc-section">
-                    <h3 class="sec-heading">📊 Komposisi Kategori Soal & Nilai Ambang Batas (Passing Grade)</h3>
-                    <div class="table-wrap">
-                        <table class="briefing-table">
-                            <thead>
-                                <tr>
-                                    <th>Urutan Pengerjaan</th>
-                                    <th>Kategori Materi</th>
-                                    <th>Jumlah Soal Tampil</th>
-                                    <th>Passing Grade</th>
-                                    <th>Sistem Pengacakan</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach($rules as $idx => $rule)
-                                <tr>
-                                    <td><span class="order-pill">Bagian {{ $idx + 1 }}</span></td>
-                                    <td><strong>{{ $rule->category }}</strong></td>
-                                    <td><strong>{{ $rule->display_quota }} Soal</strong></td>
-                                    <td><span class="pg-badge">{{ $rule->passing_grade }} Poin</span></td>
-                                    <td>{{ ($rule->is_randomized ?? true) ? '🔀 Soal Diacak Otomatis' : '📋 Berurutan' }}</td>
-                                </tr>
-                                @endforeach
-                            </tbody>
-                        </table>
+                <!-- Tabel Struktur Kategori & Passing Grade -->
+                @if ($rules->count() > 0)
+                    <div class="bc-section">
+                        <h3 class="sec-heading">📊 Komposisi Materi & Ambang Batas (Passing Grade)</h3>
+                        <div class="table-wrap">
+                            <table class="briefing-table">
+                                <thead>
+                                    <tr>
+                                        <th>Urutan</th>
+                                        <th>Kategori</th>
+                                        <th>Jumlah Soal</th>
+                                        <th>Passing Grade</th>
+                                        <th>Pengacakan</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach ($rules as $idx => $rule)
+                                        <tr>
+                                            <td><span class="order-pill">Bagian {{ $idx + 1 }}</span></td>
+                                            <td><strong>{{ $rule->category }}</strong></td>
+                                            <td><strong>{{ $rule->display_quota }} Soal</strong></td>
+                                            <td><span class="pg-badge">{{ $rule->passing_grade }} Poin</span></td>
+                                            <td>{{ $rule->is_randomized ?? true ? '🔀 Acak Otomatis' : '📋 Berurutan' }}
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
-                </div>
                 @endif
 
-                <!-- Petunjuk & Tata Tertib Pengerjaan CAT -->
+                <!-- Petunjuk & Tata Tertib -->
                 <div class="bc-section">
-                    <h3 class="sec-heading">📌 Petunjuk & Mekanisme Pengerjaan CAT</h3>
+                    <h3 class="sec-heading">📌 Panduan & Tata Tertib CAT</h3>
                     <div class="rules-grid">
                         <div class="rule-item">
                             <div class="ri-icon bg-emerald">1</div>
                             <div>
-                                <h4>Tombol "Simpan dan Lanjutkan"</h4>
-                                <p>Pilih salah satu opsi jawaban (<strong>A, B, C, D, atau E</strong>), lalu klik tombol <strong>Simpan dan Lanjutkan</strong> untuk mengunci jawaban. Kotak nomor soal di sebelah kanan akan berubah menjadi <strong class="txt-green">HIJAU</strong> beserta huruf jawaban Anda.</p>
+                                <h4>Simpan & Lanjutkan</h4>
+                                <p>Pilih opsi <strong>A–E</strong> lalu tekan <strong>Simpan & Lanjutkan</strong>. Nomor
+                                    soal berubah <strong class="txt-green">Hijau</strong> disertai huruf jawaban Anda.
+                                </p>
                             </div>
                         </div>
                         <div class="rule-item">
                             <div class="ri-icon bg-rose">2</div>
                             <div>
-                                <h4>Tombol "Lewatkan soal ini"</h4>
-                                <p>Jika Anda belum yakin atau ingin melewati soal, klik <strong>Lewatkan soal ini</strong>. Kotak nomor soal akan tetap berwarna <strong class="txt-red">MERAH (Belum Dijawab)</strong> dan Anda dapat kembali ke nomor tersebut kapan saja.</p>
+                                <h4>Lewatkan / Tandai Ragu</h4>
+                                <p>Gunakan <strong>Lewatkan</strong> untuk berpindah tanpa mengunci jawaban (<strong
+                                        class="txt-red">Merah</strong>), atau aktifkan <strong>Ragu-ragu</strong>
+                                    (<strong class="txt-amber">Kuning</strong>).</p>
                             </div>
                         </div>
                         <div class="rule-item">
                             <div class="ri-icon bg-blue">3</div>
                             <div>
-                                <h4>Analisis Kecepatan per Soal (Diagnostic)</h4>
-                                <p>Sistem mencatat waktu yang Anda habiskan pada setiap butir soal secara otomatis untuk memetakan sub-topik mana yang <strong>Unggul</strong>, <strong>Cukup</strong>, atau <strong>Lemah</strong>.</p>
+                                <h4>Pelacakan Diagnostic Otomatis</h4>
+                                <p>Kecepatan pengerjaan per butir soal direkam otomatis untuk memetakan kompetensi
+                                    <strong>Unggul, Cukup,</strong> atau <strong>Lemah</strong>.</p>
                             </div>
                         </div>
                         <div class="rule-item">
                             <div class="ri-icon bg-amber">4</div>
                             <div>
-                                <h4>Perhitungan Waktu Mundur</h4>
-                                <p>Waktu ujian langsung berjalan setelah Anda menekan konfirmasi mulai. Jika waktu mencapai <strong>00:00:00</strong>, sistem otomatis menyimpan seluruh jawaban dan mengakhiri sesi ujian.</p>
+                                <h4>Mode Proteksi Ujian Aktif</h4>
+                                <p>Halaman ini dilindungi fitur anti-salin, anti-inspect, dan deteksi pindah tab. Tetap
+                                    fokus di layar ujian hingga waktu berakhir.</p>
                             </div>
                         </div>
                     </div>
 
-                    @if(!empty($tryout->instruction))
-                    <div class="custom-instruction-box">
-                        <strong>Catatan Khusus Paket Tryout Ini:</strong>
-                        <p>{{ $tryout->instruction }}</p>
-                    </div>
+                    @if (!empty($tryout->instruction))
+                        <div class="custom-instruction-box">
+                            <strong>💡 Catatan Khusus Paket Tryout:</strong>
+                            <p>{{ $tryout->instruction }}</p>
+                        </div>
                     @endif
                 </div>
 
                 <!-- Footer Action Briefing -->
                 <div class="bc-footer">
                     <div class="status-ready-note">
-                        @if($activeAttempt)
-                            ⚠️ <span>Anda memiliki sesi ujian yang sedang berjalan. Klik tombol di samping untuk melanjutkan sisa waktu Anda.</span>
+                        @if ($activeAttempt)
+                            <span class="status-dot warn"></span>
+                            <span>Anda memiliki sesi ujian yang sedang berjalan. Klik tombol untuk melanjutkan sisa
+                                waktu.</span>
                         @else
-                            ✅ <span>Pastikan koneksi internet stabil sebelum memulai simulasi CAT.</span>
+                            <span class="status-dot ok"></span>
+                            <span>Pastikan koneksi internet stabil dan notifikasi perangkat tidak mengganggu.</span>
                         @endif
                     </div>
                     <button type="button" class="btn-start-tryout" onclick="openConfirmStartModal()">
-                        {{ $activeAttempt ? '▶️ Lanjutkan Ujian Sekarang' : '🚀 Mulai Kerjakan Tryout' }}
+                        <span>{{ $activeAttempt ? '▶️ Lanjutkan Ujian Sekarang' : '🚀 Mulai Kerjakan Tryout' }}</span>
                     </button>
                 </div>
             </div>
@@ -157,171 +228,226 @@
          ===================================================================== -->
     <div id="modal-confirm-start" class="cat-modal-overlay">
         <div class="cat-modal-box">
-            <div class="cm-icon">⏱️</div>
-            <h2 class="cm-title">Konfirmasi Mulai Ujian CAT</h2>
+            <div class="cm-badge-icon blue">⏱️</div>
+            <h2 class="cm-title">Siap Memulai Ujian CAT?</h2>
             <p class="cm-desc">
-                Apakah Anda yakin ingin memulai <strong>{{ $tryout->title }}</strong> sekarang?
-                Begitu Anda menekan tombol <strong>"Ya, Mulai Sekarang"</strong>, waktu hitung mundur selama <strong>{{ $tryout->duration_minutes ?? 30 }} menit</strong> akan langsung berjalan.
+                Setelah Anda menekan konfirmasi, waktu hitung mundur selama
+                <strong>{{ $tryout->duration_minutes ?? 30 }} menit</strong> untuk paket
+                <strong>{{ $tryout->title }}</strong> akan langsung berjalan.
             </p>
             <div class="cm-summary">
-                <div><span>Peserta:</span> <strong>{{ strtoupper($user->name ?? 'PESERTA') }} ({{ 1000 + ($user->id ?? 1) }})</strong></div>
-                <div><span>Target Soal:</span> <strong>{{ $tryout->total_questions ?? 40 }} Butir Soal</strong></div>
-                <div><span>Batas Waktu:</span> <strong>{{ $tryout->duration_minutes ?? 30 }} Menit</strong></div>
+                <div><span>Peserta</span> <strong>{{ strtoupper($user->name ?? 'PESERTA') }}
+                        ({{ 1000 + ($user->id ?? 1) }})</strong></div>
+                <div><span>Target Soal</span> <strong>{{ $tryout->total_questions ?? 40 }} Butir Soal</strong></div>
+                <div><span>Durasi Ujian</span> <strong>{{ $tryout->duration_minutes ?? 30 }} Menit</strong></div>
             </div>
             <label class="cm-checkbox">
                 <input type="checkbox" id="chk-ready" onchange="toggleStartButton()">
-                <span>Saya sudah membaca petunjuk dan siap mengerjakan ujian dengan jujur.</span>
+                <span>Saya telah membaca petunjuk, memahami aturan proteksi layar, dan siap mengerjakan dengan
+                    jujur.</span>
             </label>
             <div class="cm-actions">
                 <button type="button" class="btn-modal-cancel" onclick="closeConfirmStartModal()">Batal</button>
-                <button type="button" id="btn-confirm-go" class="btn-modal-confirm" disabled onclick="launchCatEngine()">
-                    🔥 Ya, Mulai Ujian Sekarang!
+                <button type="button" id="btn-confirm-go" class="btn-modal-confirm" disabled
+                    onclick="launchCatEngine()">
+                    🚀 Ya, Mulai Sekarang
                 </button>
             </div>
         </div>
     </div>
 
     <!-- =====================================================================
-         TAHAP 3: HALAMAN UTAMA MESIN UJIAN CAT (LAYOUT SESUAI GAMBAR A, B, C)
+         TAHAP 3: HALAMAN UTAMA MESIN UJIAN CAT (MODERN & RESPONSIVE HP)
          ===================================================================== -->
     <div id="screen-cat-exam" class="cat-exam-wrapper" style="display: none;">
 
-        <!-- ===============================================================
-             BAGIAN A: HEADER BAR INFORMASI PESERTA, SKOR DIJAWAB, & TIMER
-             =============================================================== -->
+        <!-- Dynamic Watermark Anti-Screenshot (Otomatis diisi nama & nomor peserta via JS) -->
+        <div id="cat-watermark-layer" class="cat-watermark-layer" aria-hidden="true"></div>
+
+        <!-- BAGIAN A: HEADER BAR MODERN (GLASSMORPHIC STICKY) -->
         <header class="cat-header-bar">
-            <!-- Logo Bulat CAT di Kiri Atas -->
-            <div class="cat-brand-left">
-                <div class="cat-circle-emblem">
-                    <span class="cce-top">COMPUTER ASSISTED TEST</span>
-                    <strong class="cce-mid">CAT</strong>
-                    <span class="cce-bot">FORECASTING</span>
+            <div class="cat-header-inner">
+                <!-- Kiri: Identitas & Judul Tryout -->
+                <div class="cat-brand-left">
+                    <div class="cat-brand-icon">
+                        <img src="{{ asset('assets/Logo_FAC.png') }}" alt="FAC" draggable="false"
+                            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                        <span class="cat-brand-fallback" style="display: none;">CAT</span>
+                    </div>
+                    <div class="cat-system-title">
+                        <span class="cst-main">{{ $tryout->title }}</span>
+                        <div class="cst-meta">
+                            <span id="hdr-participant-name">{{ strtoupper($user->name ?? 'PESERTA') }}</span>
+                            <span class="meta-sep">•</span>
+                            <span>No. <strong id="hdr-participant-no">{{ 1000 + ($user->id ?? 1) }}</strong></span>
+                            <span class="meta-sep hide-sm">•</span>
+                            <span class="hide-sm"><strong
+                                    id="hdr-duration">{{ $tryout->duration_minutes ?? 30 }}</strong> Menit</span>
+                        </div>
+                    </div>
                 </div>
-                <div class="cat-system-title">
-                    <span class="cst-main">Computer Assisted Test</span>
-                    <small class="cst-sub">{{ $tryout->title }}</small>
+
+                <!-- Tengah: Statistik Ringkas (Desktop & Tablet) -->
+                <div class="cat-stat-pills">
+                    <div class="stat-pill neutral">
+                        <span class="sp-label">Total</span>
+                        <strong class="sp-val" id="hdr-total-q">0</strong>
+                    </div>
+                    <div class="stat-pill green">
+                        <span class="sp-label">Dijawab</span>
+                        <strong class="sp-val" id="hdr-answered-q">0</strong>
+                    </div>
+                    <div class="stat-pill red">
+                        <span class="sp-label">Belum</span>
+                        <strong class="sp-val" id="hdr-unanswered-q">0</strong>
+                    </div>
+                </div>
+
+                <!-- Kanan: Timer Digital & Tombol Selesai -->
+                <div class="cat-header-actions">
+                    <div class="cat-digital-timer" id="cat-countdown-box" title="Sisa Waktu Ujian">
+                        00:00:00
+                    </div>
+                    <button type="button" class="btn-finish-top" onclick="openFinishModal()">
+                        <span class="btn-fin-icon">🏁</span>
+                        <span class="btn-fin-text">Selesai</span>
+                    </button>
                 </div>
             </div>
 
-            <!-- Panel Statistik & Info Peserta (Kotak A pada Gambar) -->
-            <div class="cat-info-strip">
-                <div class="cis-col">
-                    <span class="cis-label">Nomor Peserta</span>
-                    <strong class="cis-val" id="hdr-participant-no">{{ 1000 + ($user->id ?? 1) }}</strong>
+            <!-- Baris Navigasi Cepat Khusus HP (Tampil di layar <= 960px) -->
+            <div class="cat-mobile-subbar">
+                <div class="cms-progress">
+                    <span class="cms-pill green"><strong id="mob-answered-q">0</strong> Dijawab</span>
+                    <span class="cms-pill red"><strong id="mob-unanswered-q">0</strong> Belum</span>
                 </div>
-                <div class="cis-col">
-                    <span class="cis-label">Nama Peserta Ujian</span>
-                    <strong class="cis-val" id="hdr-participant-name">{{ strtoupper($user->name ?? 'PESERTA 1002') }}</strong>
-                </div>
-                <div class="cis-col">
-                    <span class="cis-label">Batas Waktu</span>
-                    <strong class="cis-val" id="hdr-duration">{{ $tryout->duration_minutes ?? 30 }}</strong>
-                </div>
-                <div class="cis-col">
-                    <span class="cis-label">Jumlah Soal</span>
-                    <strong class="cis-val" id="hdr-total-q">0</strong>
-                </div>
-                <div class="cis-col">
-                    <span class="cis-label txt-green">Soal Dijawab</span>
-                    <strong class="cis-val txt-green" id="hdr-answered-q">0</strong>
-                </div>
-                <div class="cis-col">
-                    <span class="cis-label txt-red">Belum Dijawab</span>
-                    <strong class="cis-val txt-red" id="hdr-unanswered-q">0</strong>
-                </div>
-                <div class="cis-action-timer">
-                    <button type="button" class="btn-finish-top" onclick="openFinishModal()">
-                        Selesai Ujian
-                    </button>
-                    <div class="cat-digital-timer" id="cat-countdown-box">
-                        00:00:00
-                    </div>
-                </div>
+                <button type="button" id="btn-open-mobile-nav" class="btn-mobile-grid-trigger"
+                    onclick="toggleMobileNav(true)">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2.4">
+                        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                    </svg>
+                    <span>Daftar Soal</span>
+                    <strong id="mob-answered-badge">0/0</strong>
+                </button>
+            </div>
+
+            <!-- Linear Progress Bar Pengerjaan -->
+            <div class="cat-top-progress-track">
+                <div id="cat-progress-fill" class="cat-top-progress-fill" style="width: 0%;"></div>
             </div>
         </header>
 
-        <!-- ===============================================================
-             AREA UTAMA: BAGIAN C (SOAL DI KIRI) & BAGIAN B (GRID DI KANAN)
-             =============================================================== -->
+        <!-- AREA UTAMA: BAGIAN C (SOAL DI KIRI) & BAGIAN B (NAVIGASI DI KANAN / DRAWER HP) -->
         <main class="cat-main-layout">
 
-            <!-- BAGIAN C: AREA SOAL & TOMBOL AKSI (KIRI) -->
+            <!-- BAGIAN C: KARTU SOAL MODERN -->
             <section class="cat-question-area">
-                <!-- Baris Judul Bab / Sub-Materi (Contoh: UUD 1945) -->
-                <div class="cat-topic-banner">
-                    <div class="ctb-left">
+                <!-- Header Kartu Soal: Kategori, Topik, Nomor, & Stopwatch -->
+                <div class="cat-q-card-header">
+                    <div class="cqh-left">
+                        <span class="q-num-pill">Soal <strong id="q-number-badge">1</strong> <small>/ <span
+                                    id="q-total-badge">0</span></small></span>
                         <span class="ctb-category-badge" id="q-category-badge">TWK</span>
-                        <strong class="ctb-topic-title" id="q-topic-title">UUD 1945</strong>
+                        <span class="ctb-topic-title" id="q-topic-title">Memuat topik...</span>
                     </div>
-                    <div class="ctb-right">
-                        <span class="question-stopwatch" title="Waktu Anda pada soal ini">
-                            ⏱️ Waktu di soal ini: <strong id="q-current-spent">0d</strong> (Ideal: <span id="q-ideal-time">54</span>d)
-                        </span>
+                    <div class="cqh-right">
+                        <div class="question-stopwatch" id="q-stopwatch-pill" title="Durasi Anda pada soal ini">
+                            <span>⏱️</span>
+                            <strong id="q-current-spent">0d</strong>
+                            <span class="sw-ideal">/ ideal <span id="q-ideal-time">54</span>d</span>
+                        </div>
                     </div>
                 </div>
 
-                <!-- Kotak Berbingkai Soal No.X & Pilihan A-E -->
-                <fieldset class="cat-question-fieldset">
-                    <legend class="cat-question-legend" id="q-number-legend">Soal No.1</legend>
-
-                    <!-- Teks & Gambar Soal -->
+                <!-- Isi Butir Soal & Pilihan Jawaban A-E -->
+                <div class="cat-question-body" id="cat-question-body">
                     <div class="cat-question-text" id="q-text-content">
                         Memuat butir soal...
                     </div>
+
                     <div id="q-image-wrap" class="cat-question-image" style="display: none;">
-                        <img id="q-image-el" src="" alt="Gambar Soal">
+                        <img id="q-image-el" src="" alt="Ilustrasi Soal" draggable="false">
                     </div>
 
-                    <!-- Daftar Pilihan Jawaban Radio A, B, C, D, E -->
                     <div class="cat-options-list" id="q-options-container">
                         <!-- Di-render dinamis oleh JavaScript -->
                     </div>
-                </fieldset>
+                </div>
 
-                <!-- Tombol Aksi Bawah Sesuai Gambar: "Simpan dan Lanjutkan" & "Lewatkan soal ini" -->
+                <!-- Footer Aksi Soal (Sticky di Bawah pada HP) -->
                 <div class="cat-bottom-actions">
-                    <button type="button" class="btn-cat-action btn-save-next" id="btn-save-next" onclick="handleSaveAndNext()">
-                        Simpan dan Lanjutkan
-                    </button>
-                    <button type="button" class="btn-cat-action btn-skip-next" id="btn-skip-next" onclick="handleSkipQuestion()">
-                        Lewatkan soal ini
-                    </button>
+                    <div class="cba-left-group">
+                        <button type="button" class="btn-nav-mini" onclick="navigateRelative(-1)"
+                            title="Soal Sebelumnya">
+                            ←
+                        </button>
+                        <label class="cat-doubt-toggle">
+                            <input type="checkbox" id="chk-doubtful">
+                            <span class="doubt-dot"></span>
+                            <span>Ragu-ragu</span>
+                        </label>
+                    </div>
 
-                    <label class="cat-doubt-toggle">
-                        <input type="checkbox" id="chk-doubtful">
-                        <span>Tandai Ragu-ragu</span>
-                    </label>
+                    <div class="cba-right-group">
+                        <button type="button" class="btn-cat-skip" id="btn-skip-next"
+                            onclick="handleSkipQuestion()">
+                            Lewatkan
+                        </button>
+                        <button type="button" class="btn-cat-save" id="btn-save-next"
+                            onclick="handleSaveAndNext()">
+                            <span>Simpan & Lanjutkan</span>
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+                                stroke-linejoin="round">
+                                <path d="M5 12h14M12 5l7 7-7 7" />
+                            </svg>
+                        </button>
+                    </div>
                 </div>
             </section>
 
-            <!-- BAGIAN B: PANEL NAVIGASI GRID NOMOR SOAL (KANAN) -->
-            <aside class="cat-sidebar-nav">
+            <!-- Backdrop Drawer Mobile -->
+            <div id="cat-sidebar-backdrop" class="cat-sidebar-backdrop" onclick="toggleMobileNav(false)"></div>
+
+            <!-- BAGIAN B: PANEL NAVIGASI GRID NOMOR SOAL (Sticky Sidebar Desktop / Bottom Sheet HP) -->
+            <aside id="cat-sidebar-nav" class="cat-sidebar-nav">
                 <div class="csn-card">
+                    <div class="csn-mobile-handle"></div>
                     <div class="csn-head">
-                        <span>Navigasi Nomor Soal</span>
-                        <small id="csn-progress-text">0/0 Terjawab</small>
+                        <div>
+                            <span class="csn-title">Navigasi Nomor Soal</span>
+                            <small id="csn-progress-text" class="csn-sub">0/0 Terjawab</small>
+                        </div>
+                        <button type="button" id="btn-close-mobile-nav" class="btn-close-drawer"
+                            onclick="toggleMobileNav(false)" aria-label="Tutup Daftar Soal">
+                            ✕
+                        </button>
                     </div>
 
-                    <!-- Grid 5 Kolom Kotak Nomor Soal (Hijau = Dijawab + Huruf, Merah = Belum) -->
+                    <!-- Grid 5 Kolom Kotak Nomor Soal -->
                     <div class="cat-number-grid" id="cat-number-grid">
                         <!-- Di-render dinamis oleh JavaScript -->
                     </div>
 
-                    <!-- Tombol Panah Navigasi Kiri & Kanan Sesuai Gambar B -->
+                    <!-- Tombol Panah Navigasi Kiri & Kanan -->
                     <div class="cat-arrow-controls">
-                        <button type="button" class="btn-circle-arrow" onclick="navigateRelative(-1)" title="Soal Sebelumnya">
-                            &#8592;
+                        <button type="button" class="btn-nav-pill" onclick="navigateRelative(-1)">
+                            ← Sebelumnya
                         </button>
-                        <button type="button" class="btn-circle-arrow" onclick="navigateRelative(1)" title="Soal Selanjutnya">
-                            &#8594;
+                        <button type="button" class="btn-nav-pill" onclick="navigateRelative(1)">
+                            Berikutnya →
                         </button>
                     </div>
 
                     <!-- Keterangan Warna Legend -->
                     <div class="csn-legend">
-                        <div class="leg-item"><span class="leg-box leg-green">1 A</span> Sudah Dijawab</div>
-                        <div class="leg-item"><span class="leg-box leg-red">2</span> Belum Dijawab</div>
-                        <div class="leg-item"><span class="leg-box leg-amber">3 ?</span> Ragu-ragu</div>
+                        <div class="leg-item"><span class="leg-box leg-green">1 A</span> Dijawab</div>
+                        <div class="leg-item"><span class="leg-box leg-red">2</span> Belum</div>
+                        <div class="leg-item"><span class="leg-box leg-amber">3 ?</span> Ragu</div>
                     </div>
                 </div>
             </aside>
@@ -334,35 +460,41 @@
          ===================================================================== -->
     <div id="modal-finish-exam" class="cat-modal-overlay">
         <div class="cat-modal-box">
-            <div class="cm-icon">🏁</div>
-            <h2 class="cm-title">Konfirmasi Selesai Ujian</h2>
+            <div class="cm-badge-icon green">🏁</div>
+            <h2 class="cm-title">Akhiri & Kumpulkan Ujian?</h2>
             <p class="cm-desc">
-                Apakah Anda yakin ingin mengakhiri ujian dan mengirim seluruh jawaban sekarang?
+                Periksa kembali ringkasan jawaban Anda sebelum mengakhiri sesi CAT ini. Jawaban tidak dapat diubah
+                setelah dikumpulkan.
             </p>
             <div class="cm-summary">
-                <div><span>Total Soal:</span> <strong id="fin-total">0</strong></div>
-                <div><span>Sudah Dijawab:</span> <strong class="txt-green" id="fin-answered">0</strong></div>
-                <div><span>Belum Dijawab:</span> <strong class="txt-red" id="fin-unanswered">0</strong></div>
+                <div><span>Total Butir Soal</span> <strong id="fin-total">0</strong></div>
+                <div><span>Sudah Dijawab</span> <strong class="txt-green" id="fin-answered">0</strong></div>
+                <div><span>Belum Dijawab</span> <strong class="txt-red" id="fin-unanswered">0</strong></div>
+                <div><span>Ditandai Ragu-ragu</span> <strong class="txt-amber" id="fin-doubtful">0</strong></div>
             </div>
             <div class="cm-actions">
                 <button type="button" class="btn-modal-cancel" onclick="closeFinishModal()">Kembali ke Soal</button>
-                <button type="button" id="btn-confirm-finish" class="btn-modal-confirm" onclick="submitFinishExam()">
-                    ✅ Ya, Selesai & Lihat Skor
+                <button type="button" id="btn-confirm-finish" class="btn-modal-confirm"
+                    onclick="submitFinishExam()">
+                    ✅ Ya, Kumpulkan Sekarang
                 </button>
             </div>
         </div>
     </div>
 
-    <!-- Konfigurasi Endpoint untuk JS -->
+    <!-- Konfigurasi Endpoint & Identitas Watermark untuk JS -->
     <script>
         window.CAT_CONFIG = {
             tryoutId: {{ $tryout->id }},
+            participantNo: "{{ 1000 + ($user->id ?? 1) }}",
+            participantName: @json(strtoupper($user->name ?? 'PESERTA UJIAN')),
             startUrl: "{{ route('cat.start', $tryout->id) }}",
             answerUrlTemplate: "{{ url('/dashboard/tryout/attempt') }}/:attemptId/answer",
             finishUrlTemplate: "{{ url('/dashboard/tryout/attempt') }}/:attemptId/finish",
             csrfToken: "{{ csrf_token() }}"
         };
     </script>
-    <script src="{{ asset('dashboard/js/cat-exam.js') }}"></script>
+    <script src="{{ asset('assets-dashboard/js/cat-exam.js') }}"></script>
 </body>
+
 </html>

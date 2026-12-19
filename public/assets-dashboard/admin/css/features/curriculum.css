@@ -1,0 +1,3 @@
+/* Penekanan hierarki kurikulum */
+.adm-two-col .adm-card { display: flex; flex-direction: column; }
+.adm-two-col .table-wrap { max-height: 480px; overflow-y: auto; }

@@ -1,0 +1,299 @@
+/* KPI Ringkasan Akumulasi */
+.dg-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 18px;
+}
+
+.dg-kpi-card {
+    background: #fff;
+    border: 1px solid var(--fp-border);
+    border-radius: var(--fp-radius-lg);
+    padding: 15px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-shadow: var(--fp-shadow-sm);
+}
+
+.dg-kpi-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    flex-shrink: 0;
+}
+
+.dg-ic-blue { background: #EFF6FF; }
+.dg-ic-amber { background: #FFFBEB; }
+.dg-ic-emerald { background: #ECFDF5; }
+.dg-ic-violet { background: #F5F3FF; }
+
+.dg-kpi-label {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--fp-muted);
+    margin-bottom: 2px;
+}
+
+.dg-kpi-val {
+    display: block;
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: var(--fp-text-1, #0F172A);
+    line-height: 1.2;
+}
+
+.dg-kpi-val small {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--fp-text-2);
+}
+
+.dg-kpi-sub {
+    display: block;
+    font-size: 0.69rem;
+    color: var(--fp-text-2);
+    margin-top: 2px;
+}
+
+/* Toolbar Filter & Info Urutan */
+.dg-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.dg-toolbar .fp-filter-bar {
+    margin-bottom: 0;
+}
+
+.dg-sort-note {
+    font-size: 0.74rem;
+    color: var(--fp-muted);
+    font-weight: 600;
+}
+
+/* Grid Kartu Tryout Nilai Tertinggi */
+.dg-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 16px;
+}
+
+.dg-card {
+    background: #fff;
+    border: 1px solid var(--fp-border);
+    border-radius: var(--fp-radius-lg);
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow: var(--fp-shadow-sm);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.dg-card-link {
+    text-decoration: none;
+    color: inherit;
+    cursor: pointer;
+}
+
+.dg-card-link:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--fp-shadow-md);
+    border-color: var(--fp-primary);
+}
+
+.dg-card-top-rank {
+    border-color: #FCD34D;
+    background: linear-gradient(180deg, #FFFDF5 0%, #FFFFFF 42%);
+}
+
+.dg-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+}
+
+.dg-tag-gold {
+    background: #FEF3C7 !important;
+    color: #B45309 !important;
+    border: 1px solid #FDE68A;
+}
+
+.dg-title {
+    font-size: 0.98rem;
+    font-weight: 800;
+    color: var(--fp-text-1, #0F172A);
+    margin-bottom: 8px;
+    line-height: 1.38;
+}
+
+.dg-meta-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 0.74rem;
+    color: var(--fp-text-2);
+    margin-bottom: 14px;
+}
+
+.dg-attempt-badge {
+    background: #F1F5F9;
+    color: #334155;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+}
+
+.dg-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    background: #F8FAFC;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid #F1F5F9;
+    margin-bottom: 12px;
+}
+
+.dg-metrics small {
+    display: block;
+    font-size: 0.66rem;
+    color: var(--fp-muted);
+    margin-bottom: 2px;
+}
+
+.dg-metrics strong {
+    font-size: 0.84rem;
+    font-weight: 800;
+    color: var(--fp-text-1, #0F172A);
+}
+
+.dg-score {
+    color: var(--fp-primary) !important;
+}
+
+.dg-card-cta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--fp-primary);
+    color: #fff;
+    font-size: 0.8rem;
+    font-weight: 700;
+    transition: opacity 0.2s ease, background 0.2s ease;
+}
+
+.dg-card-link:hover .dg-card-cta {
+    opacity: 0.95;
+}
+
+.dg-arrow {
+    transition: transform 0.2s ease;
+}
+
+.dg-card-link:hover .dg-arrow {
+    transform: translateX(4px);
+}
+
+.dg-filter-empty {
+    margin-top: 12px;
+}
+
+/* Akumulasi Peta Kompetensi Sub-Topik */
+.dg-global-wrap {
+    margin-top: 22px;
+}
+
+.dg-topic-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.dg-topic-filters {
+    margin-bottom: 0;
+}
+
+.dg-topic-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 12px;
+}
+
+.dg-topic-card {
+    background: #F8FAFC;
+    border: 1px solid var(--fp-border);
+    border-left-width: 4px;
+    border-radius: 12px;
+    padding: 14px;
+}
+
+.dg-border-unggul { border-left-color: var(--fp-emerald); }
+.dg-border-cukup { border-left-color: var(--fp-amber); }
+.dg-border-lemah { border-left-color: var(--fp-rose); }
+
+.dg-topic-card h4 {
+    font-size: 0.87rem;
+    font-weight: 800;
+    margin-bottom: 8px;
+    line-height: 1.35;
+}
+
+.dg-topic-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.73rem;
+    color: var(--fp-text-2);
+    margin-bottom: 7px;
+}
+
+.dg-topic-foot {
+    margin-top: 8px;
+    font-size: 0.69rem;
+    color: var(--fp-muted);
+    font-weight: 600;
+}
+
+/* Responsif */
+@media (max-width: 1024px) {
+    .dg-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 768px) {
+    .dg-kpi-grid,
+    .dg-grid,
+    .dg-topic-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .dg-metrics {
+        grid-template-columns: repeat(3, 1fr);
+        padding: 9px;
+    }
+}

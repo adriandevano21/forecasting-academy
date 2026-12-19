@@ -1,0 +1,504 @@
+/* ============================================================================
+   FORECASTING ACADEMY — ADMIN MONITORING LOG AKTIVITAS & ERROR AKSES
+   Lokasi: public/assets-dashboard/admin/css/activity-logs.css
+   Tema: Light Mode (Royal Blue #2563EB, Sky Cyan #0EA5E9, Amber #F59E0B)
+   ============================================================================ */
+
+.al-page {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+/* Tombol Export di Topbar */
+.al-topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.al-tb-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 13px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    font-weight: 700;
+    text-decoration: none;
+    border: 1px solid transparent;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+}
+.al-tb-blue {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border-color: #bfdbfe;
+}
+.al-tb-blue:hover {
+    background: #2563eb;
+    color: #ffffff;
+}
+.al-tb-danger {
+    background: #fef2f2;
+    color: #b91c1c;
+    border-color: #fecaca;
+}
+.al-tb-danger:hover {
+    background: #ef4444;
+    color: #ffffff;
+}
+
+/* 1. KPI Cards */
+.al-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+}
+.al-kpi-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 16px 18px;
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+    border-top: 4px solid #2563eb;
+}
+.al-kpi-card.kpi-blue { border-top-color: #2563eb; }
+.al-kpi-card.kpi-cyan { border-top-color: #0ea5e9; }
+.al-kpi-card.kpi-amber { border-top-color: #f59e0b; }
+.al-kpi-card.kpi-danger { border-top-color: #ef4444; background: #fffafb; }
+.al-kpi-card.kpi-emerald { border-top-color: #10b981; }
+
+.al-kpi-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: #f1f5f9;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 19px;
+    flex-shrink: 0;
+}
+.al-kpi-body {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.al-kpi-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: #64748b;
+}
+.al-kpi-value {
+    font-size: 24px;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.25;
+    margin: 4px 0 2px;
+}
+.al-kpi-slash {
+    color: #94a3b8;
+    font-weight: 600;
+    margin: 0 2px;
+}
+.al-kpi-sub {
+    font-size: 11.5px;
+    color: #64748b;
+}
+
+/* 2. Rekap Grid Dua Kolom */
+.al-recap-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.35fr;
+    gap: 16px;
+}
+.al-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 18px;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+}
+.al-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+.al-card-head h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 800;
+    color: #0f172a;
+}
+.al-card-head p {
+    margin: 3px 0 0;
+    font-size: 12px;
+    color: #64748b;
+}
+
+/* 3. Toolbar Sub-Tabs & Prune */
+.al-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    border-bottom: 2px solid #e2e8f0;
+    padding-bottom: 10px;
+}
+.al-subtabs {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.al-subtab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-radius: 11px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+.al-subtab-btn:hover {
+    border-color: #2563eb;
+    color: #2563eb;
+}
+.al-subtab-btn.active {
+    background: linear-gradient(135deg, #2563eb, #0ea5e9);
+    border-color: #2563eb;
+    color: #ffffff;
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.22);
+}
+.al-tab-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    background: rgba(15, 23, 42, 0.08);
+}
+.al-subtab-btn.active .al-tab-count {
+    background: rgba(255, 255, 255, 0.24);
+    color: #ffffff;
+}
+.al-tab-count.count-danger {
+    background: #ef4444;
+    color: #ffffff;
+}
+
+.al-pane {
+    display: none;
+}
+.al-pane.active {
+    display: block;
+    animation: alFadeIn 0.2s ease;
+}
+@keyframes alFadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* 4. Filter Bar */
+.al-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+}
+.al-filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 150px;
+}
+.al-filter-group label {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #475569;
+}
+.al-input {
+    height: 38px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+}
+.al-input:focus {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+.al-filter-btns {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+/* Tombol */
+.al-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 38px;
+    padding: 0 15px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.16s ease;
+    font-family: inherit;
+}
+.al-btn-primary {
+    background: #2563eb;
+    color: #ffffff;
+}
+.al-btn-primary:hover {
+    background: #1d4ed8;
+}
+.al-btn-muted {
+    background: #ffffff;
+    color: #334155;
+    border-color: #cbd5e1;
+}
+.al-btn-muted:hover {
+    background: #f1f5f9;
+}
+
+/* 5. Tabel Data */
+.al-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+.al-mini-table,
+.al-data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+}
+.al-mini-table th,
+.al-data-table th {
+    text-align: left;
+    padding: 11px 12px;
+    background: #f8fafc;
+    color: #475569;
+    font-weight: 800;
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    border-bottom: 1px solid #e2e8f0;
+    white-space: nowrap;
+}
+.al-mini-table td,
+.al-data-table td {
+    padding: 11px 12px;
+    border-bottom: 1px solid #f1f5f9;
+    color: #1e293b;
+    vertical-align: top;
+}
+.al-clickable-row {
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+.al-clickable-row:hover {
+    background: #eff6ff;
+}
+.al-row-open {
+    background: #fffafb;
+}
+.al-row-resolved {
+    opacity: 0.72;
+}
+.al-nowrap { white-space: nowrap; }
+.text-right { text-align: right !important; }
+.text-center { text-align: center !important; }
+
+.al-user-cell {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.al-role-badge {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: #e2e8f0;
+    color: #334155;
+}
+.al-role-badge.role-admin { background: #fee2e2; color: #b91c1c; }
+.al-role-badge.role-instructor { background: #fef3c7; color: #b45309; }
+.al-role-badge.role-student { background: #dbeafe; color: #1d4ed8; }
+
+.al-action-code {
+    margin-top: 4px;
+}
+.al-action-code code,
+.al-ip {
+    font-size: 11px;
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 2px 6px;
+    border-radius: 6px;
+}
+.al-desc-text {
+    font-weight: 600;
+    color: #0f172a;
+    line-height: 1.4;
+}
+.al-err-msg {
+    font-weight: 700;
+    color: #991b1b;
+    line-height: 1.4;
+}
+.al-url-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 4px;
+    font-size: 11px;
+    color: #64748b;
+    word-break: break-all;
+}
+.al-method-tag {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: #e2e8f0;
+    color: #334155;
+}
+.al-file-loc {
+    margin-top: 4px;
+    font-size: 11px;
+    color: #475569;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.al-tiny-meta {
+    margin-top: 3px;
+    font-size: 11px;
+    color: #64748b;
+}
+.al-empty {
+    text-align: center !important;
+    padding: 28px 16px !important;
+    color: #64748b;
+    font-weight: 600;
+}
+
+/* Pill Status */
+.al-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+.pill-blue { background: #dbeafe; color: #1d4ed8; }
+.pill-slate { background: #e2e8f0; color: #334155; }
+.pill-success { background: #dcfce7; color: #15803d; }
+.pill-amber { background: #fef3c7; color: #b45309; }
+.pill-danger { background: #fee2e2; color: #b91c1c; }
+
+/* Aksi Baris */
+.al-row-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.al-icon-btn {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #1e293b;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+.al-icon-btn:hover {
+    border-color: #2563eb;
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+.al-icon-btn.btn-resolve:hover {
+    border-color: #10b981;
+    background: #dcfce7;
+    color: #15803d;
+}
+.al-icon-btn.btn-reopen:hover {
+    border-color: #f59e0b;
+    background: #fef3c7;
+    color: #b45309;
+}
+
+/* SweetAlert2 JSON Viewer */
+.al-swal-pre {
+    text-align: left;
+    background: #0f172a;
+    color: #e2e8f0;
+    padding: 14px 16px;
+    border-radius: 12px;
+    font-size: 12px;
+    line-height: 1.55;
+    max-height: 55vh;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin: 8px 0 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* Responsif */
+@media (max-width: 1120px) {
+    .al-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .al-recap-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 640px) {
+    .al-kpi-grid {
+        grid-template-columns: 1fr;
+    }
+    .al-filter-group {
+        width: 100%;
+    }
+    .al-filter-btns {
+        width: 100%;
+    }
+    .al-filter-btns .al-btn {
+        flex: 1;
+    }
+}

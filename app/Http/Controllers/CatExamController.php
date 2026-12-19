@@ -2,20 +2,76 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\ActivityLogger;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
-use Carbon\Carbon;
 
 class CatExamController extends Controller
 {
+    /**
+     * Header keamanan tambahan: mencegah caching soal di browser & embed iframe
+     */
+    private function securityHeaders(): array
+    {
+        return [
+            'Cache-Control'          => 'no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma'                 => 'no-cache',
+            'Expires'                => 'Sat, 01 Jan 2000 00:00:00 GMT',
+            'X-Frame-Options'        => 'SAMEORIGIN',
+            'X-Content-Type-Options' => 'nosniff',
+        ];
+    }
+
+    /**
+     * Verifikasi apakah user memiliki hak akses aktif ke tryout melalui user_accesses -> package_items
+     */
+    private function hasTryoutAccess($user, int $tryoutId): bool
+    {
+        if (!$user) {
+            return false;
+        }
+
+        // Admin diizinkan mengakses untuk keperluan pratinjau / pengujian soal
+        if (($user->role ?? null) === 'admin') {
+            return true;
+        }
+
+        $now = Carbon::now();
+
+        return DB::table('user_accesses')
+            ->join('package_items', 'user_accesses.package_id', '=', 'package_items.package_id')
+            ->join('tryouts', 'package_items.item_id', '=', 'tryouts.id')
+            ->where('user_accesses.user_id', $user->id)
+            ->where('package_items.item_type', 'tryout')
+            ->where('package_items.item_id', $tryoutId)
+            ->where('tryouts.is_active', 1)
+            ->where(function ($q) use ($now) {
+                $q->whereNull('user_accesses.expires_at')
+                    ->orWhere('user_accesses.expires_at', '>=', $now);
+            })
+            ->exists();
+    }
+
     /**
      * 1. Menampilkan Halaman Penjelasan Tryout & Mesin CAT
      */
     public function show($id)
     {
-        $user = Auth::user() ?? DB::table('users')->first();
+        $user = Auth::user();
+        if (!$user) {
+            ActivityLogger::logError(
+                errorType: 'auth_error',
+                message: "Pengguna belum login mencoba membuka halaman Tryout CAT #{$id}.",
+                httpStatus: 401,
+                featureModule: 'tryout_cat',
+                errorCode: 'CAT_UNAUTHENTICATED'
+            );
+            return redirect()->route('login')->with('error', 'Silakan login terlebih dahulu.');
+        }
 
         $tryoutQuery = DB::table('tryouts')->where('tryouts.id', $id);
 
@@ -27,7 +83,28 @@ class CatExamController extends Controller
         $tryout = $tryoutQuery->first();
 
         if (!$tryout) {
-            return redirect('/dashboard')->with('error', 'Paket Tryout tidak ditemukan.');
+            ActivityLogger::logError(
+                errorType: 'not_found',
+                message: "Tryout #{$id} tidak ditemukan saat membuka halaman CAT.",
+                httpStatus: 404,
+                featureModule: 'tryout_cat',
+                errorCode: 'TRYOUT_NOT_FOUND'
+            );
+            return redirect()->route('dashboard.tryouts')->with('error', 'Paket Tryout tidak ditemukan.');
+        }
+
+        // Proteksi akses: pastikan user sudah membeli paket yang berisi tryout ini
+        if (!$this->hasTryoutAccess($user, (int) $tryout->id)) {
+            ActivityLogger::logError(
+                errorType: 'access_denied',
+                message: "Akses ditolak ke Tryout #{$tryout->id} ({$tryout->title}): paket belum dibeli atau masa aktif habis.",
+                httpStatus: 403,
+                featureModule: 'tryout_cat',
+                errorCode: 'TRYOUT_PACKAGE_LOCKED',
+                extraPayload: ['tryout_id' => $tryout->id, 'tryout_title' => $tryout->title]
+            );
+            return redirect()->route('dashboard.tryouts')
+                ->with('error', 'Anda belum memiliki akses ke tryout ini atau masa aktif paket Anda sudah berakhir.');
         }
 
         // Ambil aturan urutan kategori & kuota soal jika tabel tryout_category_rules ada
@@ -49,7 +126,7 @@ class CatExamController extends Controller
 
         if ($activeAttempt) {
             $startedAt = Carbon::parse($activeAttempt->started_at);
-            $endTime = $startedAt->copy()->addMinutes($tryout->duration_minutes ?: 30);
+            $endTime   = $startedAt->copy()->addMinutes($tryout->duration_minutes ?: 30);
 
             // Jika sesi lama sudah lewat batas waktu, otomatis tutup sesi tersebut
             if (Carbon::now()->greaterThanOrEqualTo($endTime)) {
@@ -63,7 +140,18 @@ class CatExamController extends Controller
             }
         }
 
-        return view('dashboard.cat-exam', compact('user', 'tryout', 'rules', 'activeAttempt'));
+        ActivityLogger::log(
+            module: 'tryout',
+            action: 'view_tryout_briefing',
+            description: "Membuka halaman briefing Tryout: {$tryout->title}.",
+            subjectType: 'tryouts',
+            subjectId: (int) $tryout->id,
+            metadata: ['has_active_attempt' => (bool) $activeAttempt]
+        );
+
+        return response()
+            ->view('dashboard.cat-exam', compact('user', 'tryout', 'rules', 'activeAttempt'))
+            ->withHeaders($this->securityHeaders());
     }
 
     /**
@@ -71,8 +159,52 @@ class CatExamController extends Controller
      */
     public function startExam(Request $request, $id)
     {
-        $user = Auth::user() ?? DB::table('users')->first();
-        $tryout = DB::table('tryouts')->where('id', $id)->firstOrFail();
+        $user = Auth::user();
+        if (!$user) {
+            ActivityLogger::logError(
+                errorType: 'auth_error',
+                message: "Gagal startExam Tryout #{$id}: sesi login berakhir.",
+                httpStatus: 401,
+                featureModule: 'tryout_cat',
+                errorCode: 'START_EXAM_UNAUTHENTICATED'
+            );
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Sesi login berakhir. Silakan login kembali.',
+            ], 401);
+        }
+
+        $tryout = DB::table('tryouts')->where('id', $id)->first();
+        if (!$tryout) {
+            ActivityLogger::logError(
+                errorType: 'not_found',
+                message: "Gagal startExam: Paket Tryout #{$id} tidak ditemukan.",
+                httpStatus: 404,
+                featureModule: 'tryout_cat',
+                errorCode: 'TRYOUT_NOT_FOUND'
+            );
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Paket Tryout tidak ditemukan.',
+            ], 404);
+        }
+
+        // Proteksi akses via endpoint AJAX startExam
+        if (!$this->hasTryoutAccess($user, (int) $tryout->id)) {
+            ActivityLogger::logError(
+                errorType: 'access_denied',
+                message: "Percobaan AJAX startExam ditolak pada Tryout #{$tryout->id} ({$tryout->title}): paket terkunci.",
+                httpStatus: 403,
+                featureModule: 'tryout_cat',
+                errorCode: 'TRYOUT_PACKAGE_LOCKED',
+                extraPayload: ['tryout_id' => $tryout->id]
+            );
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Anda belum memiliki akses ke tryout ini. Silakan beli paket terlebih dahulu.',
+            ], 403);
+        }
+
         $now = Carbon::now();
 
         // Cek apakah ada attempt yang sedang berjalan (finished_at IS NULL)
@@ -86,16 +218,23 @@ class CatExamController extends Controller
         // Jika ada attempt menggantung tapi waktunya sudah habis, tutup dulu
         if ($attempt) {
             $startedCheck = Carbon::parse($attempt->started_at);
-            $endCheck = $startedCheck->copy()->addMinutes($tryout->duration_minutes ?: 30);
+            $endCheck     = $startedCheck->copy()->addMinutes($tryout->duration_minutes ?: 30);
+
             if ($now->greaterThanOrEqualTo($endCheck)) {
                 DB::table('tryout_attempts')
                     ->where('id', $attempt->id)
-                    ->update(['finished_at' => $endCheck, 'updated_at' => $now]);
+                    ->update([
+                        'finished_at' => $endCheck,
+                        'updated_at'  => $now,
+                    ]);
                 $attempt = null;
             }
         }
 
+        $isNewAttempt = false;
+
         if (!$attempt) {
+            $isNewAttempt        = true;
             $selectedQuestionIds = [];
 
             // A. Jika ada tabel tryout_category_rules & tryout_questions, acak sesuai kuota per kategori
@@ -163,9 +302,9 @@ class CatExamController extends Controller
             $attemptId = DB::table('tryout_attempts')->insertGetId($attemptData);
 
             // Inisialisasi baris jawaban di tryout_answers agar urutan soal terkunci
-            $hasCategoryCol = Schema::hasColumn('tryout_answers', 'category');
+            $hasCategoryCol   = Schema::hasColumn('tryout_answers', 'category');
             $hasAssignedNoCol = Schema::hasColumn('tryout_answers', 'assigned_number');
-            $questionsMap = DB::table('questions')->whereIn('id', $selectedQuestionIds)->get()->keyBy('id');
+            $questionsMap     = DB::table('questions')->whereIn('id', $selectedQuestionIds)->get()->keyBy('id');
 
             foreach ($selectedQuestionIds as $idx => $qId) {
                 $qObj = $questionsMap[$qId] ?? null;
@@ -196,8 +335,8 @@ class CatExamController extends Controller
         }
 
         // Hitung sisa waktu ujian dalam detik
-        $startedAt = Carbon::parse($attempt->started_at);
-        $endTime = $startedAt->copy()->addMinutes($tryout->duration_minutes ?: 30);
+        $startedAt        = Carbon::parse($attempt->started_at);
+        $endTime          = $startedAt->copy()->addMinutes($tryout->duration_minutes ?: 30);
         $remainingSeconds = max(0, (int) $now->diffInSeconds($endTime, false));
 
         // Ambil daftar soal sesuai urutan di tryout_answers
@@ -206,7 +345,7 @@ class CatExamController extends Controller
             ->orderBy('id', 'asc')
             ->get();
 
-        $hasSubjCode = Schema::hasColumn('subjects', 'code');
+        $hasSubjCode   = Schema::hasColumn('subjects', 'code');
         $questionsData = [];
 
         foreach ($answerRows as $index => $ans) {
@@ -262,20 +401,38 @@ class CatExamController extends Controller
             }
         }
 
+        ActivityLogger::log(
+            module: 'tryout',
+            action: $isNewAttempt ? 'tryout_started' : 'tryout_resumed',
+            description: ($isNewAttempt ? 'Memulai' : 'Melanjutkan') . " pengerjaan Tryout: {$tryout->title} (Attempt #{$attempt->id}, " . count($questionsData) . " soal).",
+            subjectType: 'tryout_attempts',
+            subjectId: (int) $attempt->id,
+            metadata: [
+                'tryout_id'         => (int) $tryout->id,
+                'duration_minutes'  => $tryout->duration_minutes ?: 30,
+                'remaining_seconds' => $remainingSeconds,
+                'questions_count'   => count($questionsData),
+            ]
+        );
+
         return response()->json([
             'status'            => 'success',
             'attempt_id'        => $attempt->id,
             'remaining_seconds' => $remainingSeconds,
             'duration_minutes'  => $tryout->duration_minutes ?: 30,
             'questions'         => $questionsData,
-        ]);
+        ])->withHeaders($this->securityHeaders());
     }
 
     private function getOptionLabel($options, $optionId)
     {
-        if (!$optionId) return null;
+        if (!$optionId) {
+            return null;
+        }
         foreach ($options as $opt) {
-            if ($opt['id'] == $optionId) return $opt['label'];
+            if ($opt['id'] == $optionId) {
+                return $opt['label'];
+            }
         }
         return null;
     }
@@ -285,6 +442,46 @@ class CatExamController extends Controller
      */
     public function saveAnswer(Request $request, $attemptId)
     {
+        $user = Auth::user();
+        if (!$user) {
+            ActivityLogger::logError(
+                errorType: 'auth_error',
+                message: "Gagal saveAnswer pada Attempt #{$attemptId}: pengguna tidak terautentikasi.",
+                httpStatus: 401,
+                featureModule: 'tryout_cat',
+                errorCode: 'SAVE_ANSWER_UNAUTHENTICATED'
+            );
+            return response()->json(['status' => 'error', 'message' => 'Unauthenticated'], 401);
+        }
+
+        // Validasi sesi milik user yang sedang login & belum selesai
+        $attempt = DB::table('tryout_attempts')
+            ->where('id', $attemptId)
+            ->where('user_id', $user->id)
+            ->first();
+
+        if (!$attempt) {
+            ActivityLogger::logError(
+                errorType: 'not_found',
+                message: "Gagal saveAnswer: Sesi ujian Attempt #{$attemptId} tidak ditemukan atau bukan milik user #{$user->id}.",
+                httpStatus: 404,
+                featureModule: 'tryout_cat',
+                errorCode: 'ATTEMPT_NOT_FOUND'
+            );
+            return response()->json(['status' => 'error', 'message' => 'Sesi ujian tidak ditemukan'], 404);
+        }
+
+        if (!is_null($attempt->finished_at)) {
+            ActivityLogger::logError(
+                errorType: 'access_denied',
+                message: "Percobaan menyimpan jawaban pada sesi Attempt #{$attemptId} yang sudah selesai.",
+                httpStatus: 403,
+                featureModule: 'tryout_cat',
+                errorCode: 'ATTEMPT_ALREADY_FINISHED'
+            );
+            return response()->json(['status' => 'error', 'message' => 'Sesi ujian sudah selesai'], 403);
+        }
+
         $questionId   = $request->input('question_id');
         $optionId     = $request->input('option_id');
         $deltaSeconds = max(0, (int) $request->input('delta_seconds', 0));
@@ -297,14 +494,24 @@ class CatExamController extends Controller
             ->first();
 
         if (!$existing) {
+            ActivityLogger::logError(
+                errorType: 'not_found',
+                message: "Data soal #{$questionId} tidak ditemukan dalam Attempt #{$attemptId}.",
+                httpStatus: 404,
+                featureModule: 'tryout_cat',
+                errorCode: 'ATTEMPT_QUESTION_NOT_FOUND'
+            );
             return response()->json(['status' => 'error', 'message' => 'Data soal tidak ditemukan'], 404);
         }
 
         $finalOptionId = ($actionType === 'save') ? $optionId : $existing->question_option_id;
-        $scoreWeight = 0;
+        $scoreWeight   = 0;
 
         if ($finalOptionId) {
-            $opt = DB::table('question_options')->where('id', $finalOptionId)->first();
+            $opt = DB::table('question_options')
+                ->where('id', $finalOptionId)
+                ->where('question_id', $questionId)
+                ->first();
             $scoreWeight = $opt ? (int) $opt->score_weight : 0;
         }
 
@@ -323,22 +530,63 @@ class CatExamController extends Controller
 
         $updated = DB::table('tryout_answers')->where('id', $existing->id)->first();
 
+        ActivityLogger::log(
+            module: 'tryout',
+            action: $actionType === 'save' ? 'question_answered' : 'question_skipped',
+            description: ($actionType === 'save' ? 'Menyimpan jawaban' : 'Melewati') . " soal #{$questionId} pada Attempt #{$attemptId} (+{$deltaSeconds} dtk).",
+            subjectType: 'tryout_attempts',
+            subjectId: (int) $attemptId,
+            metadata: [
+                'question_id'        => (int) $questionId,
+                'question_option_id' => $finalOptionId ? (int) $finalOptionId : null,
+                'is_doubtful'        => $isDoubtful,
+                'delta_seconds'      => $deltaSeconds,
+                'total_time_spent'   => (int) $updated->time_spent_seconds,
+            ]
+        );
+
         return response()->json([
             'status'             => 'success',
             'time_spent_seconds' => (int) $updated->time_spent_seconds,
             'visit_count'        => (int) $updated->visit_count,
-        ]);
+        ])->withHeaders($this->securityHeaders());
     }
 
     /**
-     * 4. Selesaikan Ujian, Hitung Skor Total, & Update Tabel competency_diagnostics
+     * 4. Selesaikan Ujian, Hitung Skor Total, Passing Grade per Kategori, & Update competency_diagnostics
      */
     public function finishExam(Request $request, $attemptId)
     {
-        $attempt = DB::table('tryout_attempts')->where('id', $attemptId)->firstOrFail();
+        $user = Auth::user();
+        if (!$user) {
+            ActivityLogger::logError(
+                errorType: 'auth_error',
+                message: "Gagal finishExam pada Attempt #{$attemptId}: pengguna tidak terautentikasi.",
+                httpStatus: 401,
+                featureModule: 'tryout_cat',
+                errorCode: 'FINISH_EXAM_UNAUTHENTICATED'
+            );
+            return response()->json(['status' => 'error', 'message' => 'Unauthenticated'], 401);
+        }
+
+        $attempt = DB::table('tryout_attempts')
+            ->where('id', $attemptId)
+            ->where('user_id', $user->id)
+            ->first();
+
+        if (!$attempt) {
+            ActivityLogger::logError(
+                errorType: 'not_found',
+                message: "Gagal finishExam: Sesi ujian Attempt #{$attemptId} tidak ditemukan atau bukan milik user #{$user->id}.",
+                httpStatus: 404,
+                featureModule: 'tryout_cat',
+                errorCode: 'ATTEMPT_NOT_FOUND'
+            );
+            return response()->json(['status' => 'error', 'message' => 'Sesi ujian tidak ditemukan'], 404);
+        }
 
         // Update tambahan waktu pada soal terakhir yang sedang dibuka saat klik Selesai
-        if ($request->filled('last_question_id')) {
+        if ($request->filled('last_question_id') && is_null($attempt->finished_at)) {
             $delta = max(0, (int) $request->input('last_delta_seconds', 0));
             DB::table('tryout_answers')
                 ->where('tryout_attempt_id', $attemptId)
@@ -355,13 +603,29 @@ class CatExamController extends Controller
             ->where('tryout_attempt_id', $attemptId)
             ->sum('score_earned');
 
-        // Cek kelulusan Passing Grade (jika ada tryout_category_rules)
+        // Evaluasi kelulusan Passing Grade per kategori (tryout_category_rules)
         $isPassed = true;
         if (Schema::hasTable('tryout_category_rules')) {
-            $rules = DB::table('tryout_category_rules')->where('tryout_id', $attempt->tryout_id)->get();
+            $rules = DB::table('tryout_category_rules')
+                ->where('tryout_id', $attempt->tryout_id)
+                ->get();
+
             if ($rules->count() > 0) {
-                $totalPgRequired = $rules->sum('passing_grade');
-                $isPassed = $totalScore >= $totalPgRequired;
+                $scoresByCategory = DB::table('tryout_answers')
+                    ->join('questions', 'tryout_answers.question_id', '=', 'questions.id')
+                    ->where('tryout_answers.tryout_attempt_id', $attemptId)
+                    ->selectRaw('UPPER(COALESCE(tryout_answers.category, questions.category, "UMUM")) as cat_key, SUM(tryout_answers.score_earned) as cat_score')
+                    ->groupBy('cat_key')
+                    ->pluck('cat_score', 'cat_key');
+
+                foreach ($rules as $rule) {
+                    $catKey         = strtoupper($rule->category);
+                    $earnedCatScore = (int) ($scoresByCategory[$catKey] ?? 0);
+                    if ($earnedCatScore < (int) $rule->passing_grade) {
+                        $isPassed = false;
+                        break;
+                    }
+                }
             } else {
                 $isPassed = $totalScore >= 65;
             }
@@ -373,7 +637,7 @@ class CatExamController extends Controller
         DB::table('tryout_attempts')
             ->where('id', $attemptId)
             ->update([
-                'finished_at' => now(),
+                'finished_at' => $attempt->finished_at ?? now(),
                 'total_score' => $totalScore,
                 'is_passed'   => $isPassed ? 1 : 0,
                 'updated_at'  => now(),
@@ -382,7 +646,6 @@ class CatExamController extends Controller
         // =====================================================================
         // UPDATE OTOMATIS TABEL `competency_diagnostics` PER TOPIK
         // =====================================================================
-        // Rekap dari seluruh jawaban ujian peserta yang sudah selesai untuk pemetaan akurat
         $userTopicAnswers = DB::table('tryout_answers')
             ->join('tryout_attempts', 'tryout_answers.tryout_attempt_id', '=', 'tryout_attempts.id')
             ->join('questions', 'tryout_answers.question_id', '=', 'questions.id')
@@ -459,11 +722,30 @@ class CatExamController extends Controller
             }
         }
 
+        $tryoutTitle = DB::table('tryouts')->where('id', $attempt->tryout_id)->value('title') ?? "Tryout #{$attempt->tryout_id}";
+
+        ActivityLogger::log(
+            module: 'tryout',
+            action: 'tryout_submitted',
+            description: "Menyelesaikan Tryout: {$tryoutTitle} (Attempt #{$attemptId}) dengan skor {$totalScore} (" . ($isPassed ? 'Lulus PG' : 'Belum Lulus PG') . ").",
+            subjectType: 'tryout_attempts',
+            subjectId: (int) $attemptId,
+            metadata: [
+                'tryout_id'   => (int) $attempt->tryout_id,
+                'total_score' => $totalScore,
+                'is_passed'   => $isPassed,
+            ]
+        );
+
+        $redirectUrl = Route::has('dashboard.analysis')
+            ? route('dashboard.analysis', $attemptId)
+            : url('/dashboard');
+
         return response()->json([
             'status'       => 'success',
             'total_score'  => $totalScore,
             'is_passed'    => $isPassed,
-            'redirect_url' => url('/dashboard'),
-        ]);
+            'redirect_url' => $redirectUrl,
+        ])->withHeaders($this->securityHeaders());
     }
 }

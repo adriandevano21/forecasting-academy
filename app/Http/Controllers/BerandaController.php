@@ -75,9 +75,16 @@ class BerandaController extends Controller
             ->select('questions.*', 'topics.name as topic_name')
             ->first();
 
-        $sampleDiagnostics = DB::table('competency_diagnostics')
-            ->join('topics', 'competency_diagnostics.topic_id', '=', 'topics.id')
-            ->select('competency_diagnostics.*', 'topics.name as topic_name')
+        $sampleDiagnostics = DB::table('competency_diagnostics as cd')
+            ->join('topics as t', 'cd.topic_id', '=', 't.id')
+            ->select(
+                't.id as topic_id',
+                't.name as topic_name',
+                DB::raw('ROUND(AVG(cd.accuracy_percentage), 1) as accuracy_percentage'),
+                DB::raw('ROUND(AVG(cd.avg_time_seconds), 0) as avg_time_seconds'),
+                DB::raw("CASE WHEN AVG(cd.accuracy_percentage) >= 75 THEN 'Unggul' WHEN AVG(cd.accuracy_percentage) >= 50 THEN 'Cukup' ELSE 'Lemah' END as status_label")
+            )
+            ->groupBy('t.id', 't.name')
             ->orderByDesc('accuracy_percentage')
             ->get();
 

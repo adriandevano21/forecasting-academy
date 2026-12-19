@@ -1,0 +1,4 @@
+.trx-status { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 10.8px; font-weight: 800; margin-top: 3px; }
+.st-paid { background: var(--emerald-light); color: #065f46; }
+.st-pending { background: var(--amber-light); color: #92400e; }
+.st-expired { background: var(--rose-light); color: #9f1239; }

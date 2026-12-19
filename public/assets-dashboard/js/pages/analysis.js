@@ -1,0 +1,875 @@
+/* ==========================================================================
+   JS HALAMAN ANALISIS & PEMBAHASAN TRYOUT
+   Lokasi: public/assets-dashboard/js/pages/analysis.js
+   Engine: Tom Select (JSON Payload) + SweetAlert2 Unified Modal
+   ========================================================================== */
+document.addEventListener('DOMContentLoaded', () => {
+
+    /* ======================================================================
+       0. HELPER ESCAPE HTML & SWEETALERT2 ENGINE
+       ====================================================================== */
+    function escHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    const SWAL_ICONS = {
+        blue: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>`,
+        emerald: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`,
+        amber: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>`,
+        indigo: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`
+    };
+
+    function buildSwalHeader(title, subtitle, tone = 'blue') {
+        return `
+            <div class="an-mh-wrap">
+                <div class="an-mh-icon ic-${tone}">${SWAL_ICONS[tone] || SWAL_ICONS.blue}</div>
+                <div>
+                    <div class="an-mh-title">${escHtml(title)}</div>
+                    ${subtitle ? `<div class="an-mh-sub">${escHtml(subtitle)}</div>` : ''}
+                </div>
+            </div>
+        `;
+    }
+
+    function swalToast(message, type = 'success') {
+        if (typeof Swal === 'undefined') return;
+        const extraClass = type === 'error' ? 'toast-error' : (type === 'info' ? 'toast-info' : '');
+        Swal.fire({
+            toast: true,
+            position: 'top-end',
+            icon: type,
+            title: message,
+            backdrop: false,
+            showConfirmButton: false,
+            timer: 2400,
+            timerProgressBar: true,
+            customClass: { popup: `an-swal-toast ${extraClass}` },
+            didOpen: (toast) => {
+                toast.addEventListener('mouseenter', Swal.stopTimer);
+                toast.addEventListener('mouseleave', Swal.resumeTimer);
+            }
+        });
+    }
+
+    function swalLoading(title = 'Memuat data...', sub = 'Mohon tunggu sebentar') {
+        if (typeof Swal === 'undefined') return;
+        Swal.fire({
+            html: `
+                <div class="an-loader-inline">
+                    <div class="an-spinner-ring"></div>
+                    <div>
+                        <strong style="display:block;font-size:0.85rem;color:#0f172a;">${escHtml(title)}</strong>
+                        <small style="font-size:0.74rem;color:#64748b;">${escHtml(sub)}</small>
+                    </div>
+                </div>
+            `,
+            showConfirmButton: false,
+            allowOutsideClick: false,
+            allowEscapeKey: false,
+            width: '350px',
+            customClass: { popup: 'an-swal-loader' }
+        });
+    }
+
+    function swalConfirm({
+        title,
+        subtitle = '',
+        html = '',
+        tone = 'blue',
+        confirmText = 'Lanjutkan',
+        cancelText = 'Batal',
+        confirmBtnClass = 'an-swal-confirm',
+        width = '480px'
+    }) {
+        if (typeof Swal === 'undefined') {
+            return Promise.resolve({ isConfirmed: window.confirm(title) });
+        }
+
+        const variantClass = tone === 'emerald' ? 'variant-emerald'
+            : (tone === 'amber' ? 'variant-amber' : (tone === 'indigo' ? 'variant-indigo' : ''));
+
+        return Swal.fire({
+            title: buildSwalHeader(title, subtitle, tone),
+            html: html,
+            width: width,
+            showCloseButton: true,
+            showCancelButton: true,
+            reverseButtons: true,
+            confirmButtonText: confirmText,
+            cancelButtonText: cancelText,
+            buttonsStyling: false,
+            focusCancel: false,
+            customClass: {
+                popup: `an-swal-popup ${variantClass}`,
+                title: 'an-swal-title',
+                closeButton: 'an-swal-close',
+                htmlContainer: 'an-swal-html',
+                actions: 'an-swal-actions',
+                confirmButton: `an-swal-btn ${confirmBtnClass}`,
+                cancelButton: 'an-swal-btn an-swal-cancel'
+            }
+        });
+    }
+
+    function navigateWithLoader(url, title, sub) {
+        swalLoading(title, sub);
+        window.location.href = url;
+    }
+
+    /* ======================================================================
+       1. TOM SELECT: SWITCHER TRYOUT DIMILIKI & PERCOBAAN TRYOUT
+       ====================================================================== */
+    const tryoutSelectEl = document.getElementById('tryout-select');
+    const attemptSelectEl = document.getElementById('attempt-select');
+    const switcherScript = document.getElementById('an-switcher-data');
+
+    let switcherData = null;
+    if (switcherScript) {
+        try {
+            switcherData = JSON.parse(switcherScript.textContent || '{}');
+        } catch (err) {
+            console.error('Gagal mem-parse data switcher analisis:', err);
+            switcherData = null;
+        }
+    }
+
+    function handleTryoutChange(meta, value, onConfirm, onCancel) {
+        const title = meta.title || meta.text || 'Tryout Pilihan';
+        const hasAtt = Boolean(meta.has_attempts);
+
+        if (hasAtt) {
+            swalConfirm({
+                title: 'Buka Analisis Tryout Lain?',
+                subtitle: 'Menampilkan hasil percobaan terbaru dari tryout pilihan Anda',
+                tone: 'blue',
+                confirmText: 'Buka Analisis',
+                confirmBtnClass: 'an-swal-confirm',
+                html: `
+                    <div class="an-swal-card">
+                        <div class="an-swal-card-head">
+                            <strong>${escHtml(title)}</strong>
+                            <span class="ts-pill ts-pill-blue">${escHtml(meta.type || 'CBT')}</span>
+                        </div>
+                        <div class="an-swal-kv-grid">
+                            <div class="an-swal-kv">
+                                <small>Total Percobaan</small>
+                                <strong>${Number(meta.attempts || 0)}x Pengerjaan</strong>
+                            </div>
+                            <div class="an-swal-kv">
+                                <small>Skor Tertinggi</small>
+                                <strong>${Number(meta.best_score || 0)} Poin</strong>
+                            </div>
+                        </div>
+                    </div>
+                `
+            }).then((res) => {
+                if (res.isConfirmed) {
+                    if (typeof onConfirm === 'function') onConfirm();
+                    navigateWithLoader(value, 'Membuka Analisis Tryout...', title);
+                } else if (typeof onCancel === 'function') {
+                    onCancel();
+                }
+            });
+        } else {
+            swalConfirm({
+                title: 'Tryout Belum Pernah Dikerjakan',
+                subtitle: 'Mulai simulasi untuk melihat hasil & analisisnya',
+                tone: 'emerald',
+                confirmText: 'Mulai Kerjakan',
+                confirmBtnClass: 'an-swal-confirm-emerald',
+                html: `
+                    <div class="an-swal-card">
+                        <div class="an-swal-card-head">
+                            <strong>${escHtml(title)}</strong>
+                            <span class="ts-pill ts-pill-slate">Belum Ada Riwayat</span>
+                        </div>
+                        <div class="an-swal-kv-grid">
+                            <div class="an-swal-kv">
+                                <small>Jumlah Soal</small>
+                                <strong>${Number(meta.total_questions || 0) || '-'} Butir</strong>
+                            </div>
+                            <div class="an-swal-kv">
+                                <small>Durasi Ujian</small>
+                                <strong>${Number(meta.duration || 0) || '-'} Menit</strong>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="an-swal-notice nt-amber">
+                        <span>Timer belum berjalan sebelum Anda menekan tombol mulai di halaman ruang ujian.</span>
+                    </div>
+                `
+            }).then((res) => {
+                if (res.isConfirmed) {
+                    navigateWithLoader(value, 'Menyiapkan Ruang Ujian...', title);
+                } else if (typeof onCancel === 'function') {
+                    onCancel();
+                }
+            });
+        }
+    }
+
+    function confirmOpenAttempt({ url, num, score, passed, date, isBest, onConfirm, onCancel }) {
+        swalConfirm({
+            title: `Buka Percobaan #${num}?`,
+            subtitle: 'Berpindah ke laporan hasil & pembahasan percobaan tersebut',
+            tone: 'indigo',
+            confirmText: `Buka Percobaan #${num}`,
+            confirmBtnClass: 'an-swal-confirm',
+            html: `
+                <div class="an-swal-card">
+                    <div class="an-swal-card-head">
+                        <strong>Percobaan #${escHtml(num)} ${isBest ? '★ Terbaik' : ''}</strong>
+                        <span class="ts-pill ${passed ? 'ts-pill-emerald' : 'ts-pill-rose'}">
+                            ${passed ? 'Lulus PG' : 'Belum Lulus PG'}
+                        </span>
+                    </div>
+                    <div class="an-swal-kv-grid">
+                        <div class="an-swal-kv">
+                            <small>Skor Total</small>
+                            <strong>${escHtml(score)} Poin</strong>
+                        </div>
+                        <div class="an-swal-kv">
+                            <small>Waktu Selesai</small>
+                            <strong>${escHtml(date)}</strong>
+                        </div>
+                    </div>
+                </div>
+            `
+        }).then((res) => {
+            if (res.isConfirmed) {
+                if (typeof onConfirm === 'function') onConfirm();
+                navigateWithLoader(url, `Memuat Percobaan #${num}...`, 'Menyiapkan hasil & pembahasan');
+            } else if (typeof onCancel === 'function') {
+                onCancel();
+            }
+        });
+    }
+
+    // Tom Select 1: Tryout yang Dimiliki
+    if (tryoutSelectEl && typeof TomSelect !== 'undefined' && switcherData?.tryout) {
+        const tryoutCfg = switcherData.tryout;
+        const tryoutOptions = Array.isArray(tryoutCfg.options) ? tryoutCfg.options : [];
+        const tryoutOptgroups = Array.isArray(tryoutCfg.optgroups) ? tryoutCfg.optgroups : [];
+        const tryoutMap = new Map(tryoutOptions.map(o => [o.value, o]));
+
+        tryoutSelectEl.innerHTML = '';
+
+        let prevTryoutUrl = tryoutCfg.selected || (tryoutOptions[0]?.value ?? '');
+        let isRevertingTryout = false;
+
+        new TomSelect(tryoutSelectEl, {
+            dropdownParent: 'body',
+            maxOptions: 200,
+            allowEmptyOption: false,
+            valueField: 'value',
+            labelField: 'title',
+            optgroupField: 'optgroup',
+            optgroupValueField: 'value',
+            optgroupLabelField: 'label',
+            lockOptgroupOrder: true,
+            sortField: [{ field: '$order' }],
+            optgroups: tryoutOptgroups,
+            options: tryoutOptions,
+            items: prevTryoutUrl ? [prevTryoutUrl] : [],
+            searchField: ['title', 'group', 'type', 'text'],
+            render: {
+                optgroup_header: (data, escape) => `<div class="optgroup-header">${escape(data.label)}</div>`,
+                option: (data, escape) => {
+                    const meta = tryoutMap.get(data.value) || data;
+                    const title = meta.title || meta.text || '';
+                    const hasAtt = Boolean(meta.has_attempts);
+                    const attempts = Number(meta.attempts || 0);
+                    const bestScore = Number(meta.best_score || 0);
+                    const isCurr = Boolean(meta.is_current);
+
+                    const badges = hasAtt
+                        ? `<span class="ts-pill ts-pill-blue">${attempts}x</span>
+                           <span class="ts-pill ${meta.best_is_passed ? 'ts-pill-emerald' : 'ts-pill-amber'}">★ ${bestScore}</span>`
+                        : `<span class="ts-pill ts-pill-slate">Belum</span>`;
+
+                    return `
+                        <div class="an-ts-opt-card">
+                            <div class="an-ts-opt-main">
+                                <div class="an-ts-opt-title">
+                                    <span>${escape(title)}</span>
+                                    ${isCurr ? `<span class="ts-pill ts-pill-current">Aktif</span>` : ''}
+                                </div>
+                                <div class="an-ts-opt-sub">
+                                    <span>${escape(meta.type || 'CBT')}</span>
+                                    ${meta.total_questions > 0 ? `<span>· ${meta.total_questions} soal</span>` : ''}
+                                    ${meta.duration > 0 ? `<span>· ${meta.duration} mnt</span>` : ''}
+                                </div>
+                            </div>
+                            <div class="an-ts-badges">${badges}</div>
+                        </div>
+                    `;
+                },
+                item: (data, escape) => {
+                    const meta = tryoutMap.get(data.value) || data;
+                    const title = meta.title || meta.text || '';
+                    const hasAtt = Boolean(meta.has_attempts);
+                    const pill = hasAtt
+                        ? `<span class="ts-pill ts-pill-blue">${Number(meta.attempts || 0)}x · ★ ${Number(meta.best_score || 0)}</span>`
+                        : `<span class="ts-pill ts-pill-slate">Baru</span>`;
+
+                    return `
+                        <div class="an-ts-item-row">
+                            <span class="an-ts-item-title">${escape(title)}</span>
+                            ${pill}
+                        </div>
+                    `;
+                },
+                no_results: (data, escape) => `<div class="no-results">Tryout "<strong>${escape(data.input)}</strong>" tidak ditemukan.</div>`
+            },
+            onInitialize() {
+                this.wrapper.classList.add('an-ts-wrapper');
+                this.dropdown.classList.add('an-ts-dropdown');
+            },
+            onChange(value) {
+                if (isRevertingTryout || !value || value === prevTryoutUrl) return;
+                const meta = tryoutMap.get(value) || this.options[value] || {};
+                handleTryoutChange(
+                    meta,
+                    value,
+                    () => { prevTryoutUrl = value; },
+                    () => {
+                        isRevertingTryout = true;
+                        this.setValue(prevTryoutUrl, true);
+                        isRevertingTryout = false;
+                    }
+                );
+            }
+        });
+    } else if (tryoutSelectEl) {
+        let prevIdx = tryoutSelectEl.selectedIndex;
+        const tryoutMap = new Map((switcherData?.tryout?.options || []).map(o => [o.value, o]));
+        tryoutSelectEl.addEventListener('change', () => {
+            const val = tryoutSelectEl.value;
+            const meta = tryoutMap.get(val) || { title: tryoutSelectEl.options[tryoutSelectEl.selectedIndex]?.text, has_attempts: true };
+            handleTryoutChange(meta, val, () => { prevIdx = tryoutSelectEl.selectedIndex; }, () => { tryoutSelectEl.selectedIndex = prevIdx; });
+        });
+    }
+
+    // Tom Select 2: Percobaan Tryout Ini
+    if (attemptSelectEl && typeof TomSelect !== 'undefined' && switcherData?.attempt) {
+        const attemptCfg = switcherData.attempt;
+        const attemptOptions = Array.isArray(attemptCfg.options) ? attemptCfg.options : [];
+        const attemptMap = new Map(attemptOptions.map(o => [o.value, o]));
+
+        attemptSelectEl.innerHTML = '';
+
+        let prevAttemptUrl = attemptCfg.selected || (attemptOptions[0]?.value ?? '');
+        let isRevertingAttempt = false;
+
+        new TomSelect(attemptSelectEl, {
+            dropdownParent: 'body',
+            maxOptions: 100,
+            allowEmptyOption: false,
+            valueField: 'value',
+            labelField: 'text',
+            sortField: [{ field: '$order' }],
+            options: attemptOptions,
+            items: prevAttemptUrl ? [prevAttemptUrl] : [],
+            searchField: ['text', 'date', 'status_text'],
+            render: {
+                option: (data, escape) => {
+                    const meta = attemptMap.get(data.value) || data;
+                    const num = Number(meta.attempt_number || 1);
+                    const score = Number(meta.score || 0);
+                    const passed = Boolean(meta.is_passed);
+                    const isBest = Boolean(meta.is_best);
+                    const isLatest = Boolean(meta.is_latest);
+                    const isCurr = Boolean(meta.is_current);
+                    const diff = meta.score_diff;
+
+                    let diffHtml = '';
+                    if (diff !== null && diff !== undefined) {
+                        const cls = Number(diff) >= 0 ? 'c-emerald' : 'c-rose';
+                        const sign = Number(diff) >= 0 ? '+' : '';
+                        diffHtml = `<span>· <strong class="${cls}">${sign}${diff}</strong></span>`;
+                    }
+
+                    return `
+                        <div class="an-ts-opt-card">
+                            <div class="an-ts-opt-main">
+                                <div class="an-ts-opt-title">
+                                    <span>Percobaan #${num}</span>
+                                    ${isCurr ? `<span class="ts-pill ts-pill-current">Dibuka</span>` : ''}
+                                    ${isLatest ? `<span class="ts-pill ts-pill-blue">Terbaru</span>` : ''}
+                                    ${isBest ? `<span class="ts-pill ts-pill-amber">★ Terbaik</span>` : ''}
+                                </div>
+                                <div class="an-ts-opt-sub">
+                                    <span>${escape(meta.date || 'Selesai')}</span>
+                                    ${diffHtml}
+                                </div>
+                            </div>
+                            <div class="an-ts-badges">
+                                <strong style="font-size:0.83rem;color:#0f172a;">${score}p</strong>
+                                <span class="ts-pill ${passed ? 'ts-pill-emerald' : 'ts-pill-rose'}">
+                                    ${passed ? 'Lulus' : 'Belum'}
+                                </span>
+                            </div>
+                        </div>
+                    `;
+                },
+                item: (data, escape) => {
+                    const meta = attemptMap.get(data.value) || data;
+                    const num = Number(meta.attempt_number || 1);
+                    const score = Number(meta.score || 0);
+                    const passed = Boolean(meta.is_passed);
+
+                    return `
+                        <div class="an-ts-item-row">
+                            <span class="an-ts-item-title">
+                                Percobaan #${num} · ${score} Poin ${meta.is_best ? '★' : ''}
+                            </span>
+                            <span class="ts-pill ${passed ? 'ts-pill-emerald' : 'ts-pill-rose'}">
+                                ${passed ? 'Lulus' : 'Belum'}
+                            </span>
+                        </div>
+                    `;
+                },
+                no_results: (data, escape) => `<div class="no-results">Percobaan "<strong>${escape(data.input)}</strong>" tidak ditemukan.</div>`
+            },
+            onInitialize() {
+                this.wrapper.classList.add('an-ts-wrapper');
+                this.dropdown.classList.add('an-ts-dropdown');
+            },
+            onChange(value) {
+                if (isRevertingAttempt || !value || value === prevAttemptUrl) return;
+                const meta = attemptMap.get(value) || this.options[value] || {};
+                confirmOpenAttempt({
+                    url: value,
+                    num: meta.attempt_number || 1,
+                    score: meta.score || 0,
+                    passed: Boolean(meta.is_passed),
+                    date: meta.date || 'Selesai',
+                    isBest: Boolean(meta.is_best),
+                    onConfirm: () => { prevAttemptUrl = value; },
+                    onCancel: () => {
+                        isRevertingAttempt = true;
+                        this.setValue(prevAttemptUrl, true);
+                        isRevertingAttempt = false;
+                    }
+                });
+            }
+        });
+    } else if (attemptSelectEl) {
+        let prevIdx = attemptSelectEl.selectedIndex;
+        const attemptMap = new Map((switcherData?.attempt?.options || []).map(o => [o.value, o]));
+        attemptSelectEl.addEventListener('change', () => {
+            const val = attemptSelectEl.value;
+            const meta = attemptMap.get(val) || {};
+            confirmOpenAttempt({
+                url: val,
+                num: meta.attempt_number || 1,
+                score: meta.score || 0,
+                passed: Boolean(meta.is_passed),
+                date: meta.date || 'Selesai',
+                isBest: Boolean(meta.is_best),
+                onConfirm: () => { prevIdx = attemptSelectEl.selectedIndex; },
+                onCancel: () => { attemptSelectEl.selectedIndex = prevIdx; }
+            });
+        });
+    }
+
+    /* ======================================================================
+       2. KONFIRMASI SWEETALERT2 UNTUK KERJAKAN ULANG & RIWAYAT PERCOBAAN
+       ====================================================================== */
+    document.querySelectorAll('.js-confirm-retake').forEach(link => {
+        link.addEventListener('click', (e) => {
+            e.preventDefault();
+            const href = link.getAttribute('href');
+            const title = link.dataset.tryoutTitle || 'Tryout Ini';
+            const duration = link.dataset.duration || '-';
+            const totalQ = link.dataset.totalQ || '-';
+            const count = Number(link.dataset.attemptsCount || 0);
+
+            swalConfirm({
+                title: 'Kerjakan Ulang Tryout?',
+                subtitle: 'Memulai percobaan baru tanpa menghapus riwayat lama',
+                tone: 'amber',
+                confirmText: 'Lanjut ke Ruang Ujian',
+                confirmBtnClass: 'an-swal-confirm-amber',
+                html: `
+                    <div class="an-swal-card">
+                        <div class="an-swal-card-head">
+                            <strong>${escHtml(title)}</strong>
+                            <span class="ts-pill ts-pill-amber">Percobaan ke-${count + 1}</span>
+                        </div>
+                        <div class="an-swal-kv-grid">
+                            <div class="an-swal-kv">
+                                <small>Total Soal</small>
+                                <strong>${escHtml(totalQ)} Butir</strong>
+                            </div>
+                            <div class="an-swal-kv">
+                                <small>Durasi</small>
+                                <strong>${escHtml(duration)} Menit</strong>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="an-swal-notice nt-blue">
+                        <span>Riwayat skor dan pembahasan percobaan sebelumnya tetap tersimpan aman.</span>
+                    </div>
+                `
+            }).then((res) => {
+                if (res.isConfirmed && href) {
+                    navigateWithLoader(href, 'Membuka Ruang Ujian...', title);
+                }
+            });
+        });
+    });
+
+    document.querySelectorAll('.js-confirm-attempt').forEach(link => {
+        link.addEventListener('click', (e) => {
+            e.preventDefault();
+            const href = link.getAttribute('href');
+            if (!href) return;
+
+            confirmOpenAttempt({
+                url: href,
+                num: link.dataset.attemptNum || 1,
+                score: link.dataset.attemptScore || 0,
+                passed: link.dataset.attemptPassed === '1',
+                date: link.dataset.attemptDate || 'Selesai',
+                isBest: link.dataset.attemptBest === '1'
+            });
+        });
+    });
+
+    /* ======================================================================
+       3. NAVIGASI 4 TAB ANALISIS
+       ====================================================================== */
+    const tabBtns = document.querySelectorAll('[data-an-tab]');
+    const tabPanels = document.querySelectorAll('.an-tab-panel');
+
+    function openAnalysisTab(targetId) {
+        tabBtns.forEach(btn => btn.classList.toggle('active', btn.dataset.anTab === targetId));
+        tabPanels.forEach(panel => panel.classList.toggle('active', panel.id === targetId));
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    tabBtns.forEach(btn => btn.addEventListener('click', () => openAnalysisTab(btn.dataset.anTab)));
+    document.querySelectorAll('.js-switch-tab').forEach(btn => {
+        btn.addEventListener('click', () => openAnalysisTab(btn.dataset.targetTab));
+    });
+
+    /* ======================================================================
+       4. BEDAH SOAL (FILTER SUB-TES, STATUS, PENCARIAN, KEYBOARD & MATRIX)
+       ====================================================================== */
+    const slides = Array.from(document.querySelectorAll('.an-q-card'));
+    const matrixGroups = Array.from(document.querySelectorAll('#q-number-matrix .an-matrix-group'));
+    const matrixBtns = Array.from(document.querySelectorAll('#q-number-matrix .matrix-btn'));
+    const matrixBtnMap = new Map();
+    matrixBtns.forEach(btn => matrixBtnMap.set(parseInt(btn.dataset.gotoIndex, 10), btn));
+
+    const catPills = document.querySelectorAll('#q-category-filters .an-pill');
+    const filterPills = document.querySelectorAll('#q-status-filters .an-pill');
+    const searchInput = document.getElementById('q-search-input');
+    const emptyBox = document.getElementById('q-filter-empty');
+    const btnResetFilter = document.getElementById('btn-reset-q-filter');
+    const btnPrev = document.getElementById('btn-prev-q');
+    const btnNext = document.getElementById('btn-next-q');
+    const counterLabel = document.getElementById('active-q-position');
+
+    let currentCategory = 'all';
+    let currentFilter = 'all';
+    let visibleIndices = slides.map((_, idx) => idx);
+    let currentIndex = 0;
+
+    function renderActiveSlide(targetIdx) {
+        if (visibleIndices.length === 0) {
+            slides.forEach(s => s.classList.remove('is-active'));
+            matrixBtns.forEach(m => m.classList.remove('is-current'));
+            if (emptyBox) emptyBox.style.display = 'block';
+            if (counterLabel) counterLabel.textContent = '0 Soal Ditemukan';
+            if (btnPrev) btnPrev.disabled = true;
+            if (btnNext) btnNext.disabled = true;
+            return;
+        }
+
+        if (emptyBox) emptyBox.style.display = 'none';
+        if (!visibleIndices.includes(targetIdx)) targetIdx = visibleIndices[0];
+        currentIndex = targetIdx;
+
+        slides.forEach((s, idx) => s.classList.toggle('is-active', idx === currentIndex));
+        matrixBtns.forEach(m => {
+            m.classList.toggle('is-current', parseInt(m.dataset.gotoIndex, 10) === currentIndex);
+        });
+
+        const pos = visibleIndices.indexOf(currentIndex);
+        const displayNum = slides[currentIndex]?.dataset.qNum || (currentIndex + 1);
+        if (counterLabel) counterLabel.textContent = `Soal #${displayNum} (${pos + 1} dari ${visibleIndices.length})`;
+        if (btnPrev) btnPrev.disabled = pos <= 0;
+        if (btnNext) btnNext.disabled = pos >= visibleIndices.length - 1;
+    }
+
+    function applyQuestionFilter(keepIndex = null) {
+        const kw = (searchInput?.value || '').trim().toLowerCase();
+        visibleIndices = [];
+
+        slides.forEach((slide, idx) => {
+            const cat = slide.dataset.category || '';
+            const st = slide.dataset.status || '';
+            const isOt = slide.dataset.overtime === '1';
+            const isDoubt = slide.dataset.doubtful === '1';
+            const text = slide.dataset.search || '';
+
+            const matchCat = currentCategory === 'all' || cat === currentCategory;
+
+            let matchFilter = true;
+            if (currentFilter === 'overtime') matchFilter = isOt;
+            else if (currentFilter === 'doubtful') matchFilter = isDoubt;
+            else if (currentFilter !== 'all') matchFilter = st === currentFilter;
+
+            const show = matchCat && matchFilter && (!kw || text.includes(kw));
+            if (show) visibleIndices.push(idx);
+            matrixBtnMap.get(idx)?.classList.toggle('is-hidden', !show);
+        });
+
+        matrixGroups.forEach(group => {
+            const hasVisible = group.querySelector('.matrix-btn:not(.is-hidden)') !== null;
+            group.classList.toggle('is-hidden', !hasVisible);
+        });
+
+        renderActiveSlide(keepIndex !== null ? keepIndex : visibleIndices[0]);
+    }
+
+    function resetAllQuestionFilters() {
+        currentCategory = 'all';
+        currentFilter = 'all';
+        if (searchInput) searchInput.value = '';
+        catPills.forEach(p => p.classList.toggle('active', p.dataset.qCat === 'all'));
+        filterPills.forEach(p => p.classList.toggle('active', p.dataset.qFilter === 'all'));
+    }
+
+    catPills.forEach(pill => {
+        pill.addEventListener('click', () => {
+            catPills.forEach(p => p.classList.remove('active'));
+            pill.classList.add('active');
+            currentCategory = pill.dataset.qCat || 'all';
+            applyQuestionFilter();
+        });
+    });
+
+    filterPills.forEach(pill => {
+        pill.addEventListener('click', () => {
+            filterPills.forEach(p => p.classList.remove('active'));
+            pill.classList.add('active');
+            currentFilter = pill.dataset.qFilter || 'all';
+            applyQuestionFilter();
+        });
+    });
+
+    searchInput?.addEventListener('input', () => applyQuestionFilter());
+
+    btnResetFilter?.addEventListener('click', () => {
+        resetAllQuestionFilters();
+        applyQuestionFilter(0);
+        swalToast('Filter soal direset.', 'info');
+    });
+
+    matrixBtns.forEach(btn => {
+        btn.addEventListener('click', () => renderActiveSlide(parseInt(btn.dataset.gotoIndex, 10)));
+    });
+
+    btnPrev?.addEventListener('click', () => {
+        const pos = visibleIndices.indexOf(currentIndex);
+        if (pos > 0) renderActiveSlide(visibleIndices[pos - 1]);
+    });
+
+    btnNext?.addEventListener('click', () => {
+        const pos = visibleIndices.indexOf(currentIndex);
+        if (pos >= 0 && pos < visibleIndices.length - 1) renderActiveSlide(visibleIndices[pos + 1]);
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (typeof Swal !== 'undefined' && Swal.isVisible()) return;
+        const qPanel = document.getElementById('panel-questions');
+        if (!qPanel?.classList.contains('active')) return;
+        if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+
+        if (e.key === 'ArrowLeft') btnPrev?.click();
+        if (e.key === 'ArrowRight') btnNext?.click();
+    });
+
+    document.querySelectorAll('.js-open-filtered-questions').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const f = btn.dataset.filter || 'all';
+            resetAllQuestionFilters();
+            currentFilter = f;
+            filterPills.forEach(p => p.classList.toggle('active', p.dataset.qFilter === f));
+            openAnalysisTab('panel-questions');
+            applyQuestionFilter();
+        });
+    });
+
+    document.querySelectorAll('.js-inspect-question').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const idx = parseInt(btn.dataset.inspectIndex, 10);
+            resetAllQuestionFilters();
+            openAnalysisTab('panel-questions');
+            applyQuestionFilter(idx);
+        });
+    });
+
+    if (slides.length > 0) renderActiveSlide(0);
+
+    /* ======================================================================
+       5. FILTER PETA KOMPETENSI BAB (TAB 3)
+       ====================================================================== */
+    const compPills = document.querySelectorAll('#comp-status-filters [data-comp-filter]');
+    const compGroups = document.querySelectorAll('#comp-groups-wrap .an-comp-group');
+    const compEmpty = document.getElementById('comp-filter-empty');
+
+    compPills.forEach(pill => {
+        pill.addEventListener('click', () => {
+            const st = pill.dataset.compFilter || 'all';
+            compPills.forEach(p => p.classList.remove('active'));
+            pill.classList.add('active');
+
+            let totalShown = 0;
+            compGroups.forEach(group => {
+                const cards = group.querySelectorAll('.an-comp-card');
+                let groupShown = 0;
+                cards.forEach(card => {
+                    const show = st === 'all' || card.dataset.compStatus === st;
+                    card.classList.toggle('is-hidden', !show);
+                    if (show) groupShown++;
+                });
+                group.classList.toggle('is-hidden', groupShown === 0);
+                totalShown += groupShown;
+            });
+
+            if (compEmpty) compEmpty.style.display = totalShown === 0 ? 'block' : 'none';
+        });
+    });
+
+    /* ======================================================================
+       6. FILTER TABEL AUDIT KECEPATAN (TAB 4)
+       ====================================================================== */
+    const logCatPills = document.querySelectorAll('#log-cat-filters [data-log-cat]');
+    const logStatusPills = document.querySelectorAll('#log-status-filters [data-filter-log]');
+    const logRows = document.querySelectorAll('#question-log-table tbody tr');
+
+    let activeLogCat = 'all';
+    let activeLogType = 'all';
+
+    function applyLogTableFilter() {
+        logRows.forEach(row => {
+            const matchCat = activeLogCat === 'all' || row.dataset.logCategory === activeLogCat;
+            const matchType = activeLogType === 'all' || row.dataset.logType === activeLogType;
+            row.style.display = (matchCat && matchType) ? '' : 'none';
+        });
+    }
+
+    logCatPills.forEach(pill => {
+        pill.addEventListener('click', () => {
+            logCatPills.forEach(p => p.classList.remove('active'));
+            pill.classList.add('active');
+            activeLogCat = pill.dataset.logCat || 'all';
+            applyLogTableFilter();
+        });
+    });
+
+    logStatusPills.forEach(pill => {
+        pill.addEventListener('click', () => {
+            logStatusPills.forEach(p => p.classList.remove('active'));
+            pill.classList.add('active');
+            activeLogType = pill.dataset.filterLog || 'all';
+            applyLogTableFilter();
+        });
+    });
+
+    /* ======================================================================
+       7. SALIN PEMBAHASAN (TOAST SWEETALERT2)
+       ====================================================================== */
+    document.querySelectorAll('.an-btn-copy').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const target = document.getElementById(btn.dataset.copyTarget);
+            if (!target) return;
+            try {
+                await navigator.clipboard.writeText(target.innerText.trim());
+                const prev = btn.textContent;
+                btn.textContent = '✓ Tersalin';
+                swalToast('Pembahasan disalin ke clipboard.', 'success');
+                setTimeout(() => { btn.textContent = prev; }, 1600);
+            } catch {
+                swalToast('Gagal menyalin teks ke clipboard.', 'error');
+            }
+        });
+    });
+
+    /* ======================================================================
+       8. LIGHTBOX ZOOM GAMBAR (SWEETALERT2)
+       ====================================================================== */
+    document.querySelectorAll('.an-zoomable-img').forEach(img => {
+        img.addEventListener('click', () => {
+            const title = img.dataset.imgTitle || 'Pratinjau Gambar';
+            if (typeof Swal === 'undefined') return;
+
+            Swal.fire({
+                title: buildSwalHeader(title, 'Klik di luar jendela atau tombol × untuk menutup', 'blue'),
+                html: `<div class="an-swal-img-stage"><img src="${escHtml(img.src)}" alt="${escHtml(title)}"></div>`,
+                width: 'min(760px, 94vw)',
+                showCloseButton: true,
+                showConfirmButton: false,
+                customClass: {
+                    popup: 'an-swal-popup',
+                    title: 'an-swal-title',
+                    closeButton: 'an-swal-close',
+                    htmlContainer: 'an-swal-html'
+                }
+            });
+        });
+    });
+
+    /* ======================================================================
+       9. MODAL VIDEO PEMBAHASAN / MATERI (SWEETALERT2)
+       ====================================================================== */
+    function toEmbedUrl(raw) {
+        if (!raw) return '';
+        try {
+            if (raw.includes('youtube.com/watch')) {
+                const id = new URL(raw).searchParams.get('v');
+                return id ? `https://www.youtube.com/embed/${id}?autoplay=1` : raw;
+            }
+            if (raw.includes('youtu.be/')) {
+                const id = raw.split('youtu.be/')[1].split('?')[0];
+                return id ? `https://www.youtube.com/embed/${id}?autoplay=1` : raw;
+            }
+            return raw;
+        } catch {
+            return raw;
+        }
+    }
+
+    document.querySelectorAll('.trigger-disc-video').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const embedUrl = toEmbedUrl((btn.dataset.videoUrl || '').trim());
+            const title = btn.dataset.videoTitle || 'Video Pembahasan';
+            if (typeof Swal === 'undefined') return;
+
+            Swal.fire({
+                title: buildSwalHeader(title, 'Video pembahasan & penguatan konsep', 'emerald'),
+                html: embedUrl
+                    ? `<div class="an-video-embed"><iframe src="${escHtml(embedUrl)}" allow="autoplay; encrypted-media" allowfullscreen></iframe></div>`
+                    : `<div class="an-swal-notice nt-amber"><span>Tautan video pembahasan belum tersedia untuk materi ini.</span></div>`,
+                width: 'min(840px, 95vw)',
+                showCloseButton: true,
+                showConfirmButton: false,
+                customClass: {
+                    popup: 'an-swal-popup variant-emerald',
+                    title: 'an-swal-title',
+                    closeButton: 'an-swal-close',
+                    htmlContainer: 'an-swal-html'
+                }
+            });
+        });
+    });
+});

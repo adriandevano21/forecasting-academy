@@ -284,7 +284,7 @@ INSERT INTO
 VALUES (
         1,
         'Admin Forecasting Academy',
-        'admin@forecasting-academy.test',
+        'admin@gmail.com',
         NULL,
         NULL,
         '$2y$12$K8Y1Z5x9Q8m1W2e3R4t5Y.u7I8o9P0a1S2d3F4g5H6j7K8l9Z0x1C',

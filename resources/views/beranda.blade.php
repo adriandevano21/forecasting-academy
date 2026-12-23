@@ -28,28 +28,55 @@
 
         if (auth()->check()) {
             $authDashboardUrl = match (auth()->user()->role) {
-                'admin' => route('admin.dashboard'),
-                'instructor' => route('pengajar.dashboard'),
+                'admin', 'instructor' => route('admin.dashboard'),
                 default => route('dashboard'),
             };
             $authDashboardLabel = match (auth()->user()->role) {
-                'admin' => 'Panel Admin',
-                'instructor' => 'Portal Pengajar',
+                'admin', 'instructor' => 'Panel Admin',
                 default => 'Dashboard Saya',
             };
             $authPackageCtaLabel = match (auth()->user()->role) {
-                'admin' => 'Kelola di Panel Admin',
-                'instructor' => 'Buka Portal Pengajar',
+                'admin', 'instructor' => 'Kelola di Panel Admin',
                 default => 'Buka di Dashboard',
             };
         }
 
-        // Ambil hanya 3 akurasi tertinggi & 3 akurasi terendah (tanpa duplikasi jika data < 6)
-        $sortedDiagnostics = collect($sampleDiagnostics ?? [])
-            ->sortByDesc('accuracy_percentage')
-            ->values();
-        $topDiagnostics = $sortedDiagnostics->take(3);
-        $bottomDiagnostics = $sortedDiagnostics->slice(3)->sortBy('accuracy_percentage')->take(3)->values();
+        // Data statik pratinjau Competency Diagnostic
+        $previewTopDiagnostics = [
+            [
+                'topic' => 'TIU · Deret Angka & Pola',
+                'status' => 'Unggul',
+                'accuracy' => 92,
+                'avg_time' => 36,
+            ],
+            [
+                'topic' => 'TWK · Pilar Negara & UUD',
+                'status' => 'Unggul',
+                'accuracy' => 85,
+                'avg_time' => 44,
+            ],
+        ];
+
+        $previewPriorityDiagnostics = [
+            [
+                'topic' => 'TKP · Pelayanan Publik',
+                'status' => 'Cukup',
+                'accuracy' => 64,
+                'avg_time' => 52,
+            ],
+            [
+                'topic' => 'TIU · Penalaran Silogisme',
+                'status' => 'Lemah',
+                'accuracy' => 35,
+                'avg_time' => 94,
+            ],
+            [
+                'topic' => 'STIS · Peluang & Kombinatorika',
+                'status' => 'Lemah',
+                'accuracy' => 28,
+                'avg_time' => 108,
+            ],
+        ];
     @endphp
 
     <!-- Background Beranimasi Lembut -->
@@ -172,7 +199,7 @@
                 @endif
             </div>
 
-            <!-- Kartu Pratinjau Live Competency Diagnostic (Hanya 3 Tertinggi & 3 Terendah) -->
+            <!-- Kartu Pratinjau Competency Diagnostic (Data Statik) -->
             <div class="hero-visual reveal-up">
                 <div class="mockup-card">
                     <div class="mockup-header">
@@ -180,83 +207,76 @@
                             <img src="{{ asset('assets/Logo_FAC.png') }}" alt="FAC" class="mockup-mini-logo">
                             <span class="mockup-title">Competency Diagnostic</span>
                         </div>
-                        <span class="badge-live"><i class="live-dot"></i> Live Analytics</span>
+                        <span class="badge-live">Contoh Rapor CBT</span>
                     </div>
 
                     <div class="mockup-body">
-                        @if ($sampleQuestion)
-                            <div class="question-timer-preview">
-                                <div class="qt-info">
-                                    <span class="qt-badge">{{ $sampleQuestion->topic_name }}</span>
-                                    <h4>{{ \Illuminate\Support\Str::limit($sampleQuestion->question_text, 54) }}</h4>
-                                </div>
-                                <div class="qt-clock">
-                                    <span class="qt-time-val">38<small>dtk</small></span>
-                                    <span class="qt-ideal">Ideal {{ $sampleQuestion->ideal_time_seconds }}s</span>
-                                </div>
+                        <div class="question-timer-preview">
+                            <div class="qt-info">
+                                <span class="qt-badge">TIU · Deret Angka</span>
+                                <h4>Soal #14: 3, 7, 15, 31, 63, ... berapakah angka berikutnya?</h4>
                             </div>
-                        @endif
+                            <div class="qt-clock">
+                                <span class="qt-time-val">38<small>dtk</small></span>
+                                <span class="qt-ideal">Ideal 45s · Cepat!</span>
+                            </div>
+                        </div>
 
                         <div class="diagnostic-bars">
-                            @if ($topDiagnostics->isNotEmpty())
-                                <div
-                                    style="display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#059669;margin-bottom:4px;">
-                                    <span>Top 3 Akurasi Tertinggi</span>
-                                    <span>Unggulan</span>
-                                </div>
-                                @foreach ($topDiagnostics as $diag)
-                                    @php
-                                        $statusClass = strtolower($diag->status_label);
-                                    @endphp
-                                    <div class="diag-item">
-                                        <div class="diag-head">
-                                            <span class="diag-topic">{{ $diag->topic_name }}</span>
-                                            <span class="diag-status status-{{ $statusClass }}">
-                                                {{ $diag->status_label }} ·
-                                                {{ number_format($diag->accuracy_percentage, 0) }}%
-                                                <small>({{ number_format($diag->avg_time_seconds, 0) }}s/soal)</small>
-                                            </span>
-                                        </div>
-                                        <div class="progress-track">
-                                            <div class="progress-fill fill-{{ $statusClass }}"
-                                                style="width: {{ $diag->accuracy_percentage }}%"></div>
-                                        </div>
+                            <div
+                                style="display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#059669;margin-bottom:4px;">
+                                <span>Sub-Topik Unggulan</span>
+                                <span>Siap Ujian</span>
+                            </div>
+                            @foreach ($previewTopDiagnostics as $diag)
+                                @php
+                                    $statusClass = strtolower($diag['status']);
+                                @endphp
+                                <div class="diag-item">
+                                    <div class="diag-head">
+                                        <span class="diag-topic">{{ $diag['topic'] }}</span>
+                                        <span class="diag-status status-{{ $statusClass }}">
+                                            {{ $diag['status'] }} · {{ $diag['accuracy'] }}%
+                                            <small>({{ $diag['avg_time'] }}s/soal)</small>
+                                        </span>
                                     </div>
-                                @endforeach
-                            @endif
+                                    <div class="progress-track">
+                                        <div class="progress-fill fill-{{ $statusClass }}"
+                                            style="width: {{ $diag['accuracy'] }}%"></div>
+                                    </div>
+                                </div>
+                            @endforeach
 
-                            @if ($bottomDiagnostics->isNotEmpty())
-                                <div
-                                    style="display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#e11d48;margin-top:10px;padding-top:10px;border-top:1px dashed #e2e8f0;margin-bottom:4px;">
-                                    <span>3 Akurasi Terendah</span>
-                                    <span>Prioritas Belajar</span>
-                                </div>
-                                @foreach ($bottomDiagnostics as $diag)
-                                    @php
-                                        $statusClass = strtolower($diag->status_label);
-                                    @endphp
-                                    <div class="diag-item">
-                                        <div class="diag-head">
-                                            <span class="diag-topic">{{ $diag->topic_name }}</span>
-                                            <span class="diag-status status-{{ $statusClass }}">
-                                                {{ $diag->status_label }} ·
-                                                {{ number_format($diag->accuracy_percentage, 0) }}%
-                                                <small>({{ number_format($diag->avg_time_seconds, 0) }}s/soal)</small>
-                                            </span>
-                                        </div>
-                                        <div class="progress-track">
-                                            <div class="progress-fill fill-{{ $statusClass }}"
-                                                style="width: {{ $diag->accuracy_percentage }}%"></div>
-                                        </div>
+                            <div
+                                style="display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#e11d48;margin-top:10px;padding-top:10px;border-top:1px dashed #e2e8f0;margin-bottom:4px;">
+                                <span>Prioritas Perbaikan</span>
+                                <span>Target Naik Skor</span>
+                            </div>
+                            @foreach ($previewPriorityDiagnostics as $diag)
+                                @php
+                                    $statusClass = strtolower($diag['status']);
+                                @endphp
+                                <div class="diag-item">
+                                    <div class="diag-head">
+                                        <span class="diag-topic">{{ $diag['topic'] }}</span>
+                                        <span class="diag-status status-{{ $statusClass }}">
+                                            {{ $diag['status'] }} · {{ $diag['accuracy'] }}%
+                                            <small>({{ $diag['avg_time'] }}s/soal)</small>
+                                        </span>
                                     </div>
-                                @endforeach
-                            @endif
+                                    <div class="progress-track">
+                                        <div class="progress-fill fill-{{ $statusClass }}"
+                                            style="width: {{ $diag['accuracy'] }}%"></div>
+                                    </div>
+                                </div>
+                            @endforeach
                         </div>
 
                         <div class="recommendation-alert">
                             <span class="rec-dot"></span>
-                            <p><strong>Rekomendasi Otomatis:</strong> Sistem mendeteksi sub-topik <em>Lemah</em> dan
-                                menyarankan video materi yang paling tepat.</p>
+                            <p><strong>Rekomendasi Belajar:</strong> Kecepatan <em>Penalaran Silogisme</em> (94s/soal)
+                                melewati batas ideal. Tonton <strong>Video Trik 15 Detik Silogisme</strong> untuk
+                                dongkrak skor hingga +25 poin.</p>
                         </div>
                     </div>
                 </div>
@@ -497,7 +517,7 @@
                 <img src="{{ asset('assets/Logo_FAC.png') }}" alt="Logo FAC" class="modal-logo-img">
                 <h3 class="modal-title">Masuk ke Akun Anda</h3>
                 <p class="modal-subtitle" id="modal-selected-pkg">
-                    Akses materi pembelajaran, simulasi CBT, portal pengajar, dan laporan kompetensi Anda.
+                    Akses materi pembelajaran, simulasi CBT, control center, dan laporan kompetensi Anda.
                 </p>
             </div>
 

@@ -438,7 +438,12 @@ class CatExamController extends Controller
     }
 
     /**
-     * 3. Simpan Jawaban Peserta & Akumulasi Waktu per Soal (time_spent_seconds)
+     * 3. Simpan / Hapus Jawaban Peserta, Status Ragu-ragu, & Akumulasi Waktu per Soal
+     * Mendukung action_type:
+     * - 'save'  : menyimpan opsi jawaban terpilih (atau menghapus jika option_id null)
+     * - 'clear' : menghapus jawaban yang sebelumnya dipilih
+     * - 'doubt' : mengubah status ragu-ragu tanpa mengubah jawaban & tanpa menambah visit_count
+     * - 'skip'  : melewati/berpindah soal (mencatat delta waktu & status ragu-ragu)
      */
     public function saveAnswer(Request $request, $attemptId)
     {
@@ -483,10 +488,11 @@ class CatExamController extends Controller
         }
 
         $questionId   = $request->input('question_id');
-        $optionId     = $request->input('option_id');
+        $rawOptionId  = $request->input('option_id');
+        $optionId     = ($rawOptionId === null || $rawOptionId === '') ? null : (int) $rawOptionId;
         $deltaSeconds = max(0, (int) $request->input('delta_seconds', 0));
         $isDoubtful   = $request->boolean('is_doubtful', false);
-        $actionType   = $request->input('action_type', 'save'); // 'save' atau 'skip'
+        $actionType   = (string) $request->input('action_type', 'save'); // save | clear | doubt | skip
 
         $existing = DB::table('tryout_answers')
             ->where('tryout_attempt_id', $attemptId)
@@ -504,9 +510,17 @@ class CatExamController extends Controller
             return response()->json(['status' => 'error', 'message' => 'Data soal tidak ditemukan'], 404);
         }
 
-        $finalOptionId = ($actionType === 'save') ? $optionId : $existing->question_option_id;
-        $scoreWeight   = 0;
+        // Tentukan opsi akhir berdasarkan jenis aksi
+        if ($actionType === 'clear') {
+            $finalOptionId = null;
+        } elseif ($actionType === 'save') {
+            $finalOptionId = $optionId;
+        } else {
+            // 'skip' atau 'doubt': pertahankan jawaban yang ada
+            $finalOptionId = $existing->question_option_id ? (int) $existing->question_option_id : null;
+        }
 
+        $scoreWeight = 0;
         if ($finalOptionId) {
             $opt = DB::table('question_options')
                 ->where('id', $finalOptionId)
@@ -515,6 +529,18 @@ class CatExamController extends Controller
             $scoreWeight = $opt ? (int) $opt->score_weight : 0;
         }
 
+        // Hitung last_answered_at secara akurat (null jika dihapus)
+        if ($actionType === 'clear' || ($actionType === 'save' && is_null($finalOptionId))) {
+            $lastAnsweredAt = null;
+        } elseif ($actionType === 'save' && !is_null($finalOptionId)) {
+            $lastAnsweredAt = now();
+        } else {
+            $lastAnsweredAt = $existing->last_answered_at;
+        }
+
+        // Tambah visit_count hanya saat berpindah soal (ada delta waktu) agar statistik kunjungan akurat
+        $visitIncrement = ($deltaSeconds > 0 && in_array($actionType, ['save', 'skip'], true)) ? 1 : 0;
+
         DB::table('tryout_answers')
             ->where('id', $existing->id)
             ->update([
@@ -522,23 +548,37 @@ class CatExamController extends Controller
                 'score_earned'       => $scoreWeight,
                 'is_doubtful'        => $isDoubtful ? 1 : 0,
                 'first_opened_at'    => $existing->first_opened_at ?? now(),
-                'last_answered_at'   => $finalOptionId ? now() : $existing->last_answered_at,
+                'last_answered_at'   => $lastAnsweredAt,
                 'time_spent_seconds' => DB::raw("time_spent_seconds + {$deltaSeconds}"),
-                'visit_count'        => DB::raw("visit_count + 1"),
+                'visit_count'        => DB::raw("visit_count + {$visitIncrement}"),
                 'updated_at'         => now(),
             ]);
 
         $updated = DB::table('tryout_answers')->where('id', $existing->id)->first();
 
+        $logAction = match ($actionType) {
+            'clear' => 'question_cleared',
+            'doubt' => 'question_doubt_toggled',
+            'skip'  => 'question_skipped',
+            default => $finalOptionId ? 'question_answered' : 'question_cleared',
+        };
+
+        $logDesc = match ($logAction) {
+            'question_cleared'       => "Menghapus jawaban soal #{$questionId} pada Attempt #{$attemptId}.",
+            'question_doubt_toggled' => ($isDoubtful ? 'Menandai ragu-ragu' : 'Menghapus tanda ragu-ragu') . " soal #{$questionId} pada Attempt #{$attemptId}.",
+            'question_skipped'       => "Melewati/berpindah dari soal #{$questionId} pada Attempt #{$attemptId} (+{$deltaSeconds} dtk).",
+            default                  => "Menyimpan jawaban soal #{$questionId} pada Attempt #{$attemptId} (+{$deltaSeconds} dtk).",
+        };
+
         ActivityLogger::log(
             module: 'tryout',
-            action: $actionType === 'save' ? 'question_answered' : 'question_skipped',
-            description: ($actionType === 'save' ? 'Menyimpan jawaban' : 'Melewati') . " soal #{$questionId} pada Attempt #{$attemptId} (+{$deltaSeconds} dtk).",
+            action: $logAction,
+            description: $logDesc,
             subjectType: 'tryout_attempts',
             subjectId: (int) $attemptId,
             metadata: [
                 'question_id'        => (int) $questionId,
-                'question_option_id' => $finalOptionId ? (int) $finalOptionId : null,
+                'question_option_id' => $finalOptionId,
                 'is_doubtful'        => $isDoubtful,
                 'delta_seconds'      => $deltaSeconds,
                 'total_time_spent'   => (int) $updated->time_spent_seconds,
@@ -547,6 +587,8 @@ class CatExamController extends Controller
 
         return response()->json([
             'status'             => 'success',
+            'question_option_id' => $updated->question_option_id,
+            'is_doubtful'        => (bool) $updated->is_doubtful,
             'time_spent_seconds' => (int) $updated->time_spent_seconds,
             'visit_count'        => (int) $updated->visit_count,
         ])->withHeaders($this->securityHeaders());

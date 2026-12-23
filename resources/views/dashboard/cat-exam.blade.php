@@ -27,7 +27,7 @@
             disimpan sebagai PDF.</p>
     </div>
 
-    <!-- Container Toast Notifikasi Modern (Pengganti alert() browser yang kaku) -->
+    <!-- Container Toast Notifikasi Modern -->
     <div id="cat-toast-container" class="cat-toast-container" aria-live="polite"></div>
 
     <!-- Tirai Privasi Anti-Screenshot / Anti-Inspect / Pindah Tab -->
@@ -123,10 +123,10 @@
                     </div>
                 </div>
 
-                <!-- Tabel Struktur Kategori & Passing Grade -->
+                <!-- Tabel Struktur Kategori & Passing Grade (Tanpa Kolom Pengacakan) -->
                 @if ($rules->count() > 0)
                     <div class="bc-section">
-                        <h3 class="sec-heading">📊 Komposisi Materi & Ambang Batas (Passing Grade)</h3>
+                        <h3 class="sec-heading">📊 Komposisi Materi &amp; Ambang Batas (Passing Grade)</h3>
                         <div class="table-wrap">
                             <table class="briefing-table">
                                 <thead>
@@ -135,7 +135,6 @@
                                         <th>Kategori</th>
                                         <th>Jumlah Soal</th>
                                         <th>Passing Grade</th>
-                                        <th>Pengacakan</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -145,8 +144,6 @@
                                             <td><strong>{{ $rule->category }}</strong></td>
                                             <td><strong>{{ $rule->display_quota }} Soal</strong></td>
                                             <td><span class="pg-badge">{{ $rule->passing_grade }} Poin</span></td>
-                                            <td>{{ $rule->is_randomized ?? true ? '🔀 Acak Otomatis' : '📋 Berurutan' }}
-                                            </td>
                                         </tr>
                                     @endforeach
                                 </tbody>
@@ -157,32 +154,34 @@
 
                 <!-- Petunjuk & Tata Tertib -->
                 <div class="bc-section">
-                    <h3 class="sec-heading">📌 Panduan & Tata Tertib CAT</h3>
+                    <h3 class="sec-heading">📌 Panduan &amp; Tata Tertib CAT</h3>
                     <div class="rules-grid">
                         <div class="rule-item">
                             <div class="ri-icon bg-emerald">1</div>
                             <div>
-                                <h4>Simpan & Lanjutkan</h4>
-                                <p>Pilih opsi <strong>A–E</strong> lalu tekan <strong>Simpan & Lanjutkan</strong>. Nomor
-                                    soal berubah <strong class="txt-green">Hijau</strong> disertai huruf jawaban Anda.
-                                </p>
+                                <h4>Pilih &amp; Hapus Jawaban</h4>
+                                <p>Klik opsi <strong>A–E</strong> untuk menyimpan jawaban secara otomatis (<strong
+                                        class="txt-green">Hijau</strong>). Klik ulang opsi yang sedang dipilih jika
+                                    ingin <strong>menghapus jawaban</strong>.</p>
                             </div>
                         </div>
                         <div class="rule-item">
                             <div class="ri-icon bg-rose">2</div>
                             <div>
-                                <h4>Lewatkan / Tandai Ragu</h4>
-                                <p>Gunakan <strong>Lewatkan</strong> untuk berpindah tanpa mengunci jawaban (<strong
-                                        class="txt-red">Merah</strong>), atau aktifkan <strong>Ragu-ragu</strong>
-                                    (<strong class="txt-amber">Kuning</strong>).</p>
+                                <h4>Navigasi Soal Lengkap</h4>
+                                <p>Gunakan tombol <strong>Sebelumnya</strong>, <strong>Ragu-ragu</strong> (<strong
+                                        class="txt-amber">Kuning</strong>), <strong>Lewatkan</strong>, dan
+                                    <strong>Selanjutnya</strong> untuk berpindah antar soal dengan cepat.
+                                </p>
                             </div>
                         </div>
                         <div class="rule-item">
                             <div class="ri-icon bg-blue">3</div>
                             <div>
-                                <h4>Pelacakan Diagnostic Otomatis</h4>
-                                <p>Kecepatan pengerjaan per butir soal direkam otomatis untuk memetakan kompetensi
-                                    <strong>Unggul, Cukup,</strong> atau <strong>Lemah</strong>.</p>
+                                <h4>Selesaikan Ujian &amp; Diagnostic</h4>
+                                <p>Saat seluruh soal sudah terjawab, tombol <strong>Selanjutnya</strong> otomatis
+                                    berubah menjadi <strong>Selesaikan Ujian</strong>. Kecepatan per soal direkam
+                                    otomatis untuk pemetaan kompetensi.</p>
                             </div>
                         </div>
                         <div class="rule-item">
@@ -261,7 +260,7 @@
          ===================================================================== -->
     <div id="screen-cat-exam" class="cat-exam-wrapper" style="display: none;">
 
-        <!-- Dynamic Watermark Anti-Screenshot (Otomatis diisi nama & nomor peserta via JS) -->
+        <!-- Dynamic Watermark Anti-Screenshot -->
         <div id="cat-watermark-layer" class="cat-watermark-layer" aria-hidden="true"></div>
 
         <!-- BAGIAN A: HEADER BAR MODERN (GLASSMORPHIC STICKY) -->
@@ -303,13 +302,12 @@
                     </div>
                 </div>
 
-                <!-- Kanan: Timer Digital & Tombol Selesai -->
+                <!-- Kanan: Timer Digital & Tombol Selesai (Selalu Teks "Selesai", Tanpa Bendera di HP) -->
                 <div class="cat-header-actions">
                     <div class="cat-digital-timer" id="cat-countdown-box" title="Sisa Waktu Ujian">
                         00:00:00
                     </div>
                     <button type="button" class="btn-finish-top" onclick="openFinishModal()">
-                        <span class="btn-fin-icon">🏁</span>
                         <span class="btn-fin-text">Selesai</span>
                     </button>
                 </div>
@@ -373,47 +371,46 @@
                         <img id="q-image-el" src="" alt="Ilustrasi Soal" draggable="false">
                     </div>
 
-                    <div class="cat-options-list" id="q-options-container">
+                    <div class="cat-options-list" id="q-options-container" role="radiogroup"
+                        aria-label="Pilihan Jawaban">
                         <!-- Di-render dinamis oleh JavaScript -->
                     </div>
                 </div>
 
-                <!-- Footer Aksi Soal (Sticky di Bawah pada HP) -->
+                <!-- Footer Navigasi 4 Tombol: SEBELUMNYA | RAGU-RAGU | LEWATKAN | SELANJUTNYA (→ SELESAIKAN UJIAN) -->
                 <div class="cat-bottom-actions">
-                    <div class="cba-left-group">
-                        <button type="button" class="btn-nav-mini" onclick="navigateRelative(-1)"
-                            title="Soal Sebelumnya">
-                            ←
-                        </button>
-                        <label class="cat-doubt-toggle">
-                            <input type="checkbox" id="chk-doubtful">
-                            <span class="doubt-dot"></span>
-                            <span>Ragu-ragu</span>
-                        </label>
-                    </div>
+                    <button type="button" class="btn-cat-prev" id="btn-prev-q" onclick="navigateRelative(-1)">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M19 12H5M12 19l-7-7 7-7" />
+                        </svg>
+                        <span>Sebelumnya</span>
+                    </button>
 
-                    <div class="cba-right-group">
-                        <button type="button" class="btn-cat-skip" id="btn-skip-next"
-                            onclick="handleSkipQuestion()">
-                            Lewatkan
-                        </button>
-                        <button type="button" class="btn-cat-save" id="btn-save-next"
-                            onclick="handleSaveAndNext()">
-                            <span>Simpan & Lanjutkan</span>
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-                                stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
-                                stroke-linejoin="round">
-                                <path d="M5 12h14M12 5l7 7-7 7" />
-                            </svg>
-                        </button>
-                    </div>
+                    <label class="cat-doubt-toggle" id="lbl-doubtful">
+                        <input type="checkbox" id="chk-doubtful">
+                        <span class="doubt-check-box" aria-hidden="true"></span>
+                        <span>Ragu-ragu</span>
+                    </label>
+
+                    <button type="button" class="btn-cat-skip" id="btn-skip-next" onclick="handleSkipQuestion()">
+                        <span>Lewatkan</span>
+                    </button>
+
+                    <button type="button" class="btn-cat-save" id="btn-save-next" onclick="handleNextOrFinish()">
+                        <span id="btn-next-label">Selanjutnya</span>
+                        <svg id="btn-next-icon" width="15" height="15" viewBox="0 0 24 24" fill="none"
+                            stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M5 12h14M12 5l7 7-7 7" />
+                        </svg>
+                    </button>
                 </div>
             </section>
 
             <!-- Backdrop Drawer Mobile -->
             <div id="cat-sidebar-backdrop" class="cat-sidebar-backdrop" onclick="toggleMobileNav(false)"></div>
 
-            <!-- BAGIAN B: PANEL NAVIGASI GRID NOMOR SOAL (Sticky Sidebar Desktop / Bottom Sheet HP) -->
+            <!-- BAGIAN B: PANEL NAVIGASI GRID NOMOR SOAL -->
             <aside id="cat-sidebar-nav" class="cat-sidebar-nav">
                 <div class="csn-card">
                     <div class="csn-mobile-handle"></div>
@@ -435,11 +432,13 @@
 
                     <!-- Tombol Panah Navigasi Kiri & Kanan -->
                     <div class="cat-arrow-controls">
-                        <button type="button" class="btn-nav-pill" onclick="navigateRelative(-1)">
+                        <button type="button" class="btn-nav-pill" id="btn-side-prev"
+                            onclick="navigateRelative(-1)">
                             ← Sebelumnya
                         </button>
-                        <button type="button" class="btn-nav-pill" onclick="navigateRelative(1)">
-                            Berikutnya →
+                        <button type="button" class="btn-nav-pill" id="btn-side-next"
+                            onclick="navigateRelative(1)">
+                            Selanjutnya →
                         </button>
                     </div>
 
@@ -460,8 +459,8 @@
          ===================================================================== -->
     <div id="modal-finish-exam" class="cat-modal-overlay">
         <div class="cat-modal-box">
-            <div class="cm-badge-icon green">🏁</div>
-            <h2 class="cm-title">Akhiri & Kumpulkan Ujian?</h2>
+            <div class="cm-badge-icon green">✓</div>
+            <h2 class="cm-title">Akhiri &amp; Kumpulkan Ujian?</h2>
             <p class="cm-desc">
                 Periksa kembali ringkasan jawaban Anda sebelum mengakhiri sesi CAT ini. Jawaban tidak dapat diubah
                 setelah dikumpulkan.

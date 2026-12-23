@@ -108,12 +108,12 @@
                         <span class="fp-ico">🎬</span>
                         <span class="fp-txt">Video Materi & Modul</span>
                     </a>
-                    <a href="{{ route('dashboard.psikotes') }}"
+                    {{-- <a href="{{ route('dashboard.psikotes') }}"
                         class="fp-nav-link {{ request()->routeIs('dashboard.psikotes') ? 'active' : '' }}"
                         data-tooltip="Lab Psikotes">
                         <span class="fp-ico">🧠</span>
                         <span class="fp-txt">Lab Tes Psikologi</span>
-                    </a>
+                    </a> --}}
                 </div>
 
                 <div class="fp-nav-group">

@@ -18,8 +18,8 @@ class DatabaseSeeder extends Seeder
         // 1. SEED USERS (ADMIN, 2 MENTOR, & 3 PESERTA)
         // =====================================================================
         $adminId = DB::table('users')->insertGetId([
-            'name' => 'Admin Utama Forecasting',
-            'email' => 'admin@forecasting.test',
+            'name' => 'Adrian Devano',
+            'email' => 'adrian2106ok@gmail.com',
             'password' => $defaultPassword,
             'role' => 'admin',
             'created_at' => $now,
@@ -37,8 +37,8 @@ class DatabaseSeeder extends Seeder
         ]);
 
         $mentorPsiId = DB::table('users')->insertGetId([
-            'name' => 'Siti Rahma, M.Psi (Mentor Psikotes & TKP)',
-            'email' => 'siti.psikolog@gmail.com',
+            'name' => 'Mentor',
+            'email' => 'mentor@gmail.com',
             'google_id' => '10928374651029389999',
             'password' => $defaultPassword,
             'role' => 'instructor',
@@ -47,8 +47,8 @@ class DatabaseSeeder extends Seeder
         ]);
 
         $studentAndiId = DB::table('users')->insertGetId([
-            'name' => 'Andi Pratama',
-            'email' => 'andi.student@gmail.com',
+            'name' => 'Siswa',
+            'email' => 'siswa@gmail.com',
             'google_id' => '98765432101234567890',
             'password' => $defaultPassword,
             'role' => 'student',

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\RecordUserActivity;
+use App\Http\Middleware\RoleMiddleware;
 use App\Services\ActivityLogger;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -19,6 +20,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        // Daftarkan alias middleware pembatasan hak akses berbasis role (admin, instructor, student)
+        $middleware->alias([
+            'role' => RoleMiddleware::class,
+        ]);
+
         // Jalankan pencatat aktivitas & penangkap status error di seluruh route web
         $middleware->web(append: [
             RecordUserActivity::class,

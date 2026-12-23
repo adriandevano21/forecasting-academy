@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 
 class DashboardController extends Controller
 {
@@ -491,7 +492,51 @@ class DashboardController extends Controller
     }
 
     /**
-     * Fitur 4: Video Materi & Modul (/dashboard/materi)
+     * Cek apakah user berhak mengakses materi (paket aktif yang memuat materi tsb ATAU gratis preview)
+     */
+    private function hasMaterialAccess($user, $material): bool
+    {
+        if (!$user || !$material) {
+            return false;
+        }
+
+        if (($user->role ?? null) === 'admin' || (bool) ($material->is_free_preview ?? false)) {
+            return true;
+        }
+
+        $activePackageIds = $this->getActiveUserPackages($user->id)
+            ->pluck('package_id')
+            ->toArray();
+
+        if (empty($activePackageIds)) {
+            return false;
+        }
+
+        return DB::table('package_items')
+            ->whereIn('package_id', $activePackageIds)
+            ->whereIn('item_type', ['material', 'video', 'pdf', 'text', 'App\\Models\\Material'])
+            ->where('item_id', $material->id)
+            ->exists();
+    }
+
+    /**
+     * Header keamanan anti-cache & anti-iframe untuk konten materi
+     */
+    private function materialSecurityHeaders(): array
+    {
+        return [
+            'Cache-Control'          => 'no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma'                 => 'no-cache',
+            'Expires'                => 'Sat, 01 Jan 2000 00:00:00 GMT',
+            'X-Frame-Options'        => 'SAMEORIGIN',
+            'X-Content-Type-Options' => 'nosniff',
+        ];
+    }
+
+    /**
+     * Fitur 4: Video Materi & Modul PDF (/dashboard/materi)
+     * Hanya menampilkan materi dari paket aktif milik user + materi gratis preview,
+     * dikelompokkan rapi berdasarkan paket yang dibeli.
      */
     public function materials()
     {
@@ -500,9 +545,88 @@ class DashboardController extends Controller
             return $redirect;
         }
 
+        $now  = Carbon::now();
         $data = $this->getFrameData($user);
 
-        $data['materials'] = DB::table('materials')
+        // 1. Ambil paket aktif milik user
+        $ownedPackages = $this->getActiveUserPackages($user->id);
+        $packageIds    = $ownedPackages->pluck('package_id')->toArray();
+
+        // 2. Ambil relasi materi yang masuk di paket-paket aktif user
+        $packageMaterialRows = !empty($packageIds)
+            ? DB::table('package_items')
+                ->join('materials', 'package_items.item_id', '=', 'materials.id')
+                ->join('topics', 'materials.topic_id', '=', 'topics.id')
+                ->join('subjects', 'topics.subject_id', '=', 'subjects.id')
+                ->leftJoin('users as instructors', 'materials.instructor_id', '=', 'instructors.id')
+                ->leftJoin('user_material_progress', function ($join) use ($user) {
+                    $join->on('materials.id', '=', 'user_material_progress.material_id')
+                        ->where('user_material_progress.user_id', '=', $user->id);
+                })
+                ->whereIn('package_items.package_id', $packageIds)
+                ->whereIn('package_items.item_type', ['material', 'video', 'pdf', 'text', 'App\\Models\\Material'])
+                ->select(
+                    'package_items.package_id',
+                    'materials.id',
+                    'materials.topic_id',
+                    'materials.instructor_id',
+                    'materials.title',
+                    'materials.type',
+                    'materials.duration',
+                    'materials.is_free_preview',
+                    'topics.name as topic_name',
+                    'subjects.name as subject_name',
+                    'instructors.name as instructor_name',
+                    'user_material_progress.is_completed',
+                    'user_material_progress.last_watched_second'
+                )
+                ->orderBy('subjects.name')
+                ->orderBy('materials.id')
+                ->get()
+            : collect();
+
+        $formatMaterial = function ($mat) {
+            $duration              = max(1, (int) ($mat->duration ?? 60));
+            $watched               = (int) ($mat->last_watched_second ?? 0);
+            $mat->type             = strtolower(trim($mat->type ?? 'video'));
+            $mat->progress_percent = !empty($mat->is_completed) ? 100 : min(99, (int) round(($watched / $duration) * 100));
+            $mat->duration_minutes = (int) ceil($duration / 60);
+            $mat->is_free_preview  = (bool) ($mat->is_free_preview ?? false);
+            return $mat;
+        };
+
+        $packageMaterialRows->transform($formatMaterial);
+
+        // 3. Kelompokkan materi ke masing-masing paket yang dimiliki user
+        $groupedByPackage = $packageMaterialRows->groupBy('package_id');
+        $ownedMaterialIds = $packageMaterialRows->pluck('id')->unique()->values()->toArray();
+
+        $purchasedPackages = $ownedPackages
+            ->map(function ($pkg) use ($groupedByPackage, $now) {
+                $items = $groupedByPackage
+                    ->get($pkg->package_id, collect())
+                    ->unique('id')
+                    ->values();
+
+                $pkg->materials    = $items;
+                $pkg->video_count  = $items->where('type', 'video')->count();
+                $pkg->pdf_count    = $items->whereIn('type', ['pdf', 'text'])->count();
+                $pkg->avg_progress = $items->count() > 0 ? (int) round($items->avg('progress_percent')) : 0;
+
+                if (is_null($pkg->expires_at)) {
+                    $pkg->expires_label = 'Akses Selamanya';
+                } else {
+                    $days = max(0, (int) $now->diffInDays(Carbon::parse($pkg->expires_at), false));
+                    $pkg->expires_label = 'Aktif ' . $days . ' hari lagi';
+                }
+
+                return $pkg;
+            })
+            ->filter(fn ($pkg) => $pkg->materials->isNotEmpty())
+            ->values();
+
+        // 4. Ambil materi Gratis Preview (is_free_preview = 1) yang belum termasuk di paket aktif
+        $freeMaterialsQuery = DB::table('materials')
             ->join('topics', 'materials.topic_id', '=', 'topics.id')
             ->join('subjects', 'topics.subject_id', '=', 'subjects.id')
             ->leftJoin('users as instructors', 'materials.instructor_id', '=', 'instructors.id')
@@ -510,26 +634,327 @@ class DashboardController extends Controller
                 $join->on('materials.id', '=', 'user_material_progress.material_id')
                     ->where('user_material_progress.user_id', '=', $user->id);
             })
+            ->where('materials.is_free_preview', 1)
             ->select(
-                'materials.*',
+                'materials.id',
+                'materials.topic_id',
+                'materials.instructor_id',
+                'materials.title',
+                'materials.type',
+                'materials.duration',
+                'materials.is_free_preview',
                 'topics.name as topic_name',
                 'subjects.name as subject_name',
                 'instructors.name as instructor_name',
                 'user_material_progress.is_completed',
                 'user_material_progress.last_watched_second'
             )
-            ->get()
-            ->map(function ($mat) {
-                $duration              = max(1, (int) $mat->duration);
-                $watched               = (int) ($mat->last_watched_second ?? 0);
-                $mat->progress_percent = $mat->is_completed ? 100 : min(99, round(($watched / $duration) * 100));
-                $mat->duration_minutes = ceil($duration / 60);
-                return $mat;
-            });
+            ->orderBy('subjects.name')
+            ->orderBy('materials.id');
 
-        $data['subjectsList'] = $data['materials']->pluck('subject_name')->unique()->values();
+        if (!empty($ownedMaterialIds)) {
+            $freeMaterialsQuery->whereNotIn('materials.id', $ownedMaterialIds);
+        }
 
-        return view('dashboard.pages.materials', $data);
+        $freeMaterials = $freeMaterialsQuery->get()->map($formatMaterial);
+
+        // 5. Gabungkan statistik keseluruhan (tanpa duplikasi ID)
+        $allAccessible = $packageMaterialRows
+            ->concat($freeMaterials)
+            ->unique('id')
+            ->values();
+
+        $data['purchasedPackages']        = $purchasedPackages;
+        $data['freeMaterials']            = $freeMaterials;
+        $data['materials']                = $allAccessible;
+        $data['subjectsList']             = $allAccessible->pluck('subject_name')->filter()->unique()->sort()->values();
+        $data['totalAccessibleMaterials'] = $allAccessible->count();
+        $data['totalVideos']              = $allAccessible->where('type', 'video')->count();
+        $data['totalPdfs']                = $allAccessible->whereIn('type', ['pdf', 'text'])->count();
+
+        return response()
+            ->view('dashboard.pages.materials', $data)
+            ->withHeaders($this->materialSecurityHeaders());
+    }
+
+    /**
+     * Endpoint JSON terproteksi untuk memuat sumber video/PDF saat tombol diklik
+     * (URL asli tidak pernah dicetak di HTML halaman katalog)
+     */
+    public function materialAccess($id)
+    {
+        $user = Auth::user();
+        if (!$user) {
+            return response()->json(['status' => 'error', 'message' => 'Sesi login berakhir.'], 401);
+        }
+
+        $material = DB::table('materials')
+            ->leftJoin('topics', 'materials.topic_id', '=', 'topics.id')
+            ->leftJoin('subjects', 'topics.subject_id', '=', 'subjects.id')
+            ->leftJoin('user_material_progress', function ($join) use ($user) {
+                $join->on('materials.id', '=', 'user_material_progress.material_id')
+                    ->where('user_material_progress.user_id', '=', $user->id);
+            })
+            ->where('materials.id', $id)
+            ->select(
+                'materials.*',
+                'topics.name as topic_name',
+                'subjects.name as subject_name',
+                'user_material_progress.last_watched_second',
+                'user_material_progress.is_completed'
+            )
+            ->first();
+
+        if (!$material) {
+            return response()->json(['status' => 'error', 'message' => 'Materi tidak ditemukan.'], 404);
+        }
+
+        if (!$this->hasMaterialAccess($user, $material)) {
+            ActivityLogger::logError(
+                errorType: 'access_denied',
+                message: "Akses ditolak ke materi #{$material->id} ({$material->title}): paket tidak aktif.",
+                httpStatus: 403,
+                featureModule: 'material',
+                errorCode: 'MATERIAL_PACKAGE_LOCKED'
+            );
+
+            return response()->json([
+                'status'  => 'error',
+                'message' => 'Anda belum memiliki akses aktif untuk membuka materi ini.',
+            ], 403);
+        }
+
+        ActivityLogger::log(
+            module: 'material',
+            action: 'material_opened',
+            description: "Membuka materi: {$material->title}",
+            subjectType: 'materials',
+            subjectId: (int) $material->id,
+            metadata: ['type' => $material->type]
+        );
+
+        $rawUrl = trim((string) ($material->content_url ?? ''));
+        $type   = strtolower(trim($material->type ?? 'video'));
+        $mode   = 'video_file';
+        $src    = route('dashboard.materials.stream', $material->id);
+
+        if ($type === 'pdf' || str_ends_with(strtolower(parse_url($rawUrl, PHP_URL_PATH) ?? ''), '.pdf')) {
+            if (preg_match('/drive\.google\.com\/file\/d\/([^\/]+)/i', $rawUrl, $m)) {
+                $mode = 'gdrive';
+                $src  = 'https://drive.google.com/file/d/' . $m[1] . '/preview';
+            } else {
+                $mode = 'pdf';
+                $src  = route('dashboard.materials.stream', $material->id);
+            }
+        } elseif (preg_match('/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i', $rawUrl, $m)) {
+            $mode = 'youtube';
+            $src  = 'https://www.youtube-nocookie.com/embed/' . $m[1] . '?rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&enablejsapi=1';
+        } elseif (preg_match('/vimeo\.com\/(?:video\/)?(\d+)/i', $rawUrl, $m)) {
+            $mode = 'vimeo';
+            $src  = 'https://player.vimeo.com/video/' . $m[1] . '?dnt=1&title=0&byline=0&portrait=0';
+        } elseif (preg_match('/drive\.google\.com\/file\/d\/([^\/]+)/i', $rawUrl, $m)) {
+            $mode = 'gdrive';
+            $src  = 'https://drive.google.com/file/d/' . $m[1] . '/preview';
+        } elseif ($type === 'text') {
+            $mode = 'text';
+            $src  = $rawUrl;
+        }
+
+        return response()->json([
+            'status'              => 'success',
+            'id'                  => (int) $material->id,
+            'title'               => $material->title,
+            'subject'             => $material->subject_name ?? 'Materi',
+            'topic'               => $material->topic_name ?? '',
+            'type'                => $type,
+            'mode'                => $mode,
+            'src'                 => $src,
+            'duration'            => (int) ($material->duration ?? 0),
+            'last_watched_second' => (int) ($material->last_watched_second ?? 0),
+            'is_completed'        => (bool) ($material->is_completed ?? false),
+            'progress_url'        => route('dashboard.materials.progress', $material->id),
+            'watermark'           => [
+                'name'  => $user->name,
+                'email' => $user->email,
+                'uid'   => 'ID-' . str_pad((string) $user->id, 5, '0', STR_PAD_LEFT),
+            ],
+        ])->withHeaders($this->materialSecurityHeaders());
+    }
+
+    /**
+     * Stream inline terproteksi untuk file Video lokal & PDF (lokal maupun eksternal untuk PDF.js)
+     * Mencegah direct download & mendukung HTTP Range untuk seeking video MP4
+     */
+    public function streamMaterial(Request $request, $id)
+    {
+        $user = Auth::user();
+        if (!$user) {
+            abort(401, 'Unauthorized');
+        }
+
+        $material = DB::table('materials')->where('id', $id)->first();
+        if (!$material || !$this->hasMaterialAccess($user, $material)) {
+            abort(403, 'Akses ditolak.');
+        }
+
+        // Cek referer agar URL stream tidak mudah dibuka langsung di tab baru / downloader eksternal
+        $referer = (string) $request->headers->get('referer', '');
+        $appHost = $request->getHost();
+        if ($referer !== '' && parse_url($referer, PHP_URL_HOST) !== $appHost) {
+            abort(403, 'Hotlinking tidak diizinkan.');
+        }
+
+        $rawUrl = trim((string) ($material->content_url ?? ''));
+        if ($rawUrl === '') {
+            abort(404, 'Sumber file tidak tersedia.');
+        }
+
+        // 1. Cek apakah file berada di server lokal (public/ atau storage/app/public/)
+        $localPath = null;
+        $urlPath   = ltrim((string) parse_url($rawUrl, PHP_URL_PATH), '/');
+        $candidates = [
+            public_path($urlPath),
+            storage_path('app/public/' . preg_replace('#^storage/#', '', $urlPath)),
+            storage_path('app/' . $urlPath),
+        ];
+
+        $allowedRoots = array_filter([realpath(public_path()), realpath(storage_path('app'))]);
+        foreach ($candidates as $cand) {
+            $real = realpath($cand);
+            if ($real && is_file($real)) {
+                foreach ($allowedRoots as $root) {
+                    if (str_starts_with($real, $root)) {
+                        $localPath = $real;
+                        break 2;
+                    }
+                }
+            }
+        }
+
+        if ($localPath) {
+            $fileSize = filesize($localPath);
+            $mimeType = mime_content_type($localPath) ?: 'application/octet-stream';
+            $start    = 0;
+            $end      = $fileSize - 1;
+            $status   = 200;
+
+            $headers = array_merge($this->materialSecurityHeaders(), [
+                'Content-Type'        => $mimeType,
+                'Content-Disposition' => 'inline; filename="protected-content"',
+                'Accept-Ranges'       => 'bytes',
+            ]);
+
+            if ($request->headers->has('Range') && preg_match('/bytes=(\d*)-(\d*)/', $request->header('Range'), $matches)) {
+                $cStart = $matches[1] !== '' ? (int) $matches[1] : $start;
+                $cEnd   = $matches[2] !== '' ? (int) $matches[2] : $end;
+                if ($cStart <= $cEnd && $cEnd < $fileSize) {
+                    $start  = $cStart;
+                    $end    = $cEnd;
+                    $status = 206;
+                    $headers['Content-Range'] = "bytes {$start}-{$end}/{$fileSize}";
+                }
+            }
+
+            $length = ($end - $start) + 1;
+            $headers['Content-Length'] = $length;
+
+            return response()->stream(function () use ($localPath, $start, $length) {
+                $handle = fopen($localPath, 'rb');
+                fseek($handle, $start);
+                $remaining = $length;
+                while ($remaining > 0 && !feof($handle)) {
+                    $chunk = fread($handle, min(1024 * 64, $remaining));
+                    echo $chunk;
+                    flush();
+                    $remaining -= strlen($chunk);
+                }
+                fclose($handle);
+            }, $status, $headers);
+        }
+
+        // 2. Jika file berada di URL eksternal HTTPS (misal PDF di cloud/CDN), proxy-kan agar PDF.js bebas CORS
+        if (preg_match('#^https?://#i', $rawUrl)) {
+            $remote = Http::timeout(25)->get($rawUrl);
+            if (!$remote->successful()) {
+                abort(404, 'Gagal memuat berkas materi dari server sumber.');
+            }
+
+            $mime = $remote->header('Content-Type') ?: ($material->type === 'pdf' ? 'application/pdf' : 'video/mp4');
+
+            return response($remote->body(), 200, array_merge($this->materialSecurityHeaders(), [
+                'Content-Type'        => $mime,
+                'Content-Disposition' => 'inline; filename="protected-content"',
+            ]));
+        }
+
+        abort(404, 'Berkas materi tidak ditemukan.');
+    }
+
+    /**
+     * Simpan progres tontonan video / baca modul PDF
+     */
+    public function updateMaterialProgress(Request $request, $id)
+    {
+        $user     = Auth::user();
+        $material = DB::table('materials')->where('id', $id)->first();
+
+        if (!$user || !$material || !$this->hasMaterialAccess($user, $material)) {
+            return response()->json(['status' => 'error'], 403);
+        }
+
+        $watchedSec  = max(0, (int) $request->input('watched_second', 0));
+        $isCompleted = $request->boolean('is_completed', false);
+        $duration    = max(1, (int) ($material->duration ?? 60));
+
+        if ($watchedSec >= ($duration * 0.9)) {
+            $isCompleted = true;
+        }
+
+        $existing = DB::table('user_material_progress')
+            ->where('user_id', $user->id)
+            ->where('material_id', $material->id)
+            ->first();
+
+        $finalCompleted = $isCompleted || (bool) ($existing->is_completed ?? false);
+        $finalWatched   = max($watchedSec, (int) ($existing->last_watched_second ?? 0));
+
+        if ($existing) {
+            DB::table('user_material_progress')
+                ->where('id', $existing->id)
+                ->update([
+                    'last_watched_second' => $finalWatched,
+                    'is_completed'        => $finalCompleted ? 1 : 0,
+                    'updated_at'          => now(),
+                ]);
+        } else {
+            DB::table('user_material_progress')->insert([
+                'user_id'             => $user->id,
+                'material_id'         => $material->id,
+                'last_watched_second' => $finalWatched,
+                'is_completed'        => $finalCompleted ? 1 : 0,
+                'created_at'          => now(),
+                'updated_at'          => now(),
+            ]);
+        }
+
+        if ($isCompleted && !($existing->is_completed ?? false)) {
+            ActivityLogger::log(
+                module: 'material',
+                action: 'material_completed',
+                description: "Menyelesaikan materi: {$material->title}",
+                subjectType: 'materials',
+                subjectId: (int) $material->id,
+                metadata: ['type' => $material->type, 'watched_sec' => $finalWatched]
+            );
+        }
+
+        $percent = $finalCompleted ? 100 : min(99, (int) round(($finalWatched / $duration) * 100));
+
+        return response()->json([
+            'status'           => 'success',
+            'progress_percent' => $percent,
+            'is_completed'     => $finalCompleted,
+        ]);
     }
 
     /**

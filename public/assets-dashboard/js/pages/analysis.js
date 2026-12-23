@@ -1,12 +1,12 @@
 /* ==========================================================================
    JS HALAMAN ANALISIS & PEMBAHASAN TRYOUT
    Lokasi: public/assets-dashboard/js/pages/analysis.js
-   Engine: Tom Select (JSON Payload) + SweetAlert2 Unified Modal
+   Engine: Math Formatter + Tom Select (JSON Payload) + SweetAlert2 Unified Modal
    ========================================================================== */
 document.addEventListener('DOMContentLoaded', () => {
 
     /* ======================================================================
-       0. HELPER ESCAPE HTML & SWEETALERT2 ENGINE
+       0. HELPER ESCAPE HTML, MATH FORMATTER, & SWEETALERT2 ENGINE
        ====================================================================== */
     function escHtml(str) {
         return String(str ?? '')
@@ -16,6 +16,73 @@ document.addEventListener('DOMContentLoaded', () => {
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
     }
+
+    /**
+     * Merender pecahan biasa (3/4), pecahan campuran (1 1/2, 12 1/2%),
+     * dan pangkat sederhana (2^3, x^2) menjadi tampilan matematis susun atas-bawah.
+     */
+    function formatMathHtml(rawText) {
+        if (typeof window.formatMathHtml === 'function' && window.formatMathHtml !== formatMathHtml) {
+            return window.formatMathHtml(rawText);
+        }
+
+        if (rawText === null || rawText === undefined) return '';
+
+        let html = escHtml(rawText);
+        const tokens = [];
+        const protect = (match) => {
+            const key = `__MF_AN_${tokens.length}__`;
+            tokens.push(match);
+            return key;
+        };
+
+        // 1. Lindungi URL, tanggal (17/08/1945), & deret angka 3 bagian (1/2/3)
+        html = html.replace(/https?:\/\/[^\s<]+/gi, protect);
+        html = html.replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g, protect);
+        html = html.replace(/\b\d+\/\d+\/\d+\b/g, protect);
+
+        // 2. Pecahan Campuran (contoh: 1 1/2, 12 3/4, 12 1/2%)
+        html = html.replace(
+            /(^|[\s(+\-−–*×÷=:,;\[])(\d{1,3})\s+(\d+)\/(\d+)(?=[\s)+\-−–*×÷=.,;:!?\]%]|$)/g,
+            '$1<span class="mf-mixed"><span class="mf-whole">$2</span><span class="mf-frac"><span class="mf-num">$3</span><span class="mf-den">$4</span></span></span>'
+        );
+
+        // 3. Pecahan Biasa (contoh: 3/4, 2/5, -1/5)
+        html = html.replace(
+            /(^|[\s(+\-−–*×÷=:,;\[])(\d+)\/(\d+)(?=[\s)+\-−–*×÷=.,;:!?\]%]|$)/g,
+            '$1<span class="mf-frac"><span class="mf-num">$2</span><span class="mf-den">$3</span></span>'
+        );
+
+        // 4. Pangkat angka sederhana (contoh: 2^3, x^2, (a+b)^2)
+        html = html.replace(/([a-zA-Z0-9)])\^(-?\d+)/g, '$1<sup class="mf-sup">$2</sup>');
+
+        // 5. Kembalikan token yang dilindungi & ubah baris baru menjadi <br>
+        html = html.replace(/__MF_AN_(\d+)__/g, (_, i) => tokens[Number(i)] || '');
+        html = html.replace(/\r\n|\r|\n/g, '<br>');
+
+        return html;
+    }
+
+    function renderMathElements(root = document) {
+        root.querySelectorAll('.js-math-render').forEach((el) => {
+            if (el.dataset.mathRendered === '1') return;
+            const raw = el.getAttribute('data-raw-text') ?? el.textContent;
+            el.dataset.rawCopy = raw.trim();
+
+            const formatted = formatMathHtml(raw);
+            el.innerHTML = formatted;
+            if (formatted.includes('mf-frac')) {
+                el.classList.add('mf-has-math');
+            }
+            el.dataset.mathRendered = '1';
+        });
+    }
+
+    window.formatMathHtml = window.formatMathHtml || formatMathHtml;
+    window.renderMathElements = window.renderMathElements || renderMathElements;
+
+    // Jalankan Math Formatter langsung saat halaman siap
+    renderMathElements(document);
 
     const SWAL_ICONS = {
         blue: `<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>`,
@@ -351,7 +418,12 @@ document.addEventListener('DOMContentLoaded', () => {
         tryoutSelectEl.addEventListener('change', () => {
             const val = tryoutSelectEl.value;
             const meta = tryoutMap.get(val) || { title: tryoutSelectEl.options[tryoutSelectEl.selectedIndex]?.text, has_attempts: true };
-            handleTryoutChange(meta, val, () => { prevIdx = tryoutSelectEl.selectedIndex; }, () => { tryoutSelectEl.selectedIndex = prevIdx; });
+            handleTryoutChange(
+                meta,
+                val,
+                () => { prevIdx = tryoutSelectEl.selectedIndex; },
+                () => { tryoutSelectEl.selectedIndex = prevIdx; }
+            );
         });
     }
 
@@ -675,7 +747,12 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     matrixBtns.forEach(btn => {
-        btn.addEventListener('click', () => renderActiveSlide(parseInt(btn.dataset.gotoIndex, 10)));
+        btn.addEventListener('click', () => {
+            renderActiveSlide(parseInt(btn.dataset.gotoIndex, 10));
+            if (window.innerWidth <= 992) {
+                document.querySelector('.an-q-stage')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        });
     });
 
     btnPrev?.addEventListener('click', () => {
@@ -695,7 +772,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
 
         if (e.key === 'ArrowLeft') btnPrev?.click();
-        if (e.key === 'ArrowRight') btnNext?.click();
+        else if (e.key === 'ArrowRight') btnNext?.click();
     });
 
     document.querySelectorAll('.js-open-filtered-questions').forEach(btn => {
@@ -787,18 +864,53 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     /* ======================================================================
-       7. SALIN PEMBAHASAN (TOAST SWEETALERT2)
+       7. SALIN PEMBAHASAN (TEKS MATEMATIKA BERSIH + IKON TOMBOL TETAP AMAN)
        ====================================================================== */
+    function extractCleanDiscussionText(container) {
+        const directMath = container.querySelector(':scope > .js-math-render');
+        if (directMath && directMath.dataset.rawCopy) {
+            return directMath.dataset.rawCopy;
+        }
+
+        // Kloning sementara agar elemen pecahan (.mf-frac) tersalin sebagai "a/b"
+        const clone = container.cloneNode(true);
+        clone.querySelectorAll('.js-math-render').forEach(el => {
+            if (el.dataset.rawCopy) {
+                el.textContent = el.dataset.rawCopy;
+            }
+        });
+        return (clone.innerText || clone.textContent || '').trim();
+    }
+
+    async function copyTextSafely(text) {
+        if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+            return;
+        }
+        const tmp = document.createElement('textarea');
+        tmp.value = text;
+        tmp.style.position = 'fixed';
+        tmp.style.opacity = '0';
+        document.body.appendChild(tmp);
+        tmp.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(tmp);
+        if (!ok) throw new Error('Copy failed');
+    }
+
     document.querySelectorAll('.an-btn-copy').forEach(btn => {
         btn.addEventListener('click', async () => {
             const target = document.getElementById(btn.dataset.copyTarget);
             if (!target) return;
+
+            const labelEl = btn.querySelector('span') || btn;
+            const prevLabel = labelEl.textContent;
+
             try {
-                await navigator.clipboard.writeText(target.innerText.trim());
-                const prev = btn.textContent;
-                btn.textContent = '✓ Tersalin';
+                await copyTextSafely(extractCleanDiscussionText(target));
+                labelEl.textContent = '✓ Tersalin';
                 swalToast('Pembahasan disalin ke clipboard.', 'success');
-                setTimeout(() => { btn.textContent = prev; }, 1600);
+                setTimeout(() => { labelEl.textContent = prevLabel; }, 1600);
             } catch {
                 swalToast('Gagal menyalin teks ke clipboard.', 'error');
             }
@@ -839,8 +951,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 const id = new URL(raw).searchParams.get('v');
                 return id ? `https://www.youtube.com/embed/${id}?autoplay=1` : raw;
             }
+            if (raw.includes('youtube.com/shorts/')) {
+                const id = raw.split('youtube.com/shorts/')[1].split(/[?#]/)[0];
+                return id ? `https://www.youtube.com/embed/${id}?autoplay=1` : raw;
+            }
             if (raw.includes('youtu.be/')) {
-                const id = raw.split('youtu.be/')[1].split('?')[0];
+                const id = raw.split('youtu.be/')[1].split(/[?#]/)[0];
                 return id ? `https://www.youtube.com/embed/${id}?autoplay=1` : raw;
             }
             return raw;

@@ -4,151 +4,415 @@
 @section('breadcrumb', 'Bank Soal')
 @section('page_title', 'Bank Soal Terpusat & Opsi Jawaban (A–E)')
 
+@php
+    $qCssPath = public_path('assets-dashboard/admin/css/features/questions.css');
+    $qJsPath = public_path('assets-dashboard/admin/js/features/questions.js');
+    $qCssVer = file_exists($qCssPath) ? filemtime($qCssPath) : '20260420-v2';
+    $qJsVer = file_exists($qJsPath) ? filemtime($qJsPath) : '20260420-v2';
+@endphp
+
 @push('styles')
-    <link rel="stylesheet" href="{{ asset('assets-dashboard/admin/css/features/questions.css') }}">
+    <link rel="stylesheet" href="{{ asset('assets-dashboard/admin/css/features/questions.css') }}?v={{ $qCssVer }}">
 @endpush
 
 @section('header_actions')
-    <button type="button" class="btn-primary"
-        onclick="openQuestionModal(null, '{{ $selectedTryoutId !== 'all' ? (int) $selectedTryoutId : '' }}', {{ $nextQuestionNumber }})">
-        + Tambah Soal (No. {{ $nextQuestionNumber }})
-    </button>
+    <div class="q-header-actions">
+        <button type="button" class="btn-import-excel"
+            onclick="openBulkImportModal('{{ $selectedTryoutId !== 'all' ? (int) $selectedTryoutId : '' }}')">
+            📥 Import dari Spreadsheet
+        </button>
+        <button type="button" class="btn-primary"
+            onclick="openQuestionModal(null, '{{ $selectedTryoutId !== 'all' ? (int) $selectedTryoutId : '' }}', {{ $nextQuestionNumber }})">
+            + Tambah Soal (No. {{ $nextQuestionNumber }})
+        </button>
+    </div>
 @endsection
 
 @section('content')
-    <div class="adm-card mb-14">
+    {{-- 1. RINGKASAN STATISTIK BANK SOAL --}}
+    <div class="q-stats-strip mb-14">
+        <div class="q-stat-box q-stat-total">
+            <div class="q-stat-top">
+                <span class="q-stat-lbl">Soal Ditampilkan</span>
+                <span class="q-stat-ic ic-blue">📚</span>
+            </div>
+            <strong class="q-stat-val text-blue">{{ $questionStats['total'] }}</strong>
+            <small class="text-muted">dari {{ $navCounts['questions'] ?? $questionStats['total'] }} total bank soal</small>
+        </div>
+
+        <div class="q-stat-box q-stat-used">
+            <div class="q-stat-top">
+                <span class="q-stat-lbl">Sudah Masuk Tryout</span>
+                <span class="q-stat-ic ic-emerald">✅</span>
+            </div>
+            <strong class="q-stat-val text-emerald">{{ $questionStats['used'] }}</strong>
+            <small class="text-muted">Tertaut di ≥1 paket Tryout</small>
+        </div>
+
+        <div class="q-stat-box q-stat-unused">
+            <div class="q-stat-top">
+                <span class="q-stat-lbl">Bank Umum (Belum Dipakai)</span>
+                <span class="q-stat-ic ic-amber">📦</span>
+            </div>
+            <strong class="q-stat-val text-amber">{{ $questionStats['unused'] }}</strong>
+            <small class="text-muted">Siap ditarik ke Tryout</small>
+        </div>
+
+        <div class="q-stat-box q-stat-cats">
+            <span class="q-stat-lbl">Sebaran Kategori</span>
+            <div class="q-cat-chips">
+                @foreach (['TWK', 'TIU', 'TKP', 'MTK', 'PSIKOTES'] as $catKey)
+                    @php $cnt = $questionStats['by_category'][$catKey] ?? 0; @endphp
+                    <span class="badge-cat cat-{{ strtolower($catKey) }} {{ $cnt === 0 ? 'is-zero' : '' }}">
+                        {{ $catKey }}: <strong>{{ $cnt }}</strong>
+                    </span>
+                @endforeach
+            </div>
+        </div>
+    </div>
+
+    {{-- 2. FILTER TERPADU & KONTROL TAMPILAN --}}
+    <div class="adm-card q-filter-card mb-14">
         <form action="{{ route('admin.questions.index') }}" method="GET" class="q-filter-grid">
             <div>
-                <label class="adm-label">Filter Paket Tryout</label>
+                <label class="adm-label">Paket Tryout</label>
                 <select name="tryout_id" class="adm-input" onchange="this.form.submit()">
-                    <option value="all" {{ $selectedTryoutId === 'all' ? 'selected' : '' }}>Semua Paket
-                        ({{ $navCounts['questions'] }} Soal)</option>
+                    <option value="all" {{ $selectedTryoutId === 'all' ? 'selected' : '' }}>
+                        Semua Paket ({{ $navCounts['questions'] ?? $questionStats['total'] }} Soal)
+                    </option>
                     @foreach ($tryouts as $t)
                         <option value="{{ $t->id }}"
-                            {{ (string) $selectedTryoutId === (string) $t->id ? 'selected' : '' }}>[{{ $t->code }}]
-                            {{ Str::limit($t->title, 26) }} ({{ $t->actual_questions_count }})</option>
+                            {{ (string) $selectedTryoutId === (string) $t->id ? 'selected' : '' }}>
+                            [{{ $t->code }}] {{ Str::limit($t->title, 26) }} ({{ $t->actual_questions_count }})
+                        </option>
                     @endforeach
                 </select>
             </div>
             <div>
-                <label class="adm-label">Filter Kategori</label>
+                <label class="adm-label">Kategori</label>
                 <select name="category" class="adm-input" onchange="this.form.submit()">
                     <option value="all">Semua Kategori</option>
                     @foreach (['TWK', 'TIU', 'TKP', 'MTK', 'PSIKOTES'] as $cat)
                         <option value="{{ $cat }}" {{ $selectedCategory === $cat ? 'selected' : '' }}>
-                            {{ $cat }}</option>
+                            {{ $cat }}
+                        </option>
                     @endforeach
                 </select>
             </div>
             <div>
-                <label class="adm-label">Filter Bab (`chapter`)</label>
+                <label class="adm-label">Bab (`chapter`)</label>
                 <select name="chapter" class="adm-input" onchange="this.form.submit()">
                     <option value="all">Semua Bab</option>
                     @foreach ($chapterList as $ch)
                         <option value="{{ $ch }}" {{ $selectedChapter === $ch ? 'selected' : '' }}>
-                            {{ $ch }}</option>
+                            {{ $ch }}
+                        </option>
                     @endforeach
                 </select>
             </div>
             <div>
-                <label class="adm-label">Filter Sub-Bab (`topic_id`)</label>
+                <label class="adm-label">Sub-Bab (`topic_id`)</label>
                 <select name="topic_id" class="adm-input" onchange="this.form.submit()">
                     <option value="all">Semua Sub-Bab</option>
                     @foreach ($topics as $tp)
                         <option value="{{ $tp->id }}"
-                            {{ (string) $selectedTopicId === (string) $tp->id ? 'selected' : '' }}>[{{ $tp->category }}]
-                            {{ $tp->name }}</option>
+                            {{ (string) $selectedTopicId === (string) $tp->id ? 'selected' : '' }}>
+                            [{{ $tp->category }}] {{ $tp->name }}
+                        </option>
                     @endforeach
                 </select>
             </div>
+            <div>
+                <label class="adm-label">Status Pemakaian</label>
+                <select name="usage_status" class="adm-input" onchange="this.form.submit()">
+                    <option value="all" {{ $selectedUsage === 'all' ? 'selected' : '' }}>Semua Status</option>
+                    <option value="used" {{ $selectedUsage === 'used' ? 'selected' : '' }}>✅ Sudah Dipakai Tryout
+                    </option>
+                    <option value="unused" {{ $selectedUsage === 'unused' ? 'selected' : '' }}>📦 Belum Dipakai (Bank Umum)
+                    </option>
+                </select>
+            </div>
+            <div>
+                <label class="adm-label">Pengelompokan</label>
+                <select name="group_by" class="adm-input" onchange="this.form.submit()">
+                    <option value="category_chapter" {{ $selectedGroupBy === 'category_chapter' ? 'selected' : '' }}>
+                        📂 Kategori &amp; Bab
+                    </option>
+                    <option value="sub_chapter" {{ $selectedGroupBy === 'sub_chapter' ? 'selected' : '' }}>
+                        📑 Per Sub-Bab
+                    </option>
+                    <option value="flat" {{ $selectedGroupBy === 'flat' ? 'selected' : '' }}>
+                        📋 Daftar Datar
+                    </option>
+                </select>
+            </div>
         </form>
+
+        {{-- Bar Pencarian Instan, Mode Densitas & Kontrol Accordion --}}
+        <div class="q-toolbar-row mt-10">
+            <div class="q-search-wrap">
+                <input type="text" id="q-live-search" class="adm-input"
+                    placeholder="🔍 Cari cepat isi pertanyaan, pembahasan, bab/sub-bab, atau kode tryout (misal: TO-SKD-01)...">
+                <span id="q-search-counter" class="q-search-counter"></span>
+            </div>
+            <div class="q-toolbar-btns">
+                <div class="q-density-switch" role="group" aria-label="Mode Tampilan Kartu">
+                    <button type="button" class="q-dens-btn is-active" data-density="full"
+                        onclick="setQuestionDensity('full', this)">
+                        📄 Lengkap
+                    </button>
+                    <button type="button" class="q-dens-btn" data-density="compact"
+                        onclick="setQuestionDensity('compact', this)">
+                        ⚡ Ringkas
+                    </button>
+                </div>
+
+                @if ($selectedGroupBy !== 'flat')
+                    <button type="button" class="q-tool-btn btn-outline-soft" onclick="toggleAllQuestionGroups(true)">
+                        ▾ Buka Semua
+                    </button>
+                    <button type="button" class="q-tool-btn btn-outline-soft" onclick="toggleAllQuestionGroups(false)">
+                        ▸ Lipat Semua
+                    </button>
+                @endif
+                <a href="{{ route('admin.questions.index') }}" class="q-tool-btn btn-outline-soft">↺ Reset</a>
+            </div>
+        </div>
     </div>
 
-    <div class="adm-card">
-        <div class="table-wrap">
-            <table class="adm-table">
-                <thead>
-                    <tr>
-                        <th style="width:72px;">No</th>
-                        <th style="width:210px;">Kategori, Bab & Sub-Bab</th>
-                        <th>Pertanyaan, Gambar & Opsi (A–E)</th>
-                        <th style="width:240px;">Pembahasan & Media</th>
-                        <th style="width:110px;">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse ($questions as $q)
-                        <tr>
-                            <td>
-                                <span class="q-num-badge">No. {{ $q->question_number }}</span>
-                                <small class="d-block text-muted mt-4">#{{ $q->id }} •
-                                    ⏱️{{ $q->ideal_time_seconds }}s</small>
-                            </td>
-                            <td>
-                                <div class="flex-gap">
-                                    <span
-                                        class="badge-cat cat-{{ strtolower($q->category ?? 'tiu') }}">{{ $q->category ?? 'TIU' }}</span>
-                                    <span class="badge-tag">{{ $q->tryout_code }}</span>
+    {{-- 3. DAFTAR SOAL (SATU STRUKTUR RAPI UNTUK MODE TERKELOMPOK & DATAR) --}}
+    @if ($questions->isEmpty())
+        <div class="adm-card q-empty-state">
+            <div class="q-empty-icon">📭</div>
+            <h4>Belum ada soal yang sesuai filter</h4>
+            <p class="text-muted">Ubah filter di atas, tambah soal baru, atau gunakan fitur <strong>Import dari
+                    Spreadsheet</strong>.</p>
+        </div>
+    @else
+        @php
+            $displaySections =
+                $selectedGroupBy === 'flat'
+                    ? collect([
+                        (object) [
+                            'is_flat' => true,
+                            'key' => 'flat',
+                            'category' => null,
+                            'title' => null,
+                            'subtitle' => null,
+                            'count' => $questions->count(),
+                            'used_cnt' => $questions->where('is_used_in_tryout', true)->count(),
+                            'items' => $questions,
+                        ],
+                    ])
+                    : $groupedQuestions->map(function ($g) {
+                        $g->is_flat = false;
+                        return $g;
+                    });
+        @endphp
+
+        <div class="{{ $selectedGroupBy === 'flat' ? 'q-cards-stack' : 'q-groups-stack' }}" id="q-list-container">
+            @foreach ($displaySections as $section)
+                @if (!$section->is_flat)
+                    <section class="q-group-card is-open cat-accent-{{ strtolower($section->category ?? 'tiu') }}"
+                        data-group-key="{{ $section->key }}">
+                        <header class="q-group-header" onclick="toggleQuestionGroup(this)">
+                            <div class="q-group-head-left">
+                                <span class="q-group-caret">▾</span>
+                                <span
+                                    class="badge-cat cat-{{ strtolower($section->category ?? 'tiu') }}">{{ $section->category }}</span>
+                                <div class="q-group-title-wrap">
+                                    <h4 class="q-group-title">{{ $section->title }}</h4>
+                                    <small class="q-group-sub">{{ $section->subtitle }}</small>
                                 </div>
-                                <small class="text-muted d-block mt-4">{{ $q->chapter ?: '—' }}</small>
-                                <strong class="text-blue">{{ $q->sub_chapter ?: $q->topic_name }}</strong>
-                            </td>
-                            <td>
-                                <div class="q-preview">{{ $q->question_text }}</div>
+                            </div>
+                            <div class="q-group-head-right">
+                                <span class="q-group-stat-pill">{{ $section->count }} Soal</span>
+                                <span class="q-group-stat-pill is-used" title="Jumlah soal yang sudah masuk Tryout">
+                                    ✅ {{ $section->used_cnt }}/{{ $section->count }} di Tryout
+                                </span>
+                            </div>
+                        </header>
+                        <div class="q-group-body">
+                @endif
+
+                @foreach ($section->items as $q)
+                    @php
+                        $catSlug = strtolower($q->category ?? 'tiu');
+                        $maxScore = (int) ($q->options->max('score_weight') ?? 0);
+                        $bestOpts = $q->options->where('score_weight', $maxScore)->where('score_weight', '>', 0);
+                        $keyLabels = $bestOpts->pluck('option_label')->implode(', ');
+                        $isTkpMode = $q->category === 'TKP' || $q->options->where('score_weight', '>', 0)->count() > 1;
+                        $hasMedia =
+                            !empty($q->question_image) ||
+                            !empty($q->discussion_image) ||
+                            !empty($q->discussion_video_url);
+
+                        $usedTryoutKeywords = !empty($q->used_tryouts)
+                            ? collect($q->used_tryouts)
+                                ->map(fn($ut) => ($ut->code ?? '') . ' ' . ($ut->title ?? ''))
+                                ->implode(' ')
+                            : '';
+
+                        $searchHaystack = strtolower(
+                            $q->question_text .
+                                ' ' .
+                                $q->discussion_text .
+                                ' ' .
+                                $q->category .
+                                ' ' .
+                                $q->chapter .
+                                ' ' .
+                                $q->sub_chapter .
+                                ' ' .
+                                $q->tryout_code .
+                                ' ' .
+                                $usedTryoutKeywords .
+                                ' #' .
+                                $q->id,
+                        );
+                    @endphp
+
+                    <article class="q-item-card cat-edge-{{ $catSlug }}" data-search="{{ $searchHaystack }}">
+                        {{-- HEADER KARTU SOAL --}}
+                        <div class="q-item-head">
+                            <div class="q-item-meta-left">
+                                <span class="q-num-badge">No. {{ $q->question_number }}</span>
+                                <span class="q-id-pill">#{{ $q->id }}</span>
+                                <span class="badge-cat cat-{{ $catSlug }}">{{ $q->category }}</span>
+                                <span class="q-breadcrumb">
+                                    @if ($section->is_flat)
+                                        <span class="q-chap-txt">{{ $q->chapter }}</span>
+                                        <span class="q-sep">›</span>
+                                    @endif
+                                    <strong>{{ $q->sub_chapter }}</strong>
+                                </span>
+                                <span class="q-time-pill" title="Target Waktu Ideal">⏱️
+                                    {{ $q->ideal_time_seconds }}s</span>
+                                @if ($keyLabels !== '')
+                                    <span class="q-key-pill" title="Kunci Jawaban Skor Tertinggi">
+                                        🔑
+                                        {{ $isTkpMode ? "Skor Maks: {$keyLabels} ({$maxScore}pt)" : "Kunci: {$keyLabels}" }}
+                                    </span>
+                                @endif
+                                @if ($hasMedia)
+                                    <span class="q-media-pill" title="Memiliki Lampiran Gambar / Video">🖼️ Media</span>
+                                @endif
+                            </div>
+
+                            <div class="q-item-actions">
+                                <button type="button" class="btn-xs btn-edit"
+                                    onclick="openQuestionModalById({{ $q->id }})">✏️ Edit</button>
+                                <button type="button" class="btn-xs btn-danger"
+                                    onclick="deleteRecord('questions', {{ $q->id }})">Hapus</button>
+                            </div>
+                        </div>
+
+                        {{-- BAR STATUS PEMAKAIAN TRYOUT --}}
+                        <div class="q-usage-bar {{ $q->is_used_in_tryout ? 'is-used-bar' : 'is-unused-bar' }}">
+                            @if ($q->is_used_in_tryout)
+                                <span class="q-usage-label is-used">✅ Dipakai di {{ $q->used_tryouts_count }}
+                                    Tryout:</span>
+                                <div class="q-tryout-chips">
+                                    @foreach ($q->used_tryouts as $ut)
+                                        <a href="{{ route('admin.questions.index', ['tryout_id' => $ut->id]) }}"
+                                            class="q-tryout-chip"
+                                            title="{{ $ut->title }} (No. Urut {{ $ut->question_number }})">
+                                            <strong>[{{ $ut->code }}]</strong> {{ Str::limit($ut->title, 34) }}
+                                        </a>
+                                    @endforeach
+                                </div>
+                            @else
+                                <span class="q-usage-label is-unused">📦 Bank Soal Umum — Belum digunakan di Tryout mana
+                                    pun</span>
+                            @endif
+                        </div>
+
+                        {{-- BODY PERTANYAAN, OPSI A-E, & PEMBAHASAN --}}
+                        <div class="q-item-body">
+                            <div class="q-question-col">
+                                <div class="q-question-text js-math-render">{{ $q->question_text }}</div>
+
                                 @if ($q->question_image)
-                                    <div class="img-preview-row">
-                                        <img src="{{ $q->question_image }}" alt="Soal" class="adm-thumb">
-                                        <a href="{{ $q->question_image }}" target="_blank" class="link-mini">🔗 Gambar
-                                            Soal</a>
+                                    <div class="img-preview-row mt-8">
+                                        <img src="{{ $q->question_image }}" alt="Soal #{{ $q->id }}"
+                                            class="adm-thumb">
+                                        <a href="{{ $q->question_image }}" target="_blank" class="link-mini">🔗 Lihat
+                                            Gambar Soal</a>
                                     </div>
                                 @endif
-                                <div class="opt-pills mt-6">
+
+                                @php
+                                    $allShortOpts =
+                                        $q->options->isNotEmpty() &&
+                                        $q->options->every(
+                                            fn($op) => mb_strlen((string) $op->option_text) <= 42 &&
+                                                empty($op->option_image),
+                                        );
+                                @endphp
+                                <div class="q-options-list {{ $allShortOpts ? 'is-grid-2' : '' }} mt-10">
                                     @foreach ($q->options as $op)
-                                        <div
-                                            class="opt-pill {{ $op->score_weight >= 5 ? 'correct' : ($op->score_weight > 0 ? 'partial' : '') }}">
-                                            <strong>{{ $op->option_label }}:</strong>
-                                            {{ Str::limit($op->option_text, 22) }} ({{ $op->score_weight }})
-                                            @if ($op->option_image)
-                                                <a href="{{ $op->option_image }}" target="_blank">🖼️</a>
-                                            @endif
+                                        @php
+                                            $isTopOpt = $maxScore > 0 && (int) $op->score_weight === $maxScore;
+                                            $optCls = $isTopOpt ? 'correct' : ($op->score_weight > 0 ? 'partial' : '');
+                                        @endphp
+                                        <div class="q-opt-row {{ $optCls }}">
+                                            <span class="q-opt-lbl">{{ $op->option_label }}</span>
+                                            <span class="q-opt-txt js-math-render">{{ $op->option_text }}</span>
+                                            <span class="q-opt-right">
+                                                @if ($op->option_image)
+                                                    <a href="{{ $op->option_image }}" target="_blank" class="link-mini"
+                                                        title="Gambar Opsi {{ $op->option_label }}">🖼️</a>
+                                                @endif
+                                                <span class="q-opt-score">{{ $op->score_weight }} pt</span>
+                                            </span>
                                         </div>
                                     @endforeach
                                 </div>
-                            </td>
-                            <td>
-                                <div class="disc-preview">{{ Str::limit($q->discussion_text, 90) ?: '—' }}</div>
-                                @if ($q->discussion_image)
-                                    <div class="img-preview-row mt-4">
-                                        <img src="{{ $q->discussion_image }}" alt="Bahasan" class="adm-thumb">
-                                        <a href="{{ $q->discussion_image }}" target="_blank" class="link-mini">🔗
-                                            Gambar</a>
+                            </div>
+
+                            <div class="q-discussion-col">
+                                <div class="q-disc-box">
+                                    <div class="q-disc-head">
+                                        <span class="q-disc-title">💡 Pembahasan</span>
+                                        @if ($q->discussion_video_url)
+                                            <a href="{{ $q->discussion_video_url }}" target="_blank" class="q-vid-pill">
+                                                🎬 Video
+                                            </a>
+                                        @endif
                                     </div>
-                                @endif
-                                @if ($q->discussion_video_url)
-                                    <div class="mt-4"><a href="{{ $q->discussion_video_url }}" target="_blank"
-                                            class="link-mini">🎬 Video</a></div>
-                                @endif
-                            </td>
-                            <td>
-                                <button type="button" class="btn-xs btn-edit"
-                                    onclick='openQuestionModal(@json($q))'>✏️ Edit</button>
-                                <button type="button" class="btn-xs btn-danger"
-                                    onclick="deleteRecord('questions', {{ $q->id }})">Hapus</button>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="5" class="text-muted" style="text-align:center; padding:24px;">Tidak ada soal
-                                yang sesuai filter.</td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
+
+                                    @if ($q->discussion_text)
+                                        <div class="q-disc-text js-math-render">{{ $q->discussion_text }}</div>
+                                    @else
+                                        <div class="q-disc-text q-disc-empty">Belum ada pembahasan tertulis.</div>
+                                    @endif
+
+                                    @if ($q->discussion_image)
+                                        <div class="q-disc-media mt-8">
+                                            <div class="img-preview-row">
+                                                <img src="{{ $q->discussion_image }}" alt="Bahasan" class="adm-thumb">
+                                                <a href="{{ $q->discussion_image }}" target="_blank"
+                                                    class="link-mini">🔗 Gambar Bahasan</a>
+                                            </div>
+                                        </div>
+                                    @endif
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+                @endforeach
+
+                @if (!$section->is_flat)
         </div>
+        </section>
+    @endif
+    @endforeach
     </div>
+    @endif
 @endsection
 
 @section('modals')
+    {{-- MODAL 1: TAMBAH / EDIT SOAL SATUAN (DENGAN LIVE MATH PREVIEW) --}}
     <template id="tpl-modal-question">
         <form action="{{ route('admin.questions.save') }}" method="POST">
             @csrf
@@ -209,8 +473,13 @@
 
             <div class="form-grid-2 mt-10">
                 <div>
-                    <label class="adm-label">Teks Pertanyaan Soal</label>
+                    <label class="adm-label">Teks Pertanyaan Soal <small class="text-muted">(Pecahan seperti
+                            <code>3/4</code>, <code>1 1/2</code>, <code>2^3</code> otomatis rapi)</small></label>
                     <textarea name="question_text" id="q_text" rows="3" class="adm-input" required></textarea>
+                    <div id="q_text_math_preview" class="q-live-math-box" hidden>
+                        <span class="q-lm-tag">Pratinjau Matematika:</span>
+                        <div class="q-lm-body"></div>
+                    </div>
                     <div class="mt-6">
                         <label class="adm-label">🖼️ Link Gambar Soal (`question_image`)</label>
                         <input type="url" name="question_image" id="q_img" class="adm-input">
@@ -219,17 +488,25 @@
                 <div>
                     <label class="adm-label">💡 Pembahasan (`discussion_text`)</label>
                     <textarea name="discussion_text" id="q_disc" rows="3" class="adm-input"></textarea>
+                    <div id="q_disc_math_preview" class="q-live-math-box" hidden>
+                        <span class="q-lm-tag">Pratinjau Pembahasan:</span>
+                        <div class="q-lm-body"></div>
+                    </div>
                     <div class="form-grid-2 mt-6">
-                        <div><label class="adm-label">🖼️ Gambar Bahasan</label><input type="url"
-                                name="discussion_image" id="q_disc_img" class="adm-input"></div>
-                        <div><label class="adm-label">🎬 Video Bahasan</label><input type="url"
-                                name="discussion_video_url" id="q_vid" class="adm-input"></div>
+                        <div>
+                            <label class="adm-label">🖼️ Gambar Bahasan</label>
+                            <input type="url" name="discussion_image" id="q_disc_img" class="adm-input">
+                        </div>
+                        <div>
+                            <label class="adm-label">🎬 Video Bahasan</label>
+                            <input type="url" name="discussion_video_url" id="q_vid" class="adm-input">
+                        </div>
                     </div>
                 </div>
             </div>
 
             <div class="options-builder mt-10">
-                <label class="adm-label">Pilihan Jawaban A–E (Teks, Link Gambar Opsi, & Bobot Skor 0–5):</label>
+                <label class="adm-label">Pilihan Jawaban A–E (Teks, Link Gambar Opsi, &amp; Bobot Skor 0–5):</label>
                 <div class="options-grid-5">
                     @foreach (['A', 'B', 'C', 'D', 'E'] as $lbl)
                         <div class="opt-item">
@@ -251,8 +528,217 @@
             </div>
         </form>
     </template>
+
+    {{-- MODAL 2: IMPORT MASSAL DARI COPY-PASTE SPREADSHEET (15 KOLOM) --}}
+    <template id="tpl-modal-bulk-import">
+        <form class="bi-form" data-bulk-form action="{{ route('admin.questions.bulk-import') }}" method="POST">
+            @csrf
+            <input type="hidden" name="rows_json" data-bulk-json>
+
+            {{-- BAGIAN 1: PENGATURAN TUJUAN & PANDUAN RINGKAS 15 KOLOM --}}
+            <section class="bi-card">
+                <div class="bi-card-head">
+                    <div class="bi-head-left">
+                        <span class="bi-step-badge">1</span>
+                        <div>
+                            <div class="bi-card-title">Pengaturan Tujuan &amp; Format 15 Kolom</div>
+                            <div class="bi-card-sub">Salin langsung blok 15 kolom dari Excel / Google Sheets (pecahan
+                                <code>3/4</code> &amp; <code>1 1/2</code> otomatis dirender matematis).</div>
+                        </div>
+                    </div>
+                    <div class="bi-head-actions">
+                        <button type="button" class="bi-btn bi-btn-blue" data-bulk-action="copy-header">
+                            📑 Salin Header 15 Kolom
+                        </button>
+                        <button type="button" class="bi-btn bi-btn-soft" data-bulk-action="toggle-guide">
+                            Urutan Kolom ▾
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bi-col-map">
+                    <span class="bi-map-tag t-blue"><b>1</b> Pertanyaan</span>
+                    <span class="bi-map-tag t-cyan"><b>2–6</b> Opsi A–E</span>
+                    <span class="bi-map-tag t-emerald"><b>7–11</b> Skor A–E (0–5)</span>
+                    <span class="bi-map-tag t-amber"><b>12</b> Pembahasan</span>
+                    <span class="bi-map-tag t-indigo"><b>13–15</b> Kategori, Bab, Sub-Bab</span>
+                </div>
+
+                <div class="bi-guide-drawer" data-bulk-guide hidden>
+                    <div class="bi-guide-grid">
+                        <span><b>Kol 1</b> question_text</span>
+                        <span><b>Kol 2</b> Opsi A</span>
+                        <span><b>Kol 3</b> Opsi B</span>
+                        <span><b>Kol 4</b> Opsi C</span>
+                        <span><b>Kol 5</b> Opsi D</span>
+                        <span><b>Kol 6</b> Opsi E</span>
+                        <span><b>Kol 7</b> Skor A</span>
+                        <span><b>Kol 8</b> Skor B</span>
+                        <span><b>Kol 9</b> Skor C</span>
+                        <span><b>Kol 10</b> Skor D</span>
+                        <span><b>Kol 11</b> Skor E</span>
+                        <span><b>Kol 12</b> discussion_text</span>
+                        <span><b>Kol 13</b> category</span>
+                        <span><b>Kol 14</b> chapter</span>
+                        <span><b>Kol 15</b> sub_chapter</span>
+                    </div>
+                </div>
+
+                <div class="bi-config-grid">
+                    <div class="bi-field">
+                        <label class="bi-label">Masukkan ke Paket Tryout</label>
+                        <select name="tryout_id" class="adm-input" data-bulk-tryout>
+                            <option value="">📦 Bank Soal Umum (Belum Masuk Tryout)</option>
+                            @foreach ($tryouts as $t)
+                                <option value="{{ $t->id }}">[{{ $t->code }}]
+                                    {{ Str::limit($t->title, 34) }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="bi-field">
+                        <label class="bi-label">Sub-Bab Cadangan (`default_topic_id`)</label>
+                        <select name="default_topic_id" class="adm-input">
+                            @foreach ($topics as $tp)
+                                <option value="{{ $tp->id }}">[{{ $tp->category }}] {{ $tp->chapter }} &rarr;
+                                    {{ $tp->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="bi-field">
+                        <label class="bi-label">Waktu Ideal / Soal</label>
+                        <div class="bi-suffix-wrap">
+                            <input type="number" name="ideal_time_seconds" class="adm-input" value="50"
+                                min="5" max="600">
+                            <span class="bi-suffix-unit">detik</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            {{-- BAGIAN 2: ZONA TEMPEL DATA SPREADSHEET --}}
+            <section class="bi-card">
+                <div class="bi-card-head">
+                    <div class="bi-head-left">
+                        <span class="bi-step-badge">2</span>
+                        <div>
+                            <div class="bi-card-title">Tempel (Paste) Baris Spreadsheet</div>
+                            <div class="bi-card-sub">Mendukung <code>Ctrl+V</code> langsung, banyak baris, dan baris baru
+                                (<code>Alt+Enter</code>) dalam sel.</div>
+                        </div>
+                    </div>
+                    <div class="bi-head-actions">
+                        <button type="button" class="bi-btn bi-btn-emerald" data-bulk-action="paste-clipboard">
+                            📋 Tempel Clipboard
+                        </button>
+                        <button type="button" class="bi-btn bi-btn-soft" data-bulk-action="fill-sample">
+                            ✨ Isi Contoh
+                        </button>
+                        <button type="button" class="bi-btn bi-btn-danger" data-bulk-action="clear">
+                            ✕ Bersihkan
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bi-editor-box">
+                    <textarea class="bi-textarea" rows="4" data-bulk-input
+                        placeholder="Blok 15 kolom × N baris di Excel / Google Sheets → Ctrl+C → klik di sini lalu tekan Ctrl+V..."></textarea>
+
+                    <div class="bi-editor-footer">
+                        <div class="bi-toggles">
+                            <label class="bi-toggle">
+                                <input type="checkbox" data-bulk-skip-header>
+                                <span class="bi-toggle-track"></span>
+                                <span>Lewati baris ke-1 (Header)</span>
+                            </label>
+                            <label class="bi-toggle">
+                                <input type="checkbox" name="auto_create_topic" value="1" checked>
+                                <span class="bi-toggle-track"></span>
+                                <span>Auto-buat Sub-Bab (<code>topics</code>) jika baru</span>
+                            </label>
+                        </div>
+                        <span class="bi-detect-pill" data-bulk-detect-pill>Menunggu data…</span>
+                    </div>
+                </div>
+            </section>
+
+            {{-- BAGIAN 3: LIVE PREVIEW & VALIDASI --}}
+            <section class="bi-card bi-preview-section" data-bulk-preview-section>
+                <div class="bi-card-head">
+                    <div class="bi-head-left">
+                        <span class="bi-step-badge is-emerald">3</span>
+                        <div>
+                            <div class="bi-card-title">Pratinjau &amp; Validasi Langsung</div>
+                            <div class="bi-card-sub">Klik baris mana saja untuk melihat teks penuh pertanyaan, pecahan
+                                matematis, opsi A–E, &amp; pembahasan.</div>
+                        </div>
+                    </div>
+                    <div class="bi-tabs" data-bulk-tabs>
+                        <button type="button" class="bi-tab is-active" data-bulk-filter="all">
+                            Semua <span data-cnt-all>0</span>
+                        </button>
+                        <button type="button" class="bi-tab tab-ok" data-bulk-filter="valid">
+                            Siap <span data-cnt-valid>0</span>
+                        </button>
+                        <button type="button" class="bi-tab tab-err" data-bulk-filter="error">
+                            Bermasalah <span data-cnt-err>0</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="bi-kpi-row">
+                    <div class="bi-kpi-box">
+                        <small>Terbaca</small>
+                        <strong data-kpi-total>0</strong>
+                    </div>
+                    <div class="bi-kpi-box is-ok">
+                        <small>Siap Simpan</small>
+                        <strong data-kpi-valid>0</strong>
+                    </div>
+                    <div class="bi-kpi-box is-err">
+                        <small>Bermasalah</small>
+                        <strong data-kpi-err>0</strong>
+                    </div>
+                    <div class="bi-kpi-box is-cats">
+                        <small>Sebaran Kategori</small>
+                        <div class="bi-kpi-cats" data-kpi-cats>
+                            <span class="bi-muted-dash">—</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bi-empty-preview" data-bulk-empty>
+                    <div class="bi-empty-icon">📊</div>
+                    <div>
+                        <strong>Belum ada data yang ditempel</strong>
+                        <p>Tempel baris dari Excel / Google Sheets pada kotak Langkah 2 di atas, atau klik <strong>✨ Isi
+                                Contoh</strong> untuk mencoba preview.</p>
+                    </div>
+                </div>
+
+                <div class="bi-table-shell" data-bulk-table-shell hidden>
+                    <table class="bi-table">
+                        <thead>
+                            <tr>
+                                <th class="col-no">#</th>
+                                <th class="col-q">Pertanyaan &amp; Opsi A–E</th>
+                                <th class="col-sc">Skor (A–E)</th>
+                                <th class="col-disc">Pembahasan</th>
+                                <th class="col-meta">Kategori / Bab / Sub-Bab</th>
+                                <th class="col-st">Status</th>
+                                <th class="col-act"></th>
+                            </tr>
+                        </thead>
+                        <tbody data-bulk-tbody></tbody>
+                    </table>
+                </div>
+            </section>
+        </form>
+    </template>
 @endsection
 
 @push('scripts')
-    <script src="{{ asset('assets-dashboard/admin/js/features/questions.js') }}"></script>
+    <script>
+        window.__QUESTIONS_MAP__ = @json($questions->keyBy('id')->toArray());
+    </script>
+    <script src="{{ asset('assets-dashboard/admin/js/features/questions.js') }}?v={{ $qJsVer }}"></script>
 @endpush

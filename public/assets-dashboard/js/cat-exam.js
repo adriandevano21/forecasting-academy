@@ -1,5 +1,5 @@
 /**
- * MESIN UJIAN CAT (COMPUTER ASSISTED TEST) + ANTI-CHEAT PROTECTION
+ * MESIN UJIAN CAT (COMPUTER ASSISTED TEST) + ANTI-CHEAT + MATH FRACTION FORMATTER
  * Lokasi: public/assets-dashboard/js/cat-exam.js
  */
 
@@ -19,11 +19,17 @@ let catState = {
 };
 
 /* ==========================================================================
-   0. INISIALISASI PROTEKSI HALAMAN (ANTI-COPY, ANTI-INSPECT, ANTI-SCREENSHOT)
+   0. INISIALISASI PROTEKSI HALAMAN & EVENT CHECKBOX RAGU-RAGU
    ========================================================================== */
 document.addEventListener('DOMContentLoaded', () => {
     initSecurityGuards();
     renderDynamicWatermark();
+
+    // Sinkronisasi langsung ketika peserta menekan tombol Ragu-ragu
+    const chkDoubt = document.getElementById('chk-doubtful');
+    if (chkDoubt) {
+        chkDoubt.addEventListener('change', handleToggleDoubtful);
+    }
 });
 
 function isTouchMobileDevice() {
@@ -56,28 +62,24 @@ function initSecurityGuards() {
         const key = (e.key || '').toLowerCase();
         const isCtrlOrCmd = e.ctrlKey || e.metaKey;
 
-        // Blokir F12
         if (e.key === 'F12' || e.keyCode === 123) {
             e.preventDefault();
             triggerSecurityLock('Inspect Element Diblokir', 'Akses Developer Tools (F12) tidak diperbolehkan selama membuka halaman ujian.');
             return false;
         }
 
-        // Blokir Ctrl+Shift+I / J / C / K (Inspect / Console / Elements)
         if (isCtrlOrCmd && e.shiftKey && ['i', 'j', 'c', 'k'].includes(key)) {
             e.preventDefault();
             triggerSecurityLock('Inspect Element Diblokir', 'Shortcut Developer Tools tidak diizinkan pada halaman ujian.');
             return false;
         }
 
-        // Blokir Ctrl+U (View Source), Ctrl+S (Save), Ctrl+P (Print), Ctrl+C/A/X
         if (isCtrlOrCmd && ['u', 's', 'p', 'c', 'a', 'x'].includes(key)) {
             e.preventDefault();
             showToast('🛡️ Pintasan keyboard ini dinonaktifkan demi keamanan soal ujian.', 'warn');
             return false;
         }
 
-        // Deteksi PrintScreen & Screenshot Shortcut (Win+Shift+S, Cmd+Shift+3/4/5)
         const isScreenshotCombo =
             e.key === 'PrintScreen' ||
             e.keyCode === 44 ||
@@ -94,7 +96,6 @@ function initSecurityGuards() {
         }
     }, { capture: true });
 
-    // Keyup khusus PrintScreen (beberapa OS hanya mengirim PrintScreen pada keyup)
     document.addEventListener('keyup', (e) => {
         if (e.key === 'PrintScreen' || e.keyCode === 44) {
             clearClipboardSafely();
@@ -125,7 +126,7 @@ function initSecurityGuards() {
         }
     });
 
-    // 4. Deteksi Pembukaan DevTools (Khusus Desktop agar tidak mengganggu scroll address bar HP)
+    // 4. Deteksi Pembukaan DevTools (Khusus Desktop)
     if (!isTouchMobileDevice()) {
         catState.devToolsInterval = setInterval(() => {
             const widthDiff = window.outerWidth - window.innerWidth;
@@ -158,7 +159,6 @@ function triggerSecurityLock(title, message) {
     const curtain = document.getElementById('cat-privacy-curtain');
     if (!curtain) return;
 
-    // Hindari menggandakan hitungan jika tirai sudah terbuka
     if (!curtain.classList.contains('active')) {
         catState.violationCount++;
     }
@@ -171,7 +171,6 @@ function triggerSecurityLock(title, message) {
 }
 
 function dismissPrivacyCurtain() {
-    // Jika di desktop dan DevTools masih terbuka, jangan izinkan menutup tirai
     if (!isTouchMobileDevice()) {
         const widthDiff = window.outerWidth - window.innerWidth;
         const heightDiff = window.outerHeight - window.innerHeight;
@@ -202,7 +201,7 @@ function renderDynamicWatermark() {
 }
 
 /* ==========================================================================
-   HELPER: TOAST NOTIFIKASI & ESCAPE HTML (AMAN UNTUK SIMBOL MATEMATIKA < >)
+   HELPER: TOAST, ESCAPE HTML, & FORMATTER PECAHAN MATEMATIKA SUSUN ATAS-BAWAH
    ========================================================================== */
 function showToast(message, type = 'info') {
     const container = document.getElementById('cat-toast-container');
@@ -218,7 +217,7 @@ function showToast(message, type = 'info') {
         toast.style.transform = 'translateY(-8px)';
         toast.style.transition = 'all 0.2s ease';
         setTimeout(() => toast.remove(), 220);
-    }, 3000);
+    }, 2800);
 }
 
 function escapeHtml(str) {
@@ -229,6 +228,51 @@ function escapeHtml(str) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;');
+}
+
+/**
+ * Merender pecahan biasa (3/4), pecahan campuran (1 1/2), dan pangkat (2^3)
+ * menjadi tampilan matematis susun atas-bawah secara aman.
+ */
+function formatMathDisplay(rawText) {
+    if (typeof window.formatMathHtml === 'function') {
+        return window.formatMathHtml(rawText);
+    }
+
+    if (rawText === null || rawText === undefined) return '';
+
+    let html = escapeHtml(rawText);
+    const tokens = [];
+    const protect = (match) => {
+        const key = `__MF_T_${tokens.length}__`;
+        tokens.push(match);
+        return key;
+    };
+
+    // Lindungi URL & tanggal (dd/mm/yyyy)
+    html = html.replace(/https?:\/\/[^\s<]+/gi, protect);
+    html = html.replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g, protect);
+    html = html.replace(/\b\d+\/\d+\/\d+\b/g, protect);
+
+    // Pecahan campuran (misal: 1 1/2, 12 3/4)
+    html = html.replace(
+        /(^|[\s(+\-×÷=:,;])(\d{1,3})\s+(\d+)\/(\d+)(?=[\s)+\-×÷=.,;:!?]|$)/g,
+        '$1<span class="mf-mixed"><span class="mf-whole">$2</span><span class="mf-frac"><span class="mf-num">$3</span><span class="mf-den">$4</span></span></span>'
+    );
+
+    // Pecahan biasa (misal: 3/4, 2/5)
+    html = html.replace(
+        /(^|[\s(+\-×÷=:,;])(\d+)\/(\d+)(?=[\s)+\-×÷=.,;:!?]|$)/g,
+        '$1<span class="mf-frac"><span class="mf-num">$2</span><span class="mf-den">$3</span></span>'
+    );
+
+    // Pangkat angka sederhana (misal: 2^3, x^2)
+    html = html.replace(/([a-zA-Z0-9)])\^(-?\d+)/g, '$1<sup class="mf-sup">$2</sup>');
+
+    html = html.replace(/__MF_T_(\d+)__/g, (_, i) => tokens[Number(i)] || '');
+    html = html.replace(/\r\n|\r|\n/g, '<br>');
+
+    return html;
 }
 
 /* ==========================================================================
@@ -304,7 +348,6 @@ async function launchCatEngine() {
             document.getElementById('screen-briefing').style.display = 'none';
             document.getElementById('screen-cat-exam').style.display = 'flex';
 
-            // Coba masuk mode Fullscreen secara halus di desktop jika didukung
             if (!isTouchMobileDevice() && document.documentElement.requestFullscreen) {
                 document.documentElement.requestFullscreen().catch(() => {});
             }
@@ -329,11 +372,17 @@ async function launchCatEngine() {
 }
 
 /* ==========================================================================
-   3. RENDER HEADER STATISTIK, PROGRESS BAR & GRID NAVIGASI 5 KOLOM
+   3. RENDER HEADER STATISTIK, PROGRESS BAR, TOMBOL DINAMIS & GRID NOMOR
    ========================================================================== */
+function areAllQuestionsAnswered() {
+    const total = catState.questions.length;
+    if (total === 0) return false;
+    return catState.questions.every(q => q.selected_option_id !== null && q.selected_option_id !== undefined);
+}
+
 function renderHeaderStats() {
     const total = catState.questions.length;
-    const answered = catState.questions.filter(q => q.selected_option_id !== null).length;
+    const answered = catState.questions.filter(q => q.selected_option_id !== null && q.selected_option_id !== undefined).length;
     const unanswered = total - answered;
     const pct = total > 0 ? Math.round((answered / total) * 100) : 0;
 
@@ -355,6 +404,47 @@ function renderHeaderStats() {
     if (progressFill) {
         progressFill.style.width = `${pct}%`;
     }
+
+    updateNavigationButtons();
+}
+
+/**
+ * Memperbarui tombol:
+ * - Sebelumnya (nonaktif di soal #1)
+ * - Ragu-ragu (status aktif/tidak)
+ * - Selanjutnya -> otomatis berubah menjadi "Selesaikan Ujian" jika semua soal sudah terjawab
+ */
+function updateNavigationButtons() {
+    const isFirst = catState.currentIndex <= 0;
+    const isLast = catState.currentIndex >= catState.questions.length - 1;
+    const allDone = areAllQuestionsAnswered();
+
+    const prevBtn = document.getElementById('btn-prev-q');
+    const sidePrev = document.getElementById('btn-side-prev');
+    const sideNext = document.getElementById('btn-side-next');
+    const nextBtn = document.getElementById('btn-save-next');
+    const nextLbl = document.getElementById('btn-next-label');
+    const nextIcon = document.getElementById('btn-next-icon');
+
+    if (prevBtn) prevBtn.disabled = isFirst;
+    if (sidePrev) sidePrev.disabled = isFirst;
+    if (sideNext) sideNext.disabled = isLast;
+
+    if (nextBtn && nextLbl) {
+        if (allDone) {
+            nextBtn.classList.add('is-finish-ready');
+            nextLbl.textContent = 'Selesaikan Ujian';
+            if (nextIcon) {
+                nextIcon.innerHTML = '<path d="M5 13l4 4L19 7" />';
+            }
+        } else {
+            nextBtn.classList.remove('is-finish-ready');
+            nextLbl.textContent = 'Selanjutnya';
+            if (nextIcon) {
+                nextIcon.innerHTML = '<path d="M5 12h14M12 5l7 7-7 7" />';
+            }
+        }
+    }
 }
 
 function renderQuestionGrid() {
@@ -368,9 +458,11 @@ function renderQuestionGrid() {
         tile.type = 'button';
         tile.className = 'cat-num-tile';
 
+        const hasAnswer = q.selected_option_id !== null && q.selected_option_id !== undefined;
+
         if (q.is_doubtful) {
             tile.classList.add('doubtful');
-        } else if (q.selected_option_id !== null) {
+        } else if (hasAnswer) {
             tile.classList.add('answered');
         } else {
             tile.classList.add('unanswered');
@@ -401,7 +493,7 @@ function renderQuestionGrid() {
 }
 
 /* ==========================================================================
-   4. TAMPILKAN SOAL & PILIHAN OPSI A-E (BAGIAN C)
+   4. TAMPILKAN SOAL & PILIHAN OPSI A-E (KLIK ULANG = HAPUS JAWABAN)
    ========================================================================== */
 function loadQuestionByIndex(index) {
     if (index < 0 || index >= catState.questions.length) return;
@@ -409,7 +501,6 @@ function loadQuestionByIndex(index) {
     catState.currentIndex = index;
     const q = catState.questions[index];
 
-    // Animasi transisi halus antar soal
     const qBody = document.getElementById('cat-question-body');
     if (qBody) {
         qBody.style.animation = 'none';
@@ -421,7 +512,12 @@ function loadQuestionByIndex(index) {
     document.getElementById('q-category-badge').textContent = q.category || 'CAT';
     document.getElementById('q-topic-title').textContent = `${q.chapter} • ${q.sub_chapter}`;
     document.getElementById('q-ideal-time').textContent = q.ideal_time_seconds || 54;
-    document.getElementById('q-text-content').textContent = q.question_text;
+
+    // Render teks soal dengan dukungan pecahan matematis atas-bawah
+    const qTextEl = document.getElementById('q-text-content');
+    const formattedQuestion = formatMathDisplay(q.question_text);
+    qTextEl.innerHTML = formattedQuestion;
+    qTextEl.classList.toggle('mf-has-math', formattedQuestion.includes('mf-frac'));
 
     const imgWrap = document.getElementById('q-image-wrap');
     const imgEl = document.getElementById('q-image-el');
@@ -432,42 +528,119 @@ function loadQuestionByIndex(index) {
         imgWrap.style.display = 'none';
     }
 
+    // Sinkronkan tombol Ragu-ragu
     const chkDoubt = document.getElementById('chk-doubtful');
+    const lblDoubt = document.getElementById('lbl-doubtful');
     if (chkDoubt) chkDoubt.checked = !!q.is_doubtful;
+    if (lblDoubt) lblDoubt.classList.toggle('is-checked', !!q.is_doubtful);
 
+    // Render Pilihan Jawaban A-E (Klik opsi yang sudah terpilih = Hapus Jawaban)
     const optsContainer = document.getElementById('q-options-container');
     optsContainer.innerHTML = '';
 
     q.options.forEach(opt => {
-        const row = document.createElement('label');
-        const isSelected = Number(q.selected_option_id) === Number(opt.id);
+        const isSelected = q.selected_option_id !== null && Number(q.selected_option_id) === Number(opt.id);
+        const formattedOpt = formatMathDisplay(opt.text || '');
+
+        const row = document.createElement('div');
         row.className = `cat-option-row ${isSelected ? 'selected' : ''}`;
+        row.setAttribute('role', 'radio');
+        row.setAttribute('tabindex', '0');
+        row.setAttribute('aria-checked', isSelected ? 'true' : 'false');
+        row.dataset.optionId = opt.id;
+        row.dataset.optionLabel = opt.label;
 
         row.innerHTML = `
-            <input type="radio" name="cat_option_radio" value="${opt.id}" data-label="${escapeHtml(opt.label)}" ${isSelected ? 'checked' : ''}>
             <span class="opt-label-circle">${escapeHtml(opt.label)}</span>
             <div class="opt-content-body">
-                <span>${escapeHtml(opt.text || '')}</span>
+                <div class="${formattedOpt.includes('mf-frac') ? 'mf-has-math' : ''}">${formattedOpt}</div>
                 ${opt.image ? `<img src="${escapeHtml(opt.image)}" alt="Opsi ${escapeHtml(opt.label)}" draggable="false">` : ''}
+                <span class="opt-selected-hint">✓ Terpilih • Klik ulang untuk hapus jawaban</span>
             </div>
         `;
 
-        const radio = row.querySelector('input[type="radio"]');
-        radio.addEventListener('change', () => {
-            document.querySelectorAll('.cat-option-row').forEach(el => el.classList.remove('selected'));
-            row.classList.add('selected');
+        const handleOptionActivate = () => {
+            toggleOptionSelection(opt);
+        };
+
+        row.addEventListener('click', handleOptionActivate);
+        row.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleOptionActivate();
+            }
         });
 
         optsContainer.appendChild(row);
     });
 
     startPerQuestionStopwatch(q.time_spent_seconds || 0, q.ideal_time_seconds || 54);
+    updateNavigationButtons();
     renderQuestionGrid();
 
-    // Gulir halus ke atas soal saat pindah di HP
     if (window.innerWidth <= 960) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+}
+
+/**
+ * Pilih jawaban ATAU hapus jawaban jika peserta mengklik ulang opsi yang sudah dipilih.
+ * Langsung tersinkron ke server & langsung mengubah tombol menjadi "Selesaikan Ujian"
+ * apabila seluruh soal sudah terjawab.
+ */
+function toggleOptionSelection(opt) {
+    const q = catState.questions[catState.currentIndex];
+    if (!q) return;
+
+    const alreadySelected = q.selected_option_id !== null && Number(q.selected_option_id) === Number(opt.id);
+
+    if (alreadySelected) {
+        // Hapus jawaban
+        q.selected_option_id = null;
+        q.selected_label = null;
+
+        syncOptionRowsUI(null);
+        renderHeaderStats();
+        renderQuestionGrid();
+
+        sendAnswerPayload(q.question_id, null, 0, q.is_doubtful, 'clear');
+        showToast(`Jawaban Soal No. ${q.number} dihapus.`, 'info');
+    } else {
+        // Pilih & simpan jawaban secara langsung
+        q.selected_option_id = Number(opt.id);
+        q.selected_label = opt.label;
+
+        syncOptionRowsUI(Number(opt.id));
+        renderHeaderStats();
+        renderQuestionGrid();
+
+        sendAnswerPayload(q.question_id, Number(opt.id), 0, q.is_doubtful, 'save');
+
+        if (areAllQuestionsAnswered()) {
+            showToast('✅ Semua soal telah terisi! Klik "Selesaikan Ujian" jika sudah yakin.', 'success');
+        }
+    }
+}
+
+function syncOptionRowsUI(selectedId) {
+    document.querySelectorAll('#q-options-container .cat-option-row').forEach(el => {
+        const isMatch = selectedId !== null && Number(el.dataset.optionId) === Number(selectedId);
+        el.classList.toggle('selected', isMatch);
+        el.setAttribute('aria-checked', isMatch ? 'true' : 'false');
+    });
+}
+
+function handleToggleDoubtful() {
+    const q = catState.questions[catState.currentIndex];
+    const chkDoubt = document.getElementById('chk-doubtful');
+    const lblDoubt = document.getElementById('lbl-doubtful');
+    if (!q || !chkDoubt) return;
+
+    q.is_doubtful = chkDoubt.checked;
+    if (lblDoubt) lblDoubt.classList.toggle('is-checked', q.is_doubtful);
+
+    renderQuestionGrid();
+    sendAnswerPayload(q.question_id, q.selected_option_id, 0, q.is_doubtful, 'doubt');
 }
 
 /* ==========================================================================
@@ -544,49 +717,54 @@ function startMainCountdown() {
 }
 
 /* ==========================================================================
-   6. AKSI TOMBOL "SIMPAN & LANJUTKAN" & "LEWATKAN"
+   6. AKSI NAVIGASI: SEBELUMNYA | RAGU-RAGU | LEWATKAN | SELANJUTNYA / SELESAIKAN
    ========================================================================== */
-async function handleSaveAndNext() {
+async function handleNextOrFinish() {
     const q = catState.questions[catState.currentIndex];
-    const checkedRadio = document.querySelector('input[name="cat_option_radio"]:checked');
-    const chkDoubt = document.getElementById('chk-doubtful');
+    if (!q) return;
 
-    if (!checkedRadio) {
-        showToast('Pilih salah satu opsi jawaban (A–E) dulu, atau klik "Lewatkan".', 'info');
+    const deltaSeconds = getDeltaSecondsOnCurrentQuestion();
+    q.time_spent_seconds = (q.time_spent_seconds || 0) + deltaSeconds;
+
+    // Jika seluruh soal sudah terisi, tombol berfungsi sebagai "Selesaikan Ujian"
+    if (areAllQuestionsAnswered()) {
+        await sendAnswerPayload(
+            q.question_id,
+            q.selected_option_id,
+            deltaSeconds,
+            q.is_doubtful,
+            q.selected_option_id ? 'save' : 'skip'
+        );
+        openFinishModal();
         return;
     }
 
-    const selectedOptId = Number(checkedRadio.value);
-    const selectedLabel = checkedRadio.getAttribute('data-label');
-    const isDoubtful = chkDoubt ? chkDoubt.checked : false;
-    const deltaSeconds = getDeltaSecondsOnCurrentQuestion();
+    // Jika belum semua terisi, simpan progres soal saat ini lalu pindah ke soal berikutnya
+    sendAnswerPayload(
+        q.question_id,
+        q.selected_option_id,
+        deltaSeconds,
+        q.is_doubtful,
+        q.selected_option_id ? 'save' : 'skip'
+    );
 
-    q.selected_option_id = selectedOptId;
-    q.selected_label = selectedLabel;
-    q.is_doubtful = isDoubtful;
-    q.time_spent_seconds = (q.time_spent_seconds || 0) + deltaSeconds;
-
-    renderHeaderStats();
-    renderQuestionGrid();
-
-    sendAnswerPayload(q.question_id, selectedOptId, deltaSeconds, isDoubtful, 'save');
     moveToNextQuestion();
 }
 
 async function handleSkipQuestion() {
     const q = catState.questions[catState.currentIndex];
-    const chkDoubt = document.getElementById('chk-doubtful');
-    const isDoubtful = chkDoubt ? chkDoubt.checked : false;
-    const deltaSeconds = getDeltaSecondsOnCurrentQuestion();
+    if (!q) return;
 
-    q.is_doubtful = isDoubtful;
+    const deltaSeconds = getDeltaSecondsOnCurrentQuestion();
     q.time_spent_seconds = (q.time_spent_seconds || 0) + deltaSeconds;
 
-    renderHeaderStats();
-    renderQuestionGrid();
+    sendAnswerPayload(q.question_id, q.selected_option_id, deltaSeconds, q.is_doubtful, 'skip');
 
-    sendAnswerPayload(q.question_id, q.selected_option_id, deltaSeconds, isDoubtful, 'skip');
-    moveToNextQuestion();
+    // Lewatkan langsung geser ke nomor berikutnya secara berurutan
+    const nextIdx = catState.currentIndex < catState.questions.length - 1
+        ? catState.currentIndex + 1
+        : 0;
+    loadQuestionByIndex(nextIdx);
 }
 
 async function syncCurrentQuestionTimeOnly() {
@@ -600,7 +778,7 @@ async function syncCurrentQuestionTimeOnly() {
 async function sendAnswerPayload(questionId, optionId, deltaSeconds, isDoubtful, actionType) {
     const url = window.CAT_CONFIG.answerUrlTemplate.replace(':attemptId', catState.attemptId);
     try {
-        await fetch(url, {
+        const res = await fetch(url, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -614,6 +792,14 @@ async function sendAnswerPayload(questionId, optionId, deltaSeconds, isDoubtful,
                 action_type: actionType
             })
         });
+
+        if (!res.ok && typeof window.reportClientError === 'function') {
+            window.reportClientError('tryout_cat', 'Gagal menyimpan jawaban soal via AJAX', res.status, {
+                attempt_id: catState.attemptId,
+                question_id: questionId,
+                action_type: actionType
+            });
+        }
     } catch (e) {
         console.error('Gagal menyimpan jawaban:', e);
     }
@@ -622,6 +808,20 @@ async function sendAnswerPayload(questionId, optionId, deltaSeconds, isDoubtful,
 function moveToNextQuestion() {
     if (catState.currentIndex < catState.questions.length - 1) {
         loadQuestionByIndex(catState.currentIndex + 1);
+        return;
+    }
+
+    // Jika berada di soal terakhir namun masih ada soal kosong, arahkan ke soal kosong pertama
+    const firstUnansweredIdx = catState.questions.findIndex(
+        item => item.selected_option_id === null || item.selected_option_id === undefined
+    );
+
+    if (firstUnansweredIdx !== -1) {
+        const remain = catState.questions.filter(
+            item => item.selected_option_id === null || item.selected_option_id === undefined
+        ).length;
+        showToast(`ℹ️ Masih ada ${remain} soal belum dijawab. Berpindah ke Soal No. ${catState.questions[firstUnansweredIdx].number}.`, 'info');
+        loadQuestionByIndex(firstUnansweredIdx);
     } else {
         loadQuestionByIndex(0);
     }
@@ -642,7 +842,7 @@ function navigateRelative(step) {
    ========================================================================== */
 function openFinishModal() {
     const total = catState.questions.length;
-    const answered = catState.questions.filter(q => q.selected_option_id !== null).length;
+    const answered = catState.questions.filter(q => q.selected_option_id !== null && q.selected_option_id !== undefined).length;
     const unanswered = total - answered;
     const doubtful = catState.questions.filter(q => q.is_doubtful).length;
 
@@ -699,6 +899,10 @@ async function submitFinishExam() {
             window.location.href = data.redirect_url;
         } else {
             catState.isSubmittingFinish = false;
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = '✅ Ya, Kumpulkan Sekarang';
+            }
             showToast(data.message || 'Gagal menyelesaikan ujian, coba lagi.', 'warn');
         }
     } catch (e) {

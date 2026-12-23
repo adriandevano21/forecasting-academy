@@ -23,12 +23,15 @@
     <div class="an-workspace">
 
         <!-- ===================================================================
-                 TOP UTILITY BAR: KEMBALI + SWITCHER TRYOUT & PERCOBAAN + AKSI
+                 TOP BAR: TOMBOL SERAGAM + SWITCHER RINGKAS + 4 TAB UTAMA
                  =================================================================== -->
         <header class="an-control-shell">
             <div class="an-toolbar-top">
-                <a href="{{ route('dashboard.diagnostic') }}" class="an-back-link">
-                    <span aria-hidden="true">&larr;</span>
+                <a href="{{ route('dashboard.diagnostic') }}" class="an-btn an-btn-secondary">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M19 12H5M12 19l-7-7 7-7" />
+                    </svg>
                     <span>Daftar Hasil</span>
                 </a>
 
@@ -38,29 +41,39 @@
                             $attemptHistorySummary['best_attempt_id'] &&
                             $attemptHistorySummary['best_attempt_id'] != $attempt->id)
                         <a href="{{ route('dashboard.analysis', $attemptHistorySummary['best_attempt_id']) }}"
-                            class="an-btn-subtle js-confirm-attempt"
+                            class="an-btn an-btn-amber js-confirm-attempt"
                             data-attempt-num="{{ $attemptHistorySummary['best_attempt_number'] }}"
                             data-attempt-score="{{ $attemptHistorySummary['best_score'] }}"
                             data-attempt-passed="{{ $attemptHistorySummary['best_attempt_passed'] ? '1' : '0' }}"
                             data-attempt-date="{{ $attemptHistorySummary['best_attempt_date'] }}" data-attempt-best="1">
-                            ★ Skor Terbaik ({{ $attemptHistorySummary['best_score'] }})
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <path
+                                    d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
+                            </svg>
+                            <span>Skor Terbaik ({{ $attemptHistorySummary['best_score'] }})</span>
                         </a>
                     @endif
 
-                    <a href="{{ route('cat.show', $attempt->tryout_id) }}" class="an-btn-outline js-confirm-retake"
+                    <a href="{{ route('cat.show', $attempt->tryout_id) }}"
+                        class="an-btn an-btn-primary-soft js-confirm-retake"
                         data-tryout-title="{{ $attempt->tryout_title }}" data-duration="{{ $attempt->duration_minutes }}"
                         data-total-q="{{ $attempt->total_questions ?: $attemptMetrics['total_questions'] }}"
                         data-attempts-count="{{ $attemptHistorySummary['total_attempts'] }}">
-                        ↻ Kerjakan Ulang
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                            <path d="M3 3v5h5" />
+                        </svg>
+                        <span>Kerjakan Ulang</span>
                     </a>
                 </div>
             </div>
 
-            <!-- Switcher 2 Tingkat (Tom Select) -->
+            <!-- Switcher 2 Tingkat (Tryout & Percobaan) -->
             <div class="an-switcher-grid">
                 <div class="an-sw-field">
                     <label for="tryout-select" class="an-sw-label">
-                        <span>Tryout Dimiliki</span>
+                        <span>Pilih Paket Tryout</span>
                         <small>{{ $ownedTryoutsCount }} tersedia</small>
                     </label>
                     <select id="tryout-select" class="an-sw-select" data-current-tryout="{{ $attempt->tryout_id }}"
@@ -85,8 +98,8 @@
 
                 <div class="an-sw-field">
                     <label for="attempt-select" class="an-sw-label">
-                        <span>Riwayat Percobaan</span>
-                        <small>{{ $currentTryoutAttempts->count() }} percobaan</small>
+                        <span>Pilih Percobaan</span>
+                        <small>{{ $currentTryoutAttempts->count() }} sesi</small>
                     </label>
                     <select id="attempt-select" class="an-sw-select" placeholder="Pilih percobaan..."
                         aria-label="Pilih Percobaan Tryout">
@@ -108,17 +121,17 @@
                 </div>
             </div>
 
-            <!-- Segmented Tab Navigation -->
+            <!-- Navigasi 4 Tab -->
             <nav class="an-tabs-bar" id="analysis-top-navbar" role="tablist">
                 <button type="button" class="an-tab-btn active" data-an-tab="panel-overview" role="tab">
-                    <span>Ringkasan Hasil</span>
+                    <span>Ringkasan</span>
                 </button>
                 <button type="button" class="an-tab-btn" data-an-tab="panel-questions" role="tab">
-                    <span>Bedah Soal</span>
+                    <span>Pembahasan Soal</span>
                     <span class="an-tab-count">{{ $questionLogs->count() }}</span>
                 </button>
                 <button type="button" class="an-tab-btn" data-an-tab="panel-competency" role="tab">
-                    <span>Peta Bab</span>
+                    <span>Penguasaan Bab</span>
                     <span class="an-tab-count">{{ $attemptTopics->count() }}</span>
                 </button>
                 <button type="button" class="an-tab-btn" data-an-tab="panel-timelog" role="tab">
@@ -131,11 +144,11 @@
         </header>
 
         <!-- ===================================================================
-                 TAB 1: RINGKASAN HASIL (SCORE SPOTLIGHT & FOKUS UTAMA)
+                 TAB 1: RINGKASAN HASIL (JELAS & LANGSUNG TERBACA)
                  =================================================================== -->
         <section class="an-tab-panel active" id="panel-overview">
 
-            <!-- 1. HERO SCORE SPOTLIGHT -->
+            <!-- 1. KARTU SKOR UTAMA -->
             <div class="an-hero-result {{ $attempt->is_passed ? 'is-pass' : 'is-fail' }}">
                 <div class="an-hero-main">
                     <div class="an-hero-eyebrow">
@@ -168,19 +181,25 @@
                     </div>
 
                     <div class="an-hero-cta-row">
-                        <button type="button" class="an-btn-primary js-switch-tab" data-target-tab="panel-questions">
-                            Mulai Bedah Soal &amp; Pembahasan &rarr;
+                        <button type="button" class="an-btn an-btn-primary an-btn-lg js-switch-tab"
+                            data-target-tab="panel-questions">
+                            <span>Lihat Pembahasan Soal</span>
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M5 12h14M12 5l7 7-7 7" />
+                            </svg>
                         </button>
+
                         @if ($attemptMetrics['total_wrong'] > 0)
-                            <button type="button" class="an-btn-soft-danger js-open-filtered-questions"
+                            <button type="button" class="an-btn an-btn-danger-soft an-btn-lg js-open-filtered-questions"
                                 data-filter="wrong">
-                                Pelajari {{ $attemptMetrics['total_wrong'] }} Soal Salah
+                                <span>Pelajari {{ $attemptMetrics['total_wrong'] }} Soal Salah</span>
                             </button>
                         @endif
                     </div>
                 </div>
 
-                <!-- 3 Metrik Pendukung yang Bersih & Terbaca Cepat -->
+                <!-- 3 Metrik Sederhana di Sisi Kanan -->
                 <div class="an-hero-stats">
                     <div class="an-stat-item">
                         <span class="an-stat-label">Ketepatan Jawaban</span>
@@ -199,16 +218,16 @@
 
                     <div class="an-stat-item">
                         <span class="an-stat-label">Kecepatan Pengerjaan</span>
-                        <strong class="an-stat-val">{{ $attemptMetrics['avg_speed'] }} <small>dtk/soal</small></strong>
+                        <strong class="an-stat-val">{{ $attemptMetrics['avg_speed'] }} <small>dtk / soal</small></strong>
                         <span class="an-stat-sub">
-                            Aktual {{ $attemptMetrics['total_time_minutes'] }} dari {{ $attempt->duration_minutes }} menit
+                            Total {{ $attemptMetrics['total_time_minutes'] }} dari {{ $attempt->duration_minutes }} menit
                         </span>
                     </div>
 
                     <div class="an-stat-item">
-                        <span class="an-stat-label">Catatan Evaluasi</span>
+                        <span class="an-stat-label">Evaluasi Tempo</span>
                         <strong class="an-stat-val">
-                            {{ $attemptMetrics['overtime_count'] }} <small>Overtime</small>
+                            {{ $attemptMetrics['overtime_count'] }} <small>Soal Overtime</small>
                         </strong>
                         <span class="an-stat-sub">
                             {{ $attemptMetrics['doubtful_count'] }} ditandai ragu ·
@@ -216,7 +235,7 @@
                                 <button type="button" class="an-inline-link js-open-filtered-questions"
                                     data-filter="overtime">Lihat soal lama</button>
                             @else
-                                Tempo pengerjaan stabil
+                                Tempo pengerjaan sudah stabil
                             @endif
                         </span>
                     </div>
@@ -227,9 +246,9 @@
             <div class="an-section-block">
                 <div class="an-section-head">
                     <div>
-                        <h3 class="an-section-title">Capaian per Sub-Tes</h3>
-                        <p class="an-section-sub">Perbandingan skor per kategori terhadap ambang batas kelulusan (Passing
-                            Grade)</p>
+                        <h3 class="an-section-title">Nilai per Sub-Tes</h3>
+                        <p class="an-section-sub">Perbandingan nilai Anda terhadap ambang batas kelulusan (Passing Grade)
+                        </p>
                     </div>
                 </div>
 
@@ -242,13 +261,13 @@
                                         {{ $catItem->category }}
                                     </span>
                                     <span class="an-st-badge {{ $catItem->is_passed ? 'pass' : 'fail' }}">
-                                        {{ $catItem->is_passed ? '✓ Lulus' : 'Kurang ' . abs($catItem->pg_diff) }}
+                                        {{ $catItem->is_passed ? '✓ Lulus (+' . $catItem->pg_diff . ')' : 'Kurang ' . abs($catItem->pg_diff) . ' poin' }}
                                     </span>
                                 </div>
 
                                 <div class="an-st-score-row">
                                     <strong>{{ $catItem->score_earned }}</strong>
-                                    <span>/ PG {{ $catItem->passing_grade }}</span>
+                                    <span>dari target PG {{ $catItem->passing_grade }}</span>
                                 </div>
 
                                 <div class="an-thin-bar">
@@ -257,8 +276,9 @@
                                 </div>
 
                                 <div class="an-st-meta">
-                                    <span>Benar {{ $catItem->correct_count }}/{{ $catItem->total_questions }}</span>
-                                    <span>{{ $catItem->avg_time }} dtk/soal</span>
+                                    <span>Benar
+                                        <strong>{{ $catItem->correct_count }}/{{ $catItem->total_questions }}</strong></span>
+                                    <span>Rata-rata <strong>{{ $catItem->avg_time }} dtk</strong></span>
                                 </div>
                             </article>
                         @endforeach
@@ -270,17 +290,18 @@
                 @endif
             </div>
 
-            <!-- 3. DUA KARTU RINGKAS: SEBARAN BAB & RIWAYAT PERCOBAAN -->
+            <!-- 3. DUA KARTU RINGKAS: PENGUASAAN MATERI & RIWAYAT PERCOBAAN -->
             <div class="an-bottom-grid">
-                <!-- Penguasaan Bab -->
                 <div class="an-card">
                     <div class="an-card-top">
                         <div>
                             <h3 class="an-card-title">Penguasaan Materi Bab</h3>
-                            <p class="an-card-sub">Distribusi dari {{ $attemptTopics->count() }} sub-bab yang diujikan</p>
+                            <p class="an-card-sub">Dari {{ $attemptTopics->count() }} sub-bab yang diujikan</p>
                         </div>
-                        <button type="button" class="an-text-btn js-switch-tab" data-target-tab="panel-competency">
-                            Detail Bab &rarr;
+                        <button type="button" class="an-btn an-btn-secondary an-btn-sm js-switch-tab"
+                            data-target-tab="panel-competency">
+                            <span>Lihat Detail</span>
+                            <span aria-hidden="true">&rarr;</span>
                         </button>
                     </div>
 
@@ -316,7 +337,7 @@
                                 <span class="dl-dot bg-rose"></span>
                                 <div>
                                     <strong>{{ $attemptMetrics['lemah_count'] }} Bab</strong>
-                                    <small>Perlu Diperbaiki</small>
+                                    <small>Perlu Latihan</small>
                                 </div>
                             </div>
                         </div>
@@ -325,7 +346,6 @@
                     @endif
                 </div>
 
-                <!-- Riwayat Percobaan Tryout Ini -->
                 <div class="an-card">
                     <div class="an-card-top">
                         <div>
@@ -369,8 +389,9 @@
                                         <small>
                                             {{ $histDate }}
                                             @if (!is_null($hist->score_diff))
-                                                · <em
-                                                    class="{{ $hist->score_diff >= 0 ? 'c-emerald' : 'c-rose' }}">{{ $hist->score_diff >= 0 ? '+' : '' }}{{ $hist->score_diff }}</em>
+                                                · <em class="{{ $hist->score_diff >= 0 ? 'c-emerald' : 'c-rose' }}">
+                                                    {{ $hist->score_diff >= 0 ? '+' : '' }}{{ $hist->score_diff }}
+                                                </em>
                                             @endif
                                         </small>
                                     </div>
@@ -389,25 +410,35 @@
         </section>
 
         <!-- ===================================================================
-                 TAB 2: BEDAH SOAL & PEMBAHASAN (BERSIH, TANPA DUPLIKASI OPSI)
+                 TAB 2: PEMBAHASAN SOAL (FOKUS, BERSIH, + MATH FORMATTER)
                  =================================================================== -->
         <section class="an-tab-panel" id="panel-questions">
             @if ($questionLogs->count() > 0)
                 <div class="an-q-layout">
-                    <!-- Kolom Kiri: Konten Soal & Pembahasan -->
+                    <!-- Kolom Kiri: Kartu Soal & Pembahasan -->
                     <div class="an-q-stage">
                         <div class="an-q-nav-bar">
-                            <button type="button" class="an-nav-btn" id="btn-prev-q">
-                                &larr; <span class="hide-xs">Sebelumnya</span>
+                            <button type="button" class="an-btn an-btn-secondary" id="btn-prev-q">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+                                    stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M19 12H5M12 19l-7-7 7-7" />
+                                </svg>
+                                <span class="hide-xs">Sebelumnya</span>
                             </button>
 
                             <div class="an-q-counter">
                                 <strong id="active-q-position">Soal 1 dari {{ $questionLogs->count() }}</strong>
-                                <small class="kb-hint">Gunakan tombol ◀ ▶ di keyboard</small>
+                                <small class="kb-hint">Pakai panah ◀ ▶ di keyboard</small>
                             </div>
 
-                            <button type="button" class="an-nav-btn is-primary" id="btn-next-q">
-                                <span class="hide-xs">Selanjutnya</span> &rarr;
+                            <button type="button" class="an-btn an-btn-primary" id="btn-next-q">
+                                <span class="hide-xs">Selanjutnya</span>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+                                    stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M5 12h14M12 5l7 7-7 7" />
+                                </svg>
                             </button>
                         </div>
 
@@ -435,7 +466,8 @@
                                                 <span class="an-chip-meta is-purple">🚩 Ragu</span>
                                             @endif
                                             <span class="an-chip-meta {{ $qLog->is_overtime ? 'is-rose' : '' }}">
-                                                ⏱ {{ $qLog->time_spent_seconds }}s / {{ $qLog->ideal_time_seconds }}s
+                                                ⏱ {{ $qLog->time_spent_seconds }}d / ideal
+                                                {{ $qLog->ideal_time_seconds }}d
                                             </span>
                                             <span class="an-res-pill res-{{ $qLog->answer_status }}">
                                                 @if ($qLog->answer_status === 'correct')
@@ -451,9 +483,9 @@
                                         </div>
                                     </div>
 
-                                    <!-- Teks Soal -->
+                                    <!-- Naskah Pertanyaan (Auto Math Formatter) -->
                                     <div class="an-qc-question">
-                                        <div class="an-qc-text">{!! nl2br(e($qLog->question_text)) !!}</div>
+                                        <div class="an-qc-text js-math-render">{{ $qLog->question_text }}</div>
 
                                         @if (!empty($qLog->question_image))
                                             <div class="an-qc-img-wrap">
@@ -466,7 +498,7 @@
                                         @endif
                                     </div>
 
-                                    <!-- Ringkasan 1 Baris: Pilihan Anda vs Kunci (Tanpa Duplikasi Teks) -->
+                                    <!-- Ringkasan 1 Baris: Jawaban Anda vs Kunci -->
                                     <div class="an-answer-strip">
                                         <div class="an-strip-item">
                                             <small>Pilihan Anda</small>
@@ -494,7 +526,7 @@
                                         </div>
                                     </div>
 
-                                    <!-- Daftar Opsi A - E -->
+                                    <!-- Daftar Opsi A - E (Auto Math Formatter) -->
                                     <div class="an-opt-list">
                                         @foreach ($qLog->options as $opt)
                                             @php
@@ -518,7 +550,7 @@
                                                 <div class="an-opt-key">{{ $opt->option_label }}</div>
 
                                                 <div class="an-opt-body">
-                                                    <div class="an-opt-txt">{{ $opt->option_text }}</div>
+                                                    <div class="an-opt-txt js-math-render">{{ $opt->option_text }}</div>
                                                     @if (!empty($opt->option_image))
                                                         <div class="an-opt-img">
                                                             <img src="{{ $opt->option_image }}"
@@ -548,31 +580,43 @@
                                         @endforeach
                                     </div>
 
-                                    <!-- Pembahasan Soal -->
+                                    <!-- Pembahasan Soal (Auto Math Formatter) -->
                                     <div class="an-discussion-box">
                                         <div class="an-disc-head">
                                             <div>
-                                                <h4>Pembahasan Soal #{{ $qLog->display_number }}</h4>
+                                                <h4>💡 Pembahasan Soal #{{ $qLog->display_number }}</h4>
                                                 <small>{{ $qLog->chapter }} &rsaquo; {{ $qLog->sub_chapter }}</small>
                                             </div>
                                             <div class="an-disc-actions">
                                                 @if (!empty($qLog->discussion_video_url))
-                                                    <button type="button" class="an-btn-disc-vid trigger-disc-video"
+                                                    <button type="button"
+                                                        class="an-btn an-btn-primary an-btn-sm trigger-disc-video"
                                                         data-video-url="{{ $qLog->discussion_video_url }}"
                                                         data-video-title="Pembahasan Soal #{{ $qLog->display_number }} ({{ $qLog->sub_chapter }})">
-                                                        ▶ Video
+                                                        <svg width="13" height="13" viewBox="0 0 24 24"
+                                                            fill="currentColor" aria-hidden="true">
+                                                            <path d="M8 5v14l11-7z" />
+                                                        </svg>
+                                                        <span>Video</span>
                                                     </button>
                                                 @endif
-                                                <button type="button" class="an-btn-disc-copy an-btn-copy"
+                                                <button type="button"
+                                                    class="an-btn an-btn-secondary an-btn-sm an-btn-copy"
                                                     data-copy-target="disc-content-{{ $qLog->display_number }}">
-                                                    Salin
+                                                    <svg width="13" height="13" viewBox="0 0 24 24"
+                                                        fill="none" stroke="currentColor" stroke-width="2.2"
+                                                        aria-hidden="true">
+                                                        <rect x="9" y="9" width="13" height="13" rx="2" />
+                                                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                                                    </svg>
+                                                    <span>Salin</span>
                                                 </button>
                                             </div>
                                         </div>
 
                                         <div class="an-disc-body" id="disc-content-{{ $qLog->display_number }}">
                                             @if (!empty($qLog->discussion_text))
-                                                {!! nl2br(e($qLog->discussion_text)) !!}
+                                                <div class="js-math-render">{{ $qLog->discussion_text }}</div>
                                             @else
                                                 <p>
                                                     Berdasarkan konsep <strong>{{ $qLog->chapter }}
@@ -580,7 +624,8 @@
                                                     jawaban dengan bobot tertinggi (+{{ $qLog->max_weight }} Poin) adalah
                                                     <strong>Opsi
                                                         {{ $qLog->correct_option->option_label ?? '-' }}</strong>:
-                                                    <em>"{{ $qLog->correct_option->option_text ?? '-' }}"</em>.
+                                                    <em
+                                                        class="js-math-render">"{{ $qLog->correct_option->option_text ?? '-' }}"</em>.
                                                 </p>
                                             @endif
                                         </div>
@@ -598,10 +643,12 @@
                             @endforeach
                         </div>
 
-                        <div class="an-empty-state" id="q-filter-empty" style="display: none;">
+                        <div class="an-card an-empty-state" id="q-filter-empty" style="display: none;">
                             <h4>Tidak ada soal yang sesuai filter</h4>
                             <p>Ubah filter atau hapus kata kunci pencarian untuk menampilkan soal kembali.</p>
-                            <button type="button" class="an-btn-outline" id="btn-reset-q-filter">Reset Filter</button>
+                            <button type="button" class="an-btn an-btn-secondary" id="btn-reset-q-filter">
+                                <span>Reset Filter</span>
+                            </button>
                         </div>
                     </div>
 
@@ -611,7 +658,7 @@
                             <h4 class="an-side-title">Navigasi Nomor Soal</h4>
 
                             <input type="text" id="q-search-input" class="an-search-input"
-                                placeholder="Cari kata kunci soal atau bab...">
+                                placeholder="🔍 Cari teks soal atau bab...">
 
                             @if ($questionCategories->count() > 1)
                                 <div class="an-filter-block">
@@ -628,7 +675,7 @@
                             @endif
 
                             <div class="an-filter-block">
-                                <span class="an-filter-lbl">Status</span>
+                                <span class="an-filter-lbl">Filter Status</span>
                                 <div class="an-pill-row" id="q-status-filters">
                                     <button type="button" class="an-pill active" data-q-filter="all">Semua</button>
                                     <button type="button" class="an-pill" data-q-filter="correct">Benar
@@ -698,16 +745,14 @@
         </section>
 
         <!-- ===================================================================
-                 TAB 3: PETA KOMPETENSI BAB & REKOMENDASI MATERI
+                 TAB 3: PENGUASAAN BAB & REKOMENDASI MATERI
                  =================================================================== -->
         <section class="an-tab-panel" id="panel-competency">
             <div class="an-card">
                 <div class="an-card-top an-wrap-head">
                     <div>
                         <h3 class="an-card-title">Peta Penguasaan Sub-Bab</h3>
-                        <p class="an-card-sub">
-                            Diurutkan dari yang paling membutuhkan perbaikan terlebih dahulu
-                        </p>
+                        <p class="an-card-sub">Diurutkan dari materi yang paling perlu diperbaiki terlebih dahulu</p>
                     </div>
 
                     <div class="an-pill-row" id="comp-status-filters">
@@ -715,7 +760,7 @@
                             Semua ({{ $attemptTopics->count() }})
                         </button>
                         <button type="button" class="an-pill" data-comp-filter="lemah">
-                            Perlu Diperbaiki ({{ $attemptMetrics['lemah_count'] }})
+                            Perlu Latihan ({{ $attemptMetrics['lemah_count'] }})
                         </button>
                         <button type="button" class="an-pill" data-comp-filter="cukup">
                             Cukup ({{ $attemptMetrics['cukup_count'] }})
@@ -761,7 +806,8 @@
 
                                             <div class="an-cc-foot">
                                                 <span><strong>{{ number_format($diag->accuracy_percentage, 0) }}%</strong>
-                                                    ({{ $diag->total_correct }}/{{ $diag->total_answered }})</span>
+                                                    ({{ $diag->total_correct }}/{{ $diag->total_answered }})
+                                                </span>
                                                 <span>{{ number_format($diag->avg_time_seconds, 0) }} dtk/soal</span>
                                             </div>
                                         </div>
@@ -787,7 +833,10 @@
                             <h3 class="an-card-title">Rekomendasi Video Penguatan</h3>
                             <p class="an-card-sub">Dipilih otomatis untuk sub-bab yang masih perlu ditingkatkan</p>
                         </div>
-                        <a href="{{ route('dashboard.materials') }}" class="an-text-btn">Semua Materi &rarr;</a>
+                        <a href="{{ route('dashboard.materials') }}" class="an-btn an-btn-secondary an-btn-sm">
+                            <span>Semua Materi</span>
+                            <span aria-hidden="true">&rarr;</span>
+                        </a>
                     </div>
 
                     <div class="an-video-grid">
@@ -798,10 +847,14 @@
                                     <h4>{{ $mat->title }}</h4>
                                     <p>{{ $mat->instructor_name ?? 'Mentor Forecasting Academy' }}</p>
                                 </div>
-                                <button type="button" class="an-btn-outline an-btn-block trigger-disc-video"
+                                <button type="button" class="an-btn an-btn-primary-soft an-btn-block trigger-disc-video"
                                     data-video-url="{{ $mat->content_url ?? '' }}"
                                     data-video-title="{{ $mat->title }}">
-                                    ▶ Tonton Video
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"
+                                        aria-hidden="true">
+                                        <path d="M8 5v14l11-7z" />
+                                    </svg>
+                                    <span>Tonton Video</span>
                                 </button>
                             </div>
                         @endforeach
@@ -811,14 +864,14 @@
         </section>
 
         <!-- ===================================================================
-                 TAB 4: AUDIT KECEPATAN WAKTU
+                 TAB 4: AUDIT WAKTU PENGERJAAN
                  =================================================================== -->
         <section class="an-tab-panel" id="panel-timelog">
             <div class="an-card">
                 <div class="an-card-top an-wrap-head">
                     <div>
-                        <h3 class="an-card-title">Audit Kecepatan per Butir Soal</h3>
-                        <p class="an-card-sub">Klik <strong>Bedah</strong> untuk membuka soal &amp; pembahasannya secara
+                        <h3 class="an-card-title">Audit Waktu per Butir Soal</h3>
+                        <p class="an-card-sub">Klik tombol <strong>Bedah</strong> untuk membuka soal &amp; pembahasannya
                             langsung</p>
                     </div>
 
@@ -854,9 +907,9 @@
                                     <th>Pilihan</th>
                                     <th>Kunci</th>
                                     <th>Waktu</th>
-                                    <th>Evaluasi</th>
+                                    <th>Tempo</th>
                                     <th>Hasil</th>
-                                    <th></th>
+                                    <th>Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -869,8 +922,9 @@
                                                 class="an-cat-pill cat-{{ strtolower($log->category) }}">{{ $log->category }}</span>
                                             <div class="an-td-sub">{{ $log->sub_chapter }}</div>
                                         </td>
-                                        <td class="an-td-clip">
-                                            {{ \Illuminate\Support\Str::limit($log->question_text, 54) }}</td>
+                                        <td class="an-td-clip js-math-render">
+                                            {{ \Illuminate\Support\Str::limit($log->question_text, 56) }}
+                                        </td>
                                         <td>
                                             @if ($log->selected_option)
                                                 <strong>{{ $log->selected_option->option_label }}</strong>
@@ -885,14 +939,14 @@
                                             <small class="c-muted">(+{{ $log->max_weight }}p)</small>
                                         </td>
                                         <td>
-                                            <strong>{{ $log->time_spent_seconds }}s</strong>
-                                            <div class="an-td-sub">Ideal {{ $log->ideal_time_seconds }}s ·
+                                            <strong>{{ $log->time_spent_seconds }}d</strong>
+                                            <div class="an-td-sub">Ideal {{ $log->ideal_time_seconds }}d ·
                                                 {{ $log->visit_count }}x</div>
                                         </td>
                                         <td>
                                             <span
                                                 class="an-st-pill {{ $log->is_overtime ? 'pill-lemah' : 'pill-unggul' }}">
-                                                {{ $log->is_overtime ? '+' . ($log->time_spent_seconds - $log->ideal_time_seconds) . 's OT' : 'Ideal' }}
+                                                {{ $log->is_overtime ? '+' . ($log->time_spent_seconds - $log->ideal_time_seconds) . 'd OT' : 'Ideal' }}
                                             </span>
                                         </td>
                                         <td>
@@ -902,9 +956,10 @@
                                             </span>
                                         </td>
                                         <td>
-                                            <button type="button" class="an-btn-row js-inspect-question"
+                                            <button type="button"
+                                                class="an-btn an-btn-secondary an-btn-sm js-inspect-question"
                                                 data-inspect-index="{{ $idx }}">
-                                                Bedah
+                                                <span>Bedah</span>
                                             </button>
                                         </td>
                                     </tr>

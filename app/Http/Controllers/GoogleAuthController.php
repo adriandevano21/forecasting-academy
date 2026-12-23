@@ -12,13 +12,16 @@ use Laravel\Socialite\Facades\Socialite;
 class GoogleAuthController extends Controller
 {
     /**
-     * Menentukan URL tujuan berdasarkan role pengguna.
+     * Menentukan URL tujuan default berdasarkan role pengguna.
+     * - admin      -> /control-admin (Ringkasan & Alur)
+     * - instructor -> /control-admin/tryouts (Akademik & Smart CBT)
+     * - student    -> /dashboard (Dashboard Peserta)
      */
-    protected function getDefaultRouteByRole(string $role): string
+    protected function getDefaultRouteByRole(?string $role): string
     {
         return match ($role) {
             'admin'      => route('admin.dashboard'),
-            'instructor' => route('pengajar.dashboard'),
+            'instructor' => route('admin.tryouts.index'),
             default      => route('dashboard'),
         };
     }
@@ -30,9 +33,53 @@ class GoogleAuthController extends Controller
     {
         return match ($user->role) {
             'admin'      => 'Selamat datang di Control Center, ' . $user->name . '!',
-            'instructor' => 'Selamat datang di Portal Instruktur, ' . $user->name . '!',
+            'instructor' => 'Selamat datang di Panel Instruktur, ' . $user->name . '!',
             default      => 'Selamat datang kembali, ' . $user->name . '!',
         };
+    }
+
+    /**
+     * Memastikan redirect intended tidak mengarahkan user ke URL di luar hak aksesnya
+     * (misalnya saat berganti akun Admin -> Instruktur/Siswa di browser yang sama).
+     */
+    protected function redirectAfterLogin(Request $request, User $user)
+    {
+        $defaultRoute = $this->getDefaultRouteByRole($user->role);
+        $intendedUrl  = $request->session()->get('url.intended');
+
+        if ($intendedUrl) {
+            $path = '/' . ltrim((string) parse_url($intendedUrl, PHP_URL_PATH), '/');
+
+            if ($user->role === 'instructor') {
+                $allowedInstructorPrefixes = [
+                    '/control-admin/tryouts',
+                    '/control-admin/questions',
+                    '/control-admin/materials',
+                    '/control-admin/curriculum',
+                    '/dashboard',
+                ];
+
+                $isAllowed = false;
+                foreach ($allowedInstructorPrefixes as $prefix) {
+                    if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
+                        $isAllowed = true;
+                        break;
+                    }
+                }
+
+                if (!$isAllowed) {
+                    $request->session()->forget('url.intended');
+                }
+            } elseif ($user->role !== 'admin') {
+                // Siswa tidak boleh di-redirect ke rute /control-admin
+                if ($path === '/control-admin' || str_starts_with($path, '/control-admin/')) {
+                    $request->session()->forget('url.intended');
+                }
+            }
+        }
+
+        return redirect()->intended($defaultRoute)
+            ->with('success', $this->getWelcomeMessage($user));
     }
 
     public function showLoginForm()
@@ -86,8 +133,7 @@ class GoogleAuthController extends Controller
         if (Auth::attempt(['email' => $request->email, 'password' => $request->password], $request->boolean('remember'))) {
             $request->session()->regenerate();
 
-            $loggedUser   = Auth::user();
-            $defaultRoute = $this->getDefaultRouteByRole($loggedUser->role);
+            $loggedUser = Auth::user();
 
             ActivityLogger::log(
                 module: 'auth',
@@ -100,8 +146,7 @@ class GoogleAuthController extends Controller
                 userRole: $loggedUser->role
             );
 
-            return redirect()->intended($defaultRoute)
-                ->with('success', $this->getWelcomeMessage($loggedUser));
+            return $this->redirectAfterLogin($request, $loggedUser);
         }
 
         ActivityLogger::logError(
@@ -123,7 +168,7 @@ class GoogleAuthController extends Controller
         return Socialite::driver('google')->redirect();
     }
 
-    public function callback()
+    public function callback(Request $request)
     {
         try {
             /** @var \Laravel\Socialite\Two\AbstractProvider $driver */
@@ -149,6 +194,7 @@ class GoogleAuthController extends Controller
             }
 
             Auth::login($user, true);
+            $request->session()->regenerate();
 
             ActivityLogger::log(
                 module: 'auth',
@@ -161,10 +207,7 @@ class GoogleAuthController extends Controller
                 userRole: $user->role
             );
 
-            $defaultRoute = $this->getDefaultRouteByRole($user->role);
-
-            return redirect()->intended($defaultRoute)
-                ->with('success', $this->getWelcomeMessage($user));
+            return $this->redirectAfterLogin($request, $user);
         } catch (\Throwable $e) {
             ActivityLogger::logError(
                 errorType: 'auth_error',

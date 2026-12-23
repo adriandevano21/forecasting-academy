@@ -275,6 +275,57 @@ body.privacy-locked #screen-briefing {
 }
 
 /* ==========================================================================
+   NOTASI MATEMATIKA (PECAHAN SUSUN ATAS-BAWAH & PANGKAT)
+   ========================================================================== */
+.mf-has-math {
+    line-height: 2.2 !important;
+}
+
+.mf-mixed {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    vertical-align: middle;
+    margin: 0 2px;
+}
+
+.mf-whole {
+    font-weight: inherit;
+    line-height: 1;
+}
+
+.mf-frac {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+    margin: 0 3px;
+    line-height: 1.08;
+    font-size: 0.86em;
+    font-weight: 700;
+    text-align: center;
+}
+
+.mf-num {
+    display: block;
+    padding: 0 3px 1.5px;
+    border-bottom: 1.5px solid currentColor;
+}
+
+.mf-den {
+    display: block;
+    padding: 1.5px 3px 0;
+}
+
+.mf-sup {
+    font-size: 0.72em;
+    line-height: 0;
+    vertical-align: super;
+    margin-left: 1px;
+}
+
+/* ==========================================================================
    TAHAP 1: HALAMAN BRIEFING / PENJELASAN TRYOUT
    ========================================================================== */
 .briefing-wrapper {
@@ -517,7 +568,7 @@ body.privacy-locked #screen-briefing {
     width: 100%;
     border-collapse: collapse;
     font-size: 0.86rem;
-    min-width: 520px;
+    min-width: 420px;
 }
 
 .briefing-table th {
@@ -699,10 +750,11 @@ body.privacy-locked #screen-briefing {
     align-items: center;
     justify-content: center;
     font-size: 1.9rem;
+    font-weight: 900;
     margin-bottom: 12px;
 }
-.cm-badge-icon.blue { background: var(--blue-soft); }
-.cm-badge-icon.green { background: var(--green-soft); }
+.cm-badge-icon.blue { background: var(--blue-soft); color: var(--blue-primary); }
+.cm-badge-icon.green { background: var(--green-soft); color: var(--green-dark); }
 
 .cm-title { font-size: 1.28rem; font-weight: 800; margin-bottom: 8px; }
 .cm-desc { font-size: 0.88rem; color: var(--text-secondary); margin-bottom: 18px; }
@@ -808,7 +860,7 @@ body.privacy-locked #screen-briefing {
     position: sticky;
     top: 0;
     z-index: 120;
-    background: rgba(255, 255, 255, 0.92);
+    background: rgba(255, 255, 255, 0.94);
     backdrop-filter: blur(14px);
     border-bottom: 1px solid var(--border-subtle);
     box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
@@ -910,7 +962,7 @@ body.privacy-locked #screen-briefing {
 .stat-pill.green { background: var(--green-soft); border-color: var(--green-border); color: var(--green-dark); }
 .stat-pill.red { background: var(--red-soft); border-color: var(--red-border); color: var(--red-dark); }
 
-/* Timer & Tombol Selesai */
+/* Timer & Tombol Selesai (Selalu Teks "Selesai", Tanpa Ikon Bendera) */
 .cat-header-actions {
     display: flex;
     align-items: center;
@@ -923,7 +975,7 @@ body.privacy-locked #screen-briefing {
     color: #065F46;
     border: 1px solid #5EEAD4;
     font-family: 'JetBrains Mono', monospace;
-    font-size: 1.08rem;
+    font-size: 1.05rem;
     font-weight: 800;
     padding: 8px 14px;
     border-radius: 12px;
@@ -947,16 +999,17 @@ body.privacy-locked #screen-briefing {
 .btn-finish-top {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    justify-content: center;
     background: #FFFFFF;
     color: var(--red-dark);
     border: 1.5px solid var(--red-border);
     border-radius: 12px;
-    padding: 8px 14px;
+    padding: 8px 16px;
     font-family: inherit;
-    font-size: 0.82rem;
+    font-size: 0.84rem;
     font-weight: 800;
     cursor: pointer;
+    white-space: nowrap;
     transition: all 0.18s ease;
 }
 
@@ -1103,8 +1156,8 @@ body.privacy-locked #screen-briefing {
     color: #1E293B;
     line-height: 1.75;
     margin-bottom: 20px;
-    white-space: pre-line;
     font-weight: 500;
+    word-break: break-word;
 }
 
 .cat-question-image {
@@ -1123,7 +1176,7 @@ body.privacy-locked #screen-briefing {
     display: inline-block;
 }
 
-/* Pilihan Jawaban A-E Modern (Kartu Interaktif) */
+/* Pilihan Jawaban A-E Modern (Klik Ulang untuk Hapus Jawaban) */
 .cat-options-list {
     display: flex;
     flex-direction: column;
@@ -1141,6 +1194,7 @@ body.privacy-locked #screen-briefing {
     cursor: pointer;
     transition: all 0.16s ease;
     position: relative;
+    outline: none;
 }
 
 .cat-option-row:hover {
@@ -1149,18 +1203,14 @@ body.privacy-locked #screen-briefing {
     transform: translateX(2px);
 }
 
+.cat-option-row:focus-visible {
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.25);
+}
+
 .cat-option-row.selected {
     background: #EFF6FF;
     border-color: var(--blue-primary);
     box-shadow: 0 4px 14px rgba(37, 99, 235, 0.12);
-}
-
-/* Sembunyikan radio default, ganti dengan badge huruf A-E bulat yang keren */
-.cat-option-row input[type="radio"] {
-    position: absolute;
-    opacity: 0;
-    width: 0;
-    height: 0;
 }
 
 .opt-label-circle {
@@ -1191,10 +1241,12 @@ body.privacy-locked #screen-briefing {
 
 .opt-content-body {
     flex: 1;
+    min-width: 0;
     padding-top: 4px;
     font-size: 0.95rem;
     color: #1E293B;
     line-height: 1.55;
+    word-break: break-word;
 }
 
 .cat-option-row.selected .opt-content-body {
@@ -1211,86 +1263,138 @@ body.privacy-locked #screen-briefing {
     border: 1px solid var(--border-light);
 }
 
-/* Footer Aksi Bawah Kartu Soal */
+.opt-selected-hint {
+    display: none;
+    align-items: center;
+    gap: 5px;
+    margin-top: 6px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--blue-dark);
+    opacity: 0.85;
+}
+
+.cat-option-row.selected .opt-selected-hint {
+    display: inline-flex;
+}
+
+/* ==========================================================================
+   FOOTER NAVIGASI 4 TOMBOL: SEBELUMNYA | RAGU-RAGU | LEWATKAN | SELANJUTNYA
+   ========================================================================== */
 .cat-bottom-actions {
     padding: 16px 24px;
     background: #F8FAFC;
     border-top: 1px solid #F1F5F9;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    flex-wrap: wrap;
-}
-
-.cba-left-group,
-.cba-right-group {
-    display: flex;
+    display: grid;
+    grid-template-columns: auto auto 1fr auto;
     align-items: center;
     gap: 10px;
 }
 
-.btn-nav-mini {
-    width: 42px;
-    height: 42px;
+.btn-cat-prev {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 44px;
+    padding: 0 16px;
     border-radius: 12px;
     border: 1.5px solid var(--border-light);
     background: #FFFFFF;
     color: var(--text-secondary);
-    font-size: 1.05rem;
-    font-weight: 800;
+    font-family: inherit;
+    font-size: 0.86rem;
+    font-weight: 700;
     cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.15s;
+    transition: all 0.15s ease;
+    white-space: nowrap;
 }
 
-.btn-nav-mini:hover {
+.btn-cat-prev:hover:not(:disabled) {
     border-color: var(--blue-primary);
     color: var(--blue-primary);
     background: var(--blue-soft);
 }
 
+.btn-cat-prev:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+}
+
 .cat-doubt-toggle {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 8px;
+    height: 44px;
+    padding: 0 15px;
     background: #FFFFFF;
     color: #92400E;
     border: 1.5px solid var(--amber-border);
-    padding: 10px 14px;
     border-radius: 12px;
-    font-size: 0.84rem;
+    font-size: 0.85rem;
     font-weight: 700;
     cursor: pointer;
-    transition: all 0.15s;
-}
-
-.cat-doubt-toggle:has(input:checked) {
-    background: var(--amber-soft);
-    border-color: var(--amber-main);
-    box-shadow: 0 2px 10px rgba(245, 158, 11, 0.18);
+    white-space: nowrap;
+    transition: all 0.15s ease;
+    user-select: none;
 }
 
 .cat-doubt-toggle input {
-    width: 16px;
-    height: 16px;
-    accent-color: var(--amber-dark);
-    cursor: pointer;
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.doubt-check-box {
+    width: 17px;
+    height: 17px;
+    border-radius: 5px;
+    border: 1.8px solid #D97706;
+    background: #FFFFFF;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: all 0.15s ease;
+}
+
+.cat-doubt-toggle.is-checked {
+    background: var(--amber-soft);
+    border-color: var(--amber-main);
+    box-shadow: 0 3px 10px rgba(245, 158, 11, 0.2);
+}
+
+.cat-doubt-toggle.is-checked .doubt-check-box {
+    background: #D97706;
+    border-color: #D97706;
+}
+
+.cat-doubt-toggle.is-checked .doubt-check-box::after {
+    content: '✓';
+    color: #FFFFFF;
+    font-size: 0.72rem;
+    font-weight: 900;
+    line-height: 1;
 }
 
 .btn-cat-skip {
+    justify-self: end;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 44px;
+    padding: 0 18px;
     background: #FFFFFF;
     color: var(--text-secondary);
     border: 1.5px solid var(--border-light);
-    padding: 11px 18px;
     border-radius: 12px;
     font-family: inherit;
-    font-size: 0.88rem;
+    font-size: 0.86rem;
     font-weight: 700;
     cursor: pointer;
-    transition: all 0.15s;
+    white-space: nowrap;
+    transition: all 0.15s ease;
 }
 
 .btn-cat-skip:hover {
@@ -1304,22 +1408,34 @@ body.privacy-locked #screen-briefing {
     align-items: center;
     justify-content: center;
     gap: 8px;
+    height: 44px;
+    padding: 0 22px;
     background: linear-gradient(135deg, #2563EB 0%, #0EA5E9 100%);
     color: #FFFFFF;
     border: none;
-    padding: 11px 22px;
     border-radius: 12px;
     font-family: inherit;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     font-weight: 800;
     cursor: pointer;
+    white-space: nowrap;
     box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28);
-    transition: all 0.16s ease;
+    transition: all 0.18s ease;
 }
 
 .btn-cat-save:hover {
     transform: translateY(-1px);
     box-shadow: 0 10px 24px rgba(37, 99, 235, 0.36);
+}
+
+/* Mode Otomatis saat Semua Soal Sudah Terisi: "Selesaikan Ujian" */
+.btn-cat-save.is-finish-ready {
+    background: linear-gradient(135deg, #059669 0%, #10B981 100%);
+    box-shadow: 0 8px 20px rgba(16, 185, 129, 0.32);
+}
+
+.btn-cat-save.is-finish-ready:hover {
+    box-shadow: 0 10px 24px rgba(5, 150, 105, 0.42);
 }
 
 /* ==========================================================================
@@ -1408,7 +1524,6 @@ body.privacy-locked #screen-briefing {
     transform: translateY(-1px);
 }
 
-/* Status Warna Nomor Soal yang Lebih Soft namun Kontras Jelas */
 .cat-num-tile.unanswered {
     background: var(--red-soft);
     color: var(--red-dark);
@@ -1465,10 +1580,15 @@ body.privacy-locked #screen-briefing {
     transition: all 0.15s;
 }
 
-.btn-nav-pill:hover {
+.btn-nav-pill:hover:not(:disabled) {
     background: var(--blue-soft);
     border-color: var(--blue-border);
     color: var(--blue-primary);
+}
+
+.btn-nav-pill:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
 }
 
 .csn-legend {
@@ -1541,19 +1661,20 @@ body.privacy-locked #screen-briefing {
     }
 
     .cat-digital-timer {
-        font-size: 0.92rem;
+        font-size: 0.9rem;
         padding: 6px 10px;
-        min-width: 88px;
+        min-width: 86px;
         border-radius: 10px;
     }
 
+    /* Tombol Selesai di HP tetap menampilkan tulisan "Selesai" yang tegas */
     .btn-finish-top {
-        padding: 7px 11px;
+        padding: 7px 13px;
         font-size: 0.78rem;
         border-radius: 10px;
     }
 
-    /* Tampilkan subbar mobile (Ringkasan & Tombol Daftar Soal) */
+    /* Tampilkan subbar mobile */
     .cat-mobile-subbar {
         display: flex;
         align-items: center;
@@ -1606,7 +1727,7 @@ body.privacy-locked #screen-briefing {
     /* Area Utama menjadi 1 Kolom Penuh dengan Ruang untuk Sticky Bottom Bar */
     .cat-main-layout {
         grid-template-columns: 1fr;
-        padding: 14px 12px 96px;
+        padding: 14px 12px 128px;
         gap: 14px;
     }
 
@@ -1632,7 +1753,7 @@ body.privacy-locked #screen-briefing {
         font-size: 0.91rem;
     }
 
-    /* Sticky Bottom Action Bar Ramah Jempol di HP */
+    /* Sticky Bottom Action Bar: 4 Tombol Rapi di Tablet & HP */
     .cat-bottom-actions {
         position: fixed;
         bottom: 0;
@@ -1640,39 +1761,23 @@ body.privacy-locked #screen-briefing {
         right: 0;
         z-index: 150;
         padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
-        background: rgba(255, 255, 255, 0.96);
+        background: rgba(255, 255, 255, 0.97);
         backdrop-filter: blur(12px);
         border-top: 1px solid var(--border-light);
         box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.08);
-        flex-wrap: nowrap;
-        gap: 8px;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 7px;
     }
 
-    .btn-nav-mini {
-        display: none;
-    }
-
-    .cat-doubt-toggle {
-        padding: 10px 10px;
-        font-size: 0.76rem;
-        white-space: nowrap;
-    }
-
-    .cba-right-group {
-        flex: 1;
-        justify-content: flex-end;
-        gap: 8px;
-    }
-
-    .btn-cat-skip {
-        padding: 10px 12px;
-        font-size: 0.8rem;
-    }
-
+    .btn-cat-prev,
+    .cat-doubt-toggle,
+    .btn-cat-skip,
     .btn-cat-save {
-        flex: 1;
-        padding: 11px 14px;
-        font-size: 0.84rem;
+        width: 100%;
+        justify-self: stretch;
+        height: 42px;
+        padding: 0 8px;
+        font-size: 0.8rem;
     }
 
     /* Transformasi Sidebar Menjadi Bottom Sheet Drawer di HP */
@@ -1751,13 +1856,28 @@ body.privacy-locked #screen-briefing {
     .rules-grid { grid-template-columns: 1fr; }
     .btn-start-tryout { width: 100%; }
     .hide-sm { display: none; }
-    .btn-fin-text { display: none; }
-    .btn-finish-top { padding: 7px 10px; }
     .cat-watermark-layer { grid-template-columns: repeat(2, 1fr); }
-}
 
-@media (max-width: 380px) {
-    .cat-doubt-toggle span:last-child { display: none; }
-    .cat-doubt-toggle::after { content: 'Ragu'; }
-    .btn-cat-save svg { display: none; }
+    /* Pastikan tulisan "Selesai" di HP selalu tampil jelas & tidak terpotong */
+    .btn-fin-text {
+        display: inline !important;
+    }
+    .btn-finish-top {
+        padding: 6px 12px;
+        font-size: 0.76rem;
+    }
+
+    /* Di layar HP kecil, 4 tombol navigasi tersusun 2x2 agar semua teks terbaca penuh */
+    .cat-bottom-actions {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 7px;
+    }
+
+    .btn-cat-prev,
+    .cat-doubt-toggle,
+    .btn-cat-skip,
+    .btn-cat-save {
+        height: 40px;
+        font-size: 0.8rem;
+    }
 }

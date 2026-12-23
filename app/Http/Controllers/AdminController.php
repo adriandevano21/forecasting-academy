@@ -12,30 +12,51 @@ use Illuminate\Support\Str;
 
 class AdminController extends Controller
 {
+    /**
+     * Role yang diizinkan mengakses Panel Control Center (/control-admin).
+     * Saat ini Pengajar (instructor) disamakan penuh dengan Admin (admin).
+     */
+    private const PANEL_ROLES = ['admin', 'instructor'];
+
+    /**
+     * Validasi otorisasi role Admin & Pengajar.
+     */
     private function checkAdmin()
     {
-        if (!Auth::check() || Auth::user()->role !== 'admin') {
+        if (!Auth::check() || !in_array(Auth::user()->role, self::PANEL_ROLES, true)) {
             ActivityLogger::logError(
                 errorType: 'access_denied',
-                message: 'Percobaan akses Panel Admin (/control-admin) oleh akun non-admin.',
+                message: 'Percobaan akses Panel Control Center (/control-admin) oleh akun tanpa hak akses.',
                 httpStatus: 403,
                 featureModule: 'admin',
                 errorCode: 'ADMIN_ROLE_REQUIRED'
             );
-            abort(403, 'Halaman ini khusus untuk Administrator Forecasting Academy.');
+            abort(403, 'Halaman ini khusus untuk Administrator & Pengajar Forecasting Academy.');
         }
 
         return Auth::user();
     }
 
     /**
-     * Data bersama untuk Template Frame (Navbar, Header, Footer)
+     * Label aktor untuk pencatatan ActivityLogger agar aktivitas Admin & Pengajar tetap terbedakan.
+     */
+    private function actorLabel($user): string
+    {
+        return ($user->role ?? 'admin') === 'instructor' ? 'Pengajar' : 'Admin';
+    }
+
+    /**
+     * Data bersama untuk Template Frame (Navbar, Header, Footer).
      */
     private function getFrameData(): array
     {
+        $user = $this->checkAdmin();
+
         return [
-            'admin'     => $this->checkAdmin(),
-            'navCounts' => [
+            'admin'      => $user,
+            'isAdmin'    => $user->role === 'admin',
+            'isPengajar' => $user->role === 'instructor',
+            'navCounts'  => [
                 'tryouts'          => DB::table('tryouts')->count(),
                 'questions'        => DB::table('questions')->count(),
                 'materials'        => DB::table('materials')->count(),
@@ -48,7 +69,7 @@ class AdminController extends Controller
     }
 
     /**
-     * Helper melengkapi data Tryout (category_rules & kolam soal)
+     * Helper melengkapi data Tryout (category_rules & kolam soal).
      */
     private function getEnrichedTryouts()
     {
@@ -110,52 +131,569 @@ class AdminController extends Controller
     }
 
     // =========================================================================
-    // HALAMAN 2: MASTER TRYOUT & ATURAN KUOTA KATEGORI
+    // HALAMAN 2: MASTER TRYOUT, ATURAN KUOTA & STUDIO PENYUSUNAN PER KATEGORI
     // =========================================================================
-    public function tryouts()
+    public function tryouts(Request $request)
     {
-        $frame            = $this->getFrameData();
-        $tryouts          = $this->getEnrichedTryouts();
-        $programs         = DB::table('programs')->orderBy('sort_order')->get();
-        $allQuestionsPool = DB::table('questions')
-            ->select('id', 'tryout_id', 'topic_id', 'category', 'chapter', 'sub_chapter', 'question_number', 'question_text')
-            ->orderBy('category')
-            ->orderBy('question_number')
+        $frame    = $this->getFrameData();
+        $tryouts  = $this->getEnrichedTryouts();
+        $programs = DB::table('programs')->orderBy('sort_order')->get();
+
+        $allQuestionsRaw = DB::table('questions')
+            ->leftJoin('topics', 'questions.topic_id', '=', 'topics.id')
+            ->select(
+                'questions.id',
+                'questions.tryout_id',
+                'questions.topic_id',
+                'questions.category',
+                'questions.chapter',
+                'questions.sub_chapter',
+                'questions.question_number',
+                'questions.question_text',
+                'questions.question_image',
+                'questions.ideal_time_seconds',
+                'questions.discussion_text',
+                'questions.discussion_image',
+                'questions.discussion_video_url',
+                'topics.name as topic_name'
+            )
+            ->orderBy('questions.category')
+            ->orderBy('questions.chapter')
+            ->orderBy('questions.sub_chapter')
+            ->orderBy('questions.id')
             ->get();
 
+        $questionIds = $allQuestionsRaw->pluck('id')->all();
+        $optionsByQ  = !empty($questionIds)
+            ? DB::table('question_options')
+                ->whereIn('question_id', $questionIds)
+                ->orderBy('option_label')
+                ->get()
+                ->groupBy('question_id')
+            : collect();
+
+        $allPivots = DB::table('tryout_questions')
+            ->orderBy('category_sort_order')
+            ->orderBy('question_number')
+            ->orderBy('id')
+            ->get();
+
+        $pivotsByTryout   = $allPivots->groupBy('tryout_id');
+        $pivotsByQuestion = $allPivots->groupBy('question_id');
+        $tryoutMap        = $tryouts->keyBy('id');
+
+        // Lengkapi Bank Soal dengan Opsi A–E, Kunci Jawaban & Daftar Tryout Pemakai
+        $allQuestionsPool = $allQuestionsRaw->map(function ($q) use ($optionsByQ, $pivotsByQuestion, $tryoutMap) {
+            $opts      = $optionsByQ->get($q->id, collect())->values();
+            $maxWeight = (int) ($opts->max('score_weight') ?? 0);
+            $keyLabels = $opts->where('score_weight', $maxWeight)
+                ->where('score_weight', '>', 0)
+                ->pluck('option_label')
+                ->implode(', ');
+
+            $usedTryoutIds   = [];
+            $usedTryoutCodes = [];
+
+            if ($q->tryout_id && isset($tryoutMap[$q->tryout_id])) {
+                $usedTryoutIds[]   = (int) $q->tryout_id;
+                $usedTryoutCodes[] = $tryoutMap[$q->tryout_id]->code;
+            }
+
+            foreach ($pivotsByQuestion->get($q->id, collect()) as $pv) {
+                $tid = (int) $pv->tryout_id;
+                if (!in_array($tid, $usedTryoutIds, true) && isset($tryoutMap[$tid])) {
+                    $usedTryoutIds[]   = $tid;
+                    $usedTryoutCodes[] = $tryoutMap[$tid]->code;
+                }
+            }
+
+            $q->category          = strtoupper(trim((string) ($q->category ?: 'TIU')));
+            $q->chapter           = trim((string) ($q->chapter ?: 'Tanpa Bab'));
+            $q->sub_chapter       = trim((string) ($q->sub_chapter ?: ($q->topic_name ?: 'Sub-Bab Umum')));
+            $q->options           = $opts->map(fn ($op) => [
+                'label'        => $op->option_label,
+                'text'         => $op->option_text,
+                'image'        => $op->option_image,
+                'score_weight' => (int) $op->score_weight,
+            ])->values()->all();
+            $q->max_weight        = $maxWeight;
+            $q->key_labels        = $keyLabels;
+            $q->used_tryout_ids   = $usedTryoutIds;
+            $q->used_tryout_codes = $usedTryoutCodes;
+            $q->is_used_anywhere  = count($usedTryoutIds) > 0;
+
+            return $q;
+        })->values();
+
+        $questionsById = $allQuestionsPool->keyBy('id');
+
+        // Kelompokkan Soal per Tryout -> per Kategori (sesuai urutan tryout_category_rules)
+        $readyCount      = 0;
+        $incompleteCount = 0;
+
+        foreach ($tryouts as $to) {
+            $pivots = $pivotsByTryout->get($to->id, collect());
+
+            // Sumber soal terpasang: prioritas pivot `tryout_questions`, fallback `questions.tryout_id`
+            $attachedItems = collect();
+            if ($pivots->count() > 0) {
+                foreach ($pivots as $pv) {
+                    if (!isset($questionsById[$pv->question_id])) {
+                        continue;
+                    }
+                    $qClone                    = clone $questionsById[$pv->question_id];
+                    $qClone->assigned_category = strtoupper(trim((string) ($pv->category ?: $qClone->category)));
+                    $qClone->pivot_number      = (int) $pv->question_number;
+                    $qClone->pivot_sort_order  = (int) $pv->category_sort_order;
+                    $attachedItems->push($qClone);
+                }
+            } else {
+                $directItems = $allQuestionsPool->where('tryout_id', $to->id)->values();
+                $num         = 1;
+                foreach ($directItems as $dq) {
+                    $qClone                    = clone $dq;
+                    $qClone->assigned_category = $dq->category;
+                    $qClone->pivot_number      = $dq->question_number ?: $num;
+                    $qClone->pivot_sort_order  = 99;
+                    $attachedItems->push($qClone);
+                    $num++;
+                }
+            }
+
+            $groupedByCat = $attachedItems->groupBy('assigned_category');
+            $rules        = collect($to->category_rules)->sortBy('sort_order')->values();
+
+            $categoryGroups = [];
+            $handledCats    = [];
+            $allRulesMet    = $rules->count() > 0;
+            $totalQuota     = 0;
+            $totalShortage  = 0;
+
+            foreach ($rules as $rl) {
+                $catKey        = strtoupper(trim((string) $rl->category));
+                $handledCats[] = $catKey;
+
+                $catItems = $groupedByCat->get($catKey, collect())->values();
+                $poolCnt  = $catItems->count();
+                $quota    = (int) $rl->display_quota;
+                $shortage = max(0, $quota - $poolCnt);
+                $met      = $quota > 0 ? ($poolCnt >= $quota) : ($poolCnt > 0);
+                $pct      = $quota > 0 ? min(100, (int) round(($poolCnt / $quota) * 100)) : ($poolCnt > 0 ? 100 : 0);
+
+                if (!$met) {
+                    $allRulesMet = false;
+                }
+
+                $totalQuota    += $quota;
+                $totalShortage += $shortage;
+
+                $categoryGroups[] = (object) [
+                    'category'      => $catKey,
+                    'sort_order'    => (int) $rl->sort_order,
+                    'display_quota' => $quota,
+                    'passing_grade' => (int) $rl->passing_grade,
+                    'is_randomized' => (bool) $rl->is_randomized,
+                    'has_rule'      => true,
+                    'pool_count'    => $poolCnt,
+                    'shortage'      => $shortage,
+                    'is_fulfilled'  => $met,
+                    'progress_pct'  => $pct,
+                    'questions'     => $catItems,
+                ];
+            }
+
+            // Jika ada soal terpasang di kategori yang belum terdaftar di `tryout_category_rules`
+            foreach ($groupedByCat as $catKey => $catItems) {
+                if (in_array($catKey, $handledCats, true)) {
+                    continue;
+                }
+                $categoryGroups[] = (object) [
+                    'category'      => $catKey,
+                    'sort_order'    => count($categoryGroups) + 1,
+                    'display_quota' => 0,
+                    'passing_grade' => 0,
+                    'is_randomized' => false,
+                    'has_rule'      => false,
+                    'pool_count'    => $catItems->count(),
+                    'shortage'      => 0,
+                    'is_fulfilled'  => false,
+                    'progress_pct'  => 100,
+                    'questions'     => $catItems->values(),
+                ];
+            }
+
+            $to->category_groups        = $categoryGroups;
+            $to->actual_questions_count = $attachedItems->count();
+            $to->effective_question_ids = $attachedItems->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+            $to->total_quota_sum        = $totalQuota > 0 ? $totalQuota : (int) $to->total_questions;
+            $to->total_shortage         = $totalShortage;
+
+            if ($to->actual_questions_count === 0) {
+                $to->readiness_status = 'empty';
+                $incompleteCount++;
+            } elseif ($allRulesMet && $totalShortage === 0) {
+                $to->readiness_status = 'ready';
+                $readyCount++;
+            } else {
+                $to->readiness_status = 'incomplete';
+                $incompleteCount++;
+            }
+        }
+
+        $tryoutStats = [
+            'total_tryouts'         => $tryouts->count(),
+            'active_tryouts'        => $tryouts->where('is_active', 1)->count(),
+            'ready_tryouts'         => $readyCount,
+            'incomplete_tryouts'    => $incompleteCount,
+            'total_bank_questions'  => $allQuestionsPool->count(),
+            'unused_bank_questions' => $allQuestionsPool->where('is_used_anywhere', false)->count(),
+        ];
+
+        $poolChapters = $allQuestionsPool->pluck('chapter')
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
+
+        // Payload ringan untuk Tryout Composer JS
+        $composerTryoutsPayload = $tryouts->map(fn ($to) => [
+            'id'                         => (int) $to->id,
+            'code'                       => $to->code,
+            'title'                      => $to->title,
+            'program_id'                 => (int) $to->program_id,
+            'program_name'               => $to->program_name ?? 'Umum',
+            'type'                       => $to->type,
+            'duration_minutes'           => (int) $to->duration_minutes,
+            'total_pool_questions'       => (int) $to->total_pool_questions,
+            'total_questions'            => (int) $to->total_questions,
+            'instruction'                => $to->instruction,
+            'is_active'                  => (bool) $to->is_active,
+            'is_randomized_per_category' => (bool) ($to->is_randomized_per_category ?? true),
+            'category_rules'             => $to->category_rules,
+            'question_ids'               => $to->effective_question_ids,
+            'sync_url'                   => route('admin.tryouts.sync-questions', $to->id),
+        ])->keyBy('id')->toArray();
+
+        $composerBankPayload = $allQuestionsPool->map(fn ($q) => [
+            'id'                   => (int) $q->id,
+            'category'             => $q->category,
+            'chapter'              => $q->chapter,
+            'sub_chapter'          => $q->sub_chapter,
+            'question_text'        => $q->question_text,
+            'question_image'       => $q->question_image,
+            'ideal_time_seconds'   => (int) $q->ideal_time_seconds,
+            'discussion_text'      => $q->discussion_text,
+            'discussion_image'     => $q->discussion_image,
+            'discussion_video_url' => $q->discussion_video_url,
+            'options'              => $q->options,
+            'key_labels'           => $q->key_labels,
+            'max_weight'           => (int) $q->max_weight,
+            'used_tryout_ids'      => $q->used_tryout_ids,
+            'used_tryout_codes'    => $q->used_tryout_codes,
+            'is_used_anywhere'     => (bool) $q->is_used_anywhere,
+        ])->values()->all();
+
+        $focusTryoutId = $request->query('focus_tryout');
+        $focusCategory = strtoupper(trim((string) $request->query('focus_category', '')));
+
         return view('admin.pages.tryouts', array_merge($frame, [
-            'tryouts'          => $tryouts,
-            'programs'         => $programs,
-            'allQuestionsPool' => $allQuestionsPool,
+            'tryouts'                => $tryouts,
+            'programs'               => $programs,
+            'allQuestionsPool'       => $allQuestionsPool,
+            'poolChapters'           => $poolChapters,
+            'tryoutStats'            => $tryoutStats,
+            'composerTryoutsPayload' => $composerTryoutsPayload,
+            'composerBankPayload'    => $composerBankPayload,
+            'focusTryoutId'          => $focusTryoutId,
+            'focusCategory'          => $focusCategory,
         ]));
     }
 
     // =========================================================================
-    // HALAMAN 3: BANK SOAL TERPUSAT
+    // SINKRONISASI SUSUNAN SOAL TRYOUT DARI COMPOSER (PER KATEGORI & URUTAN)
+    // =========================================================================
+    public function syncTryoutQuestions(Request $request, $id)
+    {
+        $actor  = $this->checkAdmin();
+        $tryout = DB::table('tryouts')->where('id', (int) $id)->first();
+        if (!$tryout) {
+            return redirect()->route('admin.tryouts.index')->with('error', 'Master Tryout tidak ditemukan.');
+        }
+
+        $rawIds = $request->input('question_ids_json');
+        if (is_string($rawIds)) {
+            $decoded     = json_decode($rawIds, true);
+            $selectedIds = is_array($decoded) ? $decoded : [];
+        } else {
+            $selectedIds = $request->input('pool_question_ids', []);
+        }
+
+        $selectedIds = array_values(array_unique(array_filter(array_map('intval', $selectedIds))));
+        $focusCat    = strtoupper(trim((string) $request->input('focus_category', '')));
+
+        DB::beginTransaction();
+        try {
+            $now   = now();
+            $rules = DB::table('tryout_category_rules')
+                ->where('tryout_id', $tryout->id)
+                ->orderBy('sort_order')
+                ->get();
+
+            $categorySortMap = [];
+            foreach ($rules as $rl) {
+                $categorySortMap[strtoupper(trim((string) $rl->category))] = (int) $rl->sort_order;
+            }
+
+            DB::table('tryout_questions')->where('tryout_id', $tryout->id)->delete();
+
+            // Pastikan legacy direct questions.tryout_id yang sudah dicabut tidak muncul sebagai fallback
+            if (empty($selectedIds)) {
+                DB::table('questions')->where('tryout_id', $tryout->id)->update(['tryout_id' => null]);
+            }
+
+            $qRows = !empty($selectedIds)
+                ? DB::table('questions')->whereIn('id', $selectedIds)->get()->keyBy('id')
+                : collect();
+
+            // Susun soal mengikuti urutan kategori di `tryout_category_rules`, mempertahankan urutan pilihan
+            $orderedPayload = [];
+            foreach ($selectedIds as $orderIdx => $qid) {
+                if (!isset($qRows[$qid])) {
+                    continue;
+                }
+                $qObj     = $qRows[$qid];
+                $catName  = strtoupper(trim((string) ($qObj->category ?: 'TIU')));
+                $catOrder = $categorySortMap[$catName] ?? match ($catName) {
+                    'TWK' => 1, 'TIU' => 2, 'TKP' => 3, 'MTK' => 4, default => 5,
+                };
+
+                $orderedPayload[] = [
+                    'question_id'         => (int) $qObj->id,
+                    'category'            => $catName,
+                    'category_sort_order' => $catOrder,
+                    'user_order'          => $orderIdx,
+                ];
+            }
+
+            usort($orderedPayload, function ($a, $b) {
+                return [$a['category_sort_order'], $a['user_order']] <=> [$b['category_sort_order'], $b['user_order']];
+            });
+
+            $insertBatch = [];
+            $catCounts   = [];
+            $num         = 1;
+
+            foreach ($orderedPayload as $item) {
+                $catCounts[$item['category']] = ($catCounts[$item['category']] ?? 0) + 1;
+                $insertBatch[] = [
+                    'tryout_id'           => $tryout->id,
+                    'question_id'         => $item['question_id'],
+                    'category'            => $item['category'],
+                    'category_sort_order' => $item['category_sort_order'],
+                    'question_number'     => $num++,
+                    'created_at'          => $now,
+                    'updated_at'          => $now,
+                ];
+            }
+
+            if (!empty($insertBatch)) {
+                DB::table('tryout_questions')->insert($insertBatch);
+            }
+
+            // Sinkronkan jumlah pool aktual pada setiap aturan kategori
+            foreach ($rules as $rl) {
+                $catKey = strtoupper(trim((string) $rl->category));
+                DB::table('tryout_category_rules')
+                    ->where('id', $rl->id)
+                    ->update([
+                        'available_pool_count' => (int) ($catCounts[$catKey] ?? 0),
+                        'updated_at'           => $now,
+                    ]);
+            }
+
+            DB::table('tryouts')->where('id', $tryout->id)->update([
+                'total_pool_questions' => count($insertBatch),
+                'updated_at'           => $now,
+            ]);
+
+            DB::commit();
+
+            ActivityLogger::log(
+                module: 'admin',
+                action: 'sync_tryout_questions',
+                description: "{$this->actorLabel($actor)} menyusun ulang kolam soal Tryout [{$tryout->code}] {$tryout->title}: total " . count($insertBatch) . ' soal.',
+                subjectType: 'tryouts',
+                subjectId: (int) $tryout->id,
+                metadata: ['total_pool' => count($insertBatch), 'by_category' => $catCounts]
+            );
+
+            $redirectParams = ['focus_tryout' => $tryout->id];
+            if ($focusCat !== '') {
+                $redirectParams['focus_category'] = $focusCat;
+            }
+
+            return redirect()->route('admin.tryouts.index', $redirectParams)
+                ->with('success', "Susunan kolam soal [{$tryout->code}] berhasil diperbarui (" . count($insertBatch) . ' soal terpasang)!');
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            ActivityLogger::logError(
+                errorType: 'server_exception',
+                message: 'Gagal menyinkronkan kolam soal Tryout: ' . $e->getMessage(),
+                httpStatus: 500,
+                featureModule: 'admin',
+                errorCode: 'ADMIN_SYNC_TRYOUT_QUESTIONS_FAILED',
+                exception: $e
+            );
+            return back()->with('error', 'Gagal menyimpan susunan soal: ' . $e->getMessage());
+        }
+    }
+
+    // =========================================================================
+    // LEPAS 1 SOAL SECARA CEPAT DARI KOLAM TRYOUT
+    // =========================================================================
+    public function detachTryoutQuestion(Request $request, $tryoutId, $questionId)
+    {
+        $actor  = $this->checkAdmin();
+        $tryout = DB::table('tryouts')->where('id', (int) $tryoutId)->first();
+        if (!$tryout) {
+            return back()->with('error', 'Master Tryout tidak ditemukan.');
+        }
+
+        $focusCat = strtoupper(trim((string) $request->input('focus_category', '')));
+
+        DB::beginTransaction();
+        try {
+            $now = now();
+
+            $deletedPivot = DB::table('tryout_questions')
+                ->where('tryout_id', $tryout->id)
+                ->where('question_id', (int) $questionId)
+                ->delete();
+
+            // Lepas juga relasi langsung jika masih menunjuk ke tryout ini
+            DB::table('questions')
+                ->where('id', (int) $questionId)
+                ->where('tryout_id', $tryout->id)
+                ->update(['tryout_id' => null, 'updated_at' => $now]);
+
+            // Rapikan penomoran ulang di pivot
+            $remaining = DB::table('tryout_questions')
+                ->where('tryout_id', $tryout->id)
+                ->orderBy('category_sort_order')
+                ->orderBy('question_number')
+                ->orderBy('id')
+                ->get();
+
+            $catCounts = [];
+            $num       = 1;
+            foreach ($remaining as $row) {
+                $catKey             = strtoupper(trim((string) $row->category));
+                $catCounts[$catKey] = ($catCounts[$catKey] ?? 0) + 1;
+                if ((int) $row->question_number !== $num) {
+                    DB::table('tryout_questions')->where('id', $row->id)->update(['question_number' => $num]);
+                }
+                $num++;
+            }
+
+            $rules = DB::table('tryout_category_rules')->where('tryout_id', $tryout->id)->get();
+            foreach ($rules as $rl) {
+                $catKey = strtoupper(trim((string) $rl->category));
+                DB::table('tryout_category_rules')->where('id', $rl->id)->update([
+                    'available_pool_count' => (int) ($catCounts[$catKey] ?? 0),
+                    'updated_at'           => $now,
+                ]);
+            }
+
+            DB::table('tryouts')->where('id', $tryout->id)->update([
+                'total_pool_questions' => $remaining->count(),
+                'updated_at'           => $now,
+            ]);
+
+            DB::commit();
+
+            ActivityLogger::log(
+                module: 'admin',
+                action: 'detach_tryout_question',
+                description: "{$this->actorLabel($actor)} melepas soal #{$questionId} dari Tryout [{$tryout->code}] (deleted pivot: {$deletedPivot}).",
+                subjectType: 'tryouts',
+                subjectId: (int) $tryout->id,
+                metadata: ['question_id' => (int) $questionId]
+            );
+
+            $redirectParams = ['focus_tryout' => $tryout->id];
+            if ($focusCat !== '') {
+                $redirectParams['focus_category'] = $focusCat;
+            }
+
+            return redirect()->route('admin.tryouts.index', $redirectParams)
+                ->with('success', "Soal #{$questionId} berhasil dilepas dari Tryout [{$tryout->code}]. Soal tetap tersimpan di Bank Soal.");
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            ActivityLogger::logError(
+                errorType: 'server_exception',
+                message: 'Gagal melepas soal dari Tryout: ' . $e->getMessage(),
+                httpStatus: 500,
+                featureModule: 'admin',
+                errorCode: 'ADMIN_DETACH_TRYOUT_QUESTION_FAILED',
+                exception: $e
+            );
+            return back()->with('error', 'Gagal melepas soal: ' . $e->getMessage());
+        }
+    }
+
+    // =========================================================================
+    // HALAMAN 3: BANK SOAL TERPUSAT (TERKELOMPOK + STATUS PEMAKAIAN TRYOUT)
     // =========================================================================
     public function questions(Request $request)
     {
-        $frame   = $this->getFrameData();
-        $tryouts = $this->getEnrichedTryouts();
-        $topics  = DB::table('topics')
+        $frame = $this->getFrameData();
+
+        $topics = DB::table('topics')
             ->leftJoin('subjects', 'topics.subject_id', '=', 'subjects.id')
             ->select('topics.*', 'subjects.name as subject_name', 'subjects.code as subject_code')
             ->orderBy('topics.category')
             ->orderBy('topics.chapter')
+            ->orderBy('topics.name')
             ->get();
+
+        $tryouts = DB::table('tryouts')
+            ->orderBy('id')
+            ->get();
+
+        $allPivots     = DB::table('tryout_questions')->get();
+        $pivotsByTo    = $allPivots->groupBy('tryout_id');
+        $pivotsByQ     = $allPivots->groupBy('question_id');
+        $directQCounts = DB::table('questions')
+            ->select('tryout_id', DB::raw('COUNT(*) as cnt'))
+            ->whereNotNull('tryout_id')
+            ->groupBy('tryout_id')
+            ->pluck('cnt', 'tryout_id');
+
+        foreach ($tryouts as $to) {
+            $pivotCount                 = $pivotsByTo->get($to->id, collect())->count();
+            $to->actual_questions_count = $pivotCount > 0 ? $pivotCount : (int) ($directQCounts[$to->id] ?? 0);
+        }
 
         $selectedTryoutId = $request->query('tryout_id', 'all');
         $selectedCategory = $request->query('category', 'all');
         $selectedChapter  = $request->query('chapter', 'all');
         $selectedTopicId  = $request->query('topic_id', 'all');
+        $selectedUsage    = $request->query('usage_status', 'all');
+        $selectedGroupBy  = $request->query('group_by', 'category_chapter');
 
         $qQuery = DB::table('questions')
-            ->leftJoin('tryouts', 'questions.tryout_id', '=', 'tryouts.id')
             ->leftJoin('topics', 'questions.topic_id', '=', 'topics.id')
-            ->select('questions.*', 'tryouts.code as tryout_code', 'topics.name as topic_name');
+            ->select(
+                'questions.*',
+                'topics.name as topic_name'
+            );
 
-        if ($selectedTryoutId !== 'all' && !empty($selectedTryoutId)) {
-            $pivotIds = DB::table('tryout_questions')->where('tryout_id', (int) $selectedTryoutId)->pluck('question_id')->toArray();
+        if ($selectedTryoutId !== 'all' && is_numeric($selectedTryoutId)) {
+            $pivotIds = DB::table('tryout_questions')
+                ->where('tryout_id', (int) $selectedTryoutId)
+                ->pluck('question_id')
+                ->toArray();
+
             $qQuery->where(function ($sub) use ($selectedTryoutId, $pivotIds) {
                 $sub->where('questions.tryout_id', (int) $selectedTryoutId);
                 if (!empty($pivotIds)) {
@@ -163,58 +701,399 @@ class AdminController extends Controller
                 }
             });
         }
+
         if ($selectedCategory !== 'all' && !empty($selectedCategory)) {
             $qQuery->where('questions.category', $selectedCategory);
         }
+
         if ($selectedChapter !== 'all' && !empty($selectedChapter)) {
             $qQuery->where('questions.chapter', $selectedChapter);
         }
-        if ($selectedTopicId !== 'all' && !empty($selectedTopicId)) {
+
+        if ($selectedTopicId !== 'all' && is_numeric($selectedTopicId)) {
             $qQuery->where('questions.topic_id', (int) $selectedTopicId);
         }
 
-        $questions       = $qQuery->orderBy('questions.tryout_id')->orderBy('questions.question_number')->orderBy('questions.id')->get();
-        $allOptions      = DB::table('question_options')->orderBy('option_label')->get()->groupBy('question_id');
-        $tryoutMap       = $tryouts->keyBy('id');
-        $pivotByQuestion = DB::table('tryout_questions')->get()->groupBy('question_id');
+        $questions = $qQuery
+            ->orderBy('questions.category')
+            ->orderBy('questions.chapter')
+            ->orderBy('questions.sub_chapter')
+            ->orderBy('questions.question_number')
+            ->orderBy('questions.id')
+            ->get();
 
-        foreach ($questions as $q) {
-            $q->options    = $allOptions->get($q->id, collect())->values();
-            $assignedCodes = [];
+        $questionIds = $questions->pluck('id')->all();
+        $optionsByQ  = !empty($questionIds)
+            ? DB::table('question_options')
+                ->whereIn('question_id', $questionIds)
+                ->orderBy('option_label')
+                ->get()
+                ->groupBy('question_id')
+            : collect();
+
+        $tryoutMap = $tryouts->keyBy('id');
+
+        $questions = $questions->map(function ($q) use ($optionsByQ, $tryoutMap, $pivotsByQ) {
+            $q->options     = $optionsByQ->get($q->id, collect())->values();
+            $q->category    = strtoupper(trim($q->category ?: 'TIU'));
+            $q->chapter     = trim($q->chapter ?: 'Tanpa Bab');
+            $q->sub_chapter = trim($q->sub_chapter ?: ($q->topic_name ?: 'Sub-Bab Umum'));
+
+            $usedTryouts = [];
+            $seenIds     = [];
+
             if ($q->tryout_id && isset($tryoutMap[$q->tryout_id])) {
-                $assignedCodes[] = $tryoutMap[$q->tryout_id]->code;
+                $t             = $tryoutMap[$q->tryout_id];
+                $seenIds[]     = (int) $t->id;
+                $usedTryouts[] = (object) [
+                    'id'              => (int) $t->id,
+                    'code'            => $t->code,
+                    'title'           => $t->title,
+                    'question_number' => $q->question_number,
+                    'source'          => 'direct',
+                ];
             }
-            if (isset($pivotByQuestion[$q->id])) {
-                foreach ($pivotByQuestion[$q->id] as $pv) {
-                    if (isset($tryoutMap[$pv->tryout_id]) && !in_array($tryoutMap[$pv->tryout_id]->code, $assignedCodes)) {
-                        $assignedCodes[] = $tryoutMap[$pv->tryout_id]->code;
-                    }
+
+            foreach ($pivotsByQ->get($q->id, collect()) as $pv) {
+                $tid = (int) $pv->tryout_id;
+                if (!in_array($tid, $seenIds, true) && isset($tryoutMap[$tid])) {
+                    $t             = $tryoutMap[$tid];
+                    $seenIds[]     = $tid;
+                    $usedTryouts[] = (object) [
+                        'id'              => $tid,
+                        'code'            => $t->code,
+                        'title'           => $t->title,
+                        'question_number' => $pv->question_number,
+                        'source'          => 'pivot',
+                    ];
                 }
             }
-            $q->tryout_code = !empty($assignedCodes) ? implode(', ', $assignedCodes) : 'BANK UMUM';
+
+            $q->used_tryouts          = $usedTryouts;
+            $q->used_tryouts_count    = count($usedTryouts);
+            $q->is_used_in_tryout     = count($usedTryouts) > 0;
+            $q->assigned_tryout_codes = array_map(fn ($item) => $item->code, $usedTryouts);
+            $q->tryout_code           = !empty($q->assigned_tryout_codes)
+                ? implode(', ', $q->assigned_tryout_codes)
+                : 'BANK UMUM';
+
+            return $q;
+        });
+
+        if ($selectedUsage === 'used') {
+            $questions = $questions->filter(fn ($q) => $q->is_used_in_tryout)->values();
+        } elseif ($selectedUsage === 'unused') {
+            $questions = $questions->filter(fn ($q) => !$q->is_used_in_tryout)->values();
+        }
+
+        $questionStats = [
+            'total'       => $questions->count(),
+            'used'        => $questions->where('is_used_in_tryout', true)->count(),
+            'unused'      => $questions->where('is_used_in_tryout', false)->count(),
+            'by_category' => $questions->groupBy('category')->map->count()->toArray(),
+        ];
+
+        $groupedQuestions = collect();
+        if ($selectedGroupBy === 'sub_chapter') {
+            $groupedQuestions = $questions->groupBy(function ($q) {
+                return $q->category . '|||' . $q->chapter . '|||' . $q->sub_chapter;
+            })->map(function ($items) {
+                $first = $items->first();
+                return (object) [
+                    'key'      => md5($first->category . $first->chapter . $first->sub_chapter),
+                    'category' => $first->category,
+                    'title'    => $first->sub_chapter,
+                    'subtitle' => 'Bab: ' . $first->chapter,
+                    'count'    => $items->count(),
+                    'used_cnt' => $items->where('is_used_in_tryout', true)->count(),
+                    'items'    => $items->values(),
+                ];
+            })->values();
+        } elseif ($selectedGroupBy === 'category_chapter') {
+            $groupedQuestions = $questions->groupBy(function ($q) {
+                return $q->category . '|||' . $q->chapter;
+            })->map(function ($items) {
+                $first       = $items->first();
+                $subChapters = $items->pluck('sub_chapter')->unique()->values();
+                return (object) [
+                    'key'      => md5($first->category . $first->chapter),
+                    'category' => $first->category,
+                    'title'    => $first->chapter,
+                    'subtitle' => $subChapters->count() . ' Sub-Bab: ' . $subChapters->take(3)->implode(', ') . ($subChapters->count() > 3 ? ', dst.' : ''),
+                    'count'    => $items->count(),
+                    'used_cnt' => $items->where('is_used_in_tryout', true)->count(),
+                    'items'    => $items->values(),
+                ];
+            })->values();
         }
 
         if ($selectedTryoutId !== 'all' && is_numeric($selectedTryoutId)) {
-            $maxPivot  = DB::table('tryout_questions')->where('tryout_id', (int) $selectedTryoutId)->max('question_number');
-            $maxDirect = DB::table('questions')->where('tryout_id', (int) $selectedTryoutId)->max('question_number');
+            $maxPivot           = DB::table('tryout_questions')->where('tryout_id', (int) $selectedTryoutId)->max('question_number');
+            $maxDirect          = DB::table('questions')->where('tryout_id', (int) $selectedTryoutId)->max('question_number');
             $nextQuestionNumber = max((int) $maxPivot, (int) $maxDirect) + 1;
         } else {
             $nextQuestionNumber = ((int) DB::table('questions')->max('question_number')) + 1;
         }
 
-        $chapterList = DB::table('questions')->select('chapter')->whereNotNull('chapter')->where('chapter', '!=', '')->distinct()->pluck('chapter');
+        $chapterList = DB::table('questions')
+            ->select('chapter')
+            ->whereNotNull('chapter')
+            ->where('chapter', '!=', '')
+            ->distinct()
+            ->orderBy('chapter')
+            ->pluck('chapter');
 
-        return view('admin.pages.questions', array_merge($frame, [
-            'tryouts'            => $tryouts,
-            'topics'             => $topics,
-            'questions'          => $questions,
-            'chapterList'        => $chapterList,
-            'selectedTryoutId'   => $selectedTryoutId,
-            'selectedCategory'   => $selectedCategory,
-            'selectedChapter'    => $selectedChapter,
-            'selectedTopicId'    => $selectedTopicId,
-            'nextQuestionNumber' => $nextQuestionNumber,
-        ]));
+        return view('admin.pages.questions', array_merge($frame, compact(
+            'tryouts',
+            'topics',
+            'questions',
+            'groupedQuestions',
+            'questionStats',
+            'chapterList',
+            'selectedTryoutId',
+            'selectedCategory',
+            'selectedChapter',
+            'selectedTopicId',
+            'selectedUsage',
+            'selectedGroupBy',
+            'nextQuestionNumber'
+        )));
+    }
+
+    // =========================================================================
+    // IMPORT MASSAL SOAL DARI COPY-PASTE SPREADSHEET (15 KOLOM, 1x SUBMIT)
+    // =========================================================================
+    public function bulkImportQuestions(Request $request)
+    {
+        $actor = $this->checkAdmin();
+
+        $request->validate([
+            'rows_json'          => 'required|string',
+            'tryout_id'          => 'nullable|integer',
+            'default_topic_id'   => 'nullable|integer',
+            'ideal_time_seconds' => 'nullable|integer|min:5|max:600',
+        ]);
+
+        $rows = json_decode($request->input('rows_json'), true);
+        if (!is_array($rows) || count($rows) === 0) {
+            return back()->with('error', 'Data spreadsheet kosong atau format tidak valid.');
+        }
+
+        $targetTryoutId  = $request->filled('tryout_id') ? (int) $request->input('tryout_id') : null;
+        $defaultTopicId  = $request->filled('default_topic_id') ? (int) $request->input('default_topic_id') : null;
+        $defaultIdealSec = (int) $request->input('ideal_time_seconds', 50);
+        $autoCreateTopic = $request->boolean('auto_create_topic', true);
+
+        $subjectsByCode = DB::table('subjects')
+            ->get()
+            ->keyBy(fn ($s) => strtoupper(trim((string) $s->code)));
+        $fallbackSubjectId = (int) (DB::table('subjects')->orderBy('id')->value('id') ?? 1);
+
+        $existingTopics = DB::table('topics')->get();
+        $topicLookup    = [];
+        foreach ($existingTopics as $tp) {
+            $kFull    = strtolower(trim($tp->category . '|' . $tp->chapter . '|' . $tp->name));
+            $kCatName = strtolower(trim($tp->category . '|' . $tp->name));
+            $kName    = strtolower(trim($tp->name));
+
+            $topicLookup[$kFull]    = (int) $tp->id;
+            $topicLookup[$kCatName] = $topicLookup[$kCatName] ?? (int) $tp->id;
+            $topicLookup[$kName]    = $topicLookup[$kName] ?? (int) $tp->id;
+        }
+
+        $fallbackTopicId = $defaultTopicId ?: (int) (optional($existingTopics->first())->id ?? 0);
+
+        $ruleSortMap = [];
+        if ($targetTryoutId) {
+            $ruleSortMap = DB::table('tryout_category_rules')
+                ->where('tryout_id', $targetTryoutId)
+                ->pluck('sort_order', 'category')
+                ->mapWithKeys(fn ($v, $k) => [strtoupper(trim($k)) => (int) $v])
+                ->toArray();
+
+            $maxPivot   = (int) DB::table('tryout_questions')->where('tryout_id', $targetTryoutId)->max('question_number');
+            $maxDirect  = (int) DB::table('questions')->where('tryout_id', $targetTryoutId)->max('question_number');
+            $nextNumber = max($maxPivot, $maxDirect) + 1;
+        } else {
+            $nextNumber = ((int) DB::table('questions')->max('question_number')) + 1;
+        }
+
+        DB::beginTransaction();
+        try {
+            $now           = now();
+            $insertedCount = 0;
+            $skippedCount  = 0;
+            $createdTopics = 0;
+            $affectedCats  = [];
+
+            foreach ($rows as $row) {
+                $questionText = trim((string) ($row['question_text'] ?? ''));
+                if ($questionText === '') {
+                    $skippedCount++;
+                    continue;
+                }
+
+                $category = strtoupper(trim((string) ($row['category'] ?? 'TIU')));
+                if ($category === '') {
+                    $category = 'TIU';
+                }
+                $chapter    = trim((string) ($row['chapter'] ?? 'Kemampuan Umum')) ?: 'Kemampuan Umum';
+                $subChapter = trim((string) ($row['sub_chapter'] ?? 'Sub-Bab Umum')) ?: 'Sub-Bab Umum';
+                $discussion = trim((string) ($row['discussion_text'] ?? ''));
+
+                $kFull    = strtolower($category . '|' . $chapter . '|' . $subChapter);
+                $kCatName = strtolower($category . '|' . $subChapter);
+                $kName    = strtolower($subChapter);
+
+                $topicId = $topicLookup[$kFull]
+                    ?? $topicLookup[$kCatName]
+                    ?? $topicLookup[$kName]
+                    ?? null;
+
+                if (!$topicId && $autoCreateTopic) {
+                    $subjectId = isset($subjectsByCode[$category])
+                        ? (int) $subjectsByCode[$category]->id
+                        : $fallbackSubjectId;
+
+                    $topicId = DB::table('topics')->insertGetId([
+                        'subject_id'  => $subjectId,
+                        'category'    => $category,
+                        'chapter'     => $chapter,
+                        'name'        => $subChapter,
+                        'description' => "Sub-bab {$subChapter} ({$chapter})",
+                        'created_at'  => $now,
+                        'updated_at'  => $now,
+                    ]);
+
+                    $topicLookup[$kFull]    = $topicId;
+                    $topicLookup[$kCatName] = $topicId;
+                    $topicLookup[$kName]    = $topicId;
+                    $createdTopics++;
+                }
+
+                if (!$topicId) {
+                    $topicId = $fallbackTopicId;
+                }
+
+                $currentNumber = $nextNumber++;
+
+                $questionId = DB::table('questions')->insertGetId([
+                    'tryout_id'            => $targetTryoutId,
+                    'topic_id'             => $topicId,
+                    'category'             => $category,
+                    'chapter'              => $chapter,
+                    'sub_chapter'          => $subChapter,
+                    'question_number'      => $currentNumber,
+                    'question_text'        => $questionText,
+                    'question_image'       => null,
+                    'ideal_time_seconds'   => $defaultIdealSec,
+                    'discussion_text'      => $discussion !== '' ? $discussion : null,
+                    'discussion_image'     => null,
+                    'discussion_video_url' => null,
+                    'created_at'           => $now,
+                    'updated_at'           => $now,
+                ]);
+
+                $optionsBatch = [];
+                foreach (['A', 'B', 'C', 'D', 'E'] as $lbl) {
+                    $optText   = trim((string) ($row["option_{$lbl}"] ?? ''));
+                    $rawWeight = $row["weight_{$lbl}"] ?? 0;
+                    $weight    = max(0, min(5, (int) preg_replace('/[^0-9\-]/', '', (string) $rawWeight)));
+
+                    $optionsBatch[] = [
+                        'question_id'  => $questionId,
+                        'option_label' => $lbl,
+                        'option_text'  => $optText !== '' ? $optText : "Opsi {$lbl}",
+                        'option_image' => null,
+                        'score_weight' => $weight,
+                        'created_at'   => $now,
+                        'updated_at'   => $now,
+                    ];
+                }
+                DB::table('question_options')->insert($optionsBatch);
+
+                if ($targetTryoutId) {
+                    $catOrder = $ruleSortMap[$category] ?? match ($category) {
+                        'TWK'   => 1,
+                        'TIU'   => 2,
+                        'TKP'   => 3,
+                        'MTK'   => 4,
+                        default => 5,
+                    };
+
+                    DB::table('tryout_questions')->insert([
+                        'tryout_id'           => $targetTryoutId,
+                        'question_id'         => $questionId,
+                        'category'            => $category,
+                        'category_sort_order' => $catOrder,
+                        'question_number'     => $currentNumber,
+                        'created_at'          => $now,
+                        'updated_at'          => $now,
+                    ]);
+
+                    $affectedCats[$category] = true;
+                }
+
+                $insertedCount++;
+            }
+
+            if ($targetTryoutId && $insertedCount > 0) {
+                $poolCount = DB::table('tryout_questions')->where('tryout_id', $targetTryoutId)->count();
+                DB::table('tryouts')->where('id', $targetTryoutId)->update([
+                    'total_pool_questions' => $poolCount,
+                    'updated_at'           => $now,
+                ]);
+
+                foreach (array_keys($affectedCats) as $catKey) {
+                    $catPoolCount = DB::table('tryout_questions')
+                        ->where('tryout_id', $targetTryoutId)
+                        ->where('category', $catKey)
+                        ->count();
+
+                    DB::table('tryout_category_rules')
+                        ->where('tryout_id', $targetTryoutId)
+                        ->where('category', $catKey)
+                        ->update(['available_pool_count' => $catPoolCount]);
+                }
+            }
+
+            DB::commit();
+
+            ActivityLogger::log(
+                module: 'admin',
+                action: 'bulk_import_questions',
+                description: "{$this->actorLabel($actor)} mengimpor massal {$insertedCount} soal dari spreadsheet" . ($targetTryoutId ? " ke Tryout #{$targetTryoutId}" : ' ke Bank Soal Umum') . '.',
+                subjectType: 'questions',
+                metadata: [
+                    'inserted'       => $insertedCount,
+                    'skipped'        => $skippedCount,
+                    'created_topics' => $createdTopics,
+                    'tryout_id'      => $targetTryoutId,
+                ]
+            );
+
+            $msg = "Berhasil mengimpor {$insertedCount} soal sekaligus beserta opsi A–E!";
+            if ($createdTopics > 0) {
+                $msg .= " ({$createdTopics} sub-bab baru otomatis dibuat di kurikulum).";
+            }
+            if ($skippedCount > 0) {
+                $msg .= " {$skippedCount} baris kosong dilewati.";
+            }
+
+            $redirectParams = $targetTryoutId ? ['tryout_id' => $targetTryoutId] : [];
+            return redirect()->route('admin.questions.index', $redirectParams)->with('success', $msg);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            ActivityLogger::logError(
+                errorType: 'server_exception',
+                message: 'Gagal mengimpor massal soal dari spreadsheet: ' . $e->getMessage(),
+                httpStatus: 500,
+                featureModule: 'admin',
+                errorCode: 'ADMIN_BULK_IMPORT_QUESTIONS_FAILED',
+                exception: $e
+            );
+            return back()->with('error', 'Gagal mengimpor soal dari spreadsheet: ' . $e->getMessage());
+        }
     }
 
     // =========================================================================
@@ -262,10 +1141,10 @@ class AdminController extends Controller
             $pkg->pdf_ids    = $items->whereIn('item_type', ['pdf', 'material'])->pluck('item_id')->values()->toArray();
             $pkg->mentor_ids = $items->where('item_type', 'private_1on1')->pluck('item_id')->values()->toArray();
 
-            $pkg->bundled_tryouts = collect($pkg->tryout_ids)->map(fn($id) => isset($tryoutMap[$id]) ? "[{$tryoutMap[$id]->code}] {$tryoutMap[$id]->title}" : null)->filter()->values()->toArray();
-            $pkg->bundled_videos  = collect($pkg->video_ids)->map(fn($id) => $materialsKeyed[$id]->title ?? null)->filter()->values()->toArray();
-            $pkg->bundled_pdfs    = collect($pkg->pdf_ids)->map(fn($id) => $materialsKeyed[$id]->title ?? null)->filter()->values()->toArray();
-            $pkg->bundled_mentors = collect($pkg->mentor_ids)->map(fn($id) => $mentorsKeyed[$id]->name ?? null)->filter()->values()->toArray();
+            $pkg->bundled_tryouts = collect($pkg->tryout_ids)->map(fn ($id) => isset($tryoutMap[$id]) ? "[{$tryoutMap[$id]->code}] {$tryoutMap[$id]->title}" : null)->filter()->values()->toArray();
+            $pkg->bundled_videos  = collect($pkg->video_ids)->map(fn ($id) => $materialsKeyed[$id]->title ?? null)->filter()->values()->toArray();
+            $pkg->bundled_pdfs    = collect($pkg->pdf_ids)->map(fn ($id) => $materialsKeyed[$id]->title ?? null)->filter()->values()->toArray();
+            $pkg->bundled_mentors = collect($pkg->mentor_ids)->map(fn ($id) => $mentorsKeyed[$id]->name ?? null)->filter()->values()->toArray();
         }
 
         return view('admin.pages.packages', array_merge($frame, [
@@ -402,7 +1281,6 @@ class AdminController extends Controller
         $errType      = $request->query('err_type', 'all');
         $errStatus    = $request->query('err_status', 'all');
 
-        // 1. Log Aktivitas User (200 terbaru sesuai filter)
         $actQuery = DB::table('user_activity_logs')
             ->leftJoin('users', 'user_activity_logs.user_id', '=', 'users.id')
             ->select(
@@ -426,7 +1304,6 @@ class AdminController extends Controller
 
         $activityLogs = $actQuery->orderByDesc('user_activity_logs.id')->limit(200)->get();
 
-        // 2. Log Error Akses Fitur (200 terbaru sesuai filter)
         $errQuery = DB::table('access_error_logs')
             ->leftJoin('users', 'access_error_logs.user_id', '=', 'users.id')
             ->leftJoin('users as resolvers', 'access_error_logs.resolved_by', '=', 'resolvers.id')
@@ -457,8 +1334,7 @@ class AdminController extends Controller
 
         $errorLogs = $errQuery->orderByDesc('access_error_logs.id')->limit(200)->get();
 
-        // 3. Rekap Statistik Hari Ini & Keseluruhan
-        $today = Carbon::today();
+        $today           = Carbon::today();
         $activitySummary = [
             'total_activities'  => DB::table('user_activity_logs')->count(),
             'today_activities'  => DB::table('user_activity_logs')->whereDate('created_at', $today)->count(),
@@ -470,7 +1346,6 @@ class AdminController extends Controller
             'today_errors'      => DB::table('access_error_logs')->whereDate('created_at', $today)->count(),
         ];
 
-        // 4. Rekap Aktivitas per Modul
         $activityRecapByModule = DB::table('user_activity_logs')
             ->select(
                 'module',
@@ -481,7 +1356,6 @@ class AdminController extends Controller
             ->orderByDesc('total')
             ->get();
 
-        // 5. Rekap Error Akses per Fitur
         $errorRecapByFeature = DB::table('access_error_logs')
             ->select(
                 'feature_module',
@@ -521,7 +1395,7 @@ class AdminController extends Controller
 
     public function toggleResolveError(Request $request, $id)
     {
-        $admin = $this->checkAdmin();
+        $actor = $this->checkAdmin();
         $err   = DB::table('access_error_logs')->where('id', (int) $id)->first();
 
         if (!$err) {
@@ -531,14 +1405,14 @@ class AdminController extends Controller
         $newStatus = $err->is_resolved ? 0 : 1;
         DB::table('access_error_logs')->where('id', $err->id)->update([
             'is_resolved' => $newStatus,
-            'resolved_by' => $newStatus ? $admin->id : null,
+            'resolved_by' => $newStatus ? $actor->id : null,
             'resolved_at' => $newStatus ? now() : null,
         ]);
 
         ActivityLogger::log(
             module: 'admin',
             action: $newStatus ? 'resolve_error_log' : 'reopen_error_log',
-            description: ($newStatus ? 'Menandai selesai' : 'Membuka kembali') . " log error #{$err->id} ({$err->feature_module} - HTTP {$err->http_status}).",
+            description: "{$this->actorLabel($actor)} " . ($newStatus ? 'menandai selesai' : 'membuka kembali') . " log error #{$err->id} ({$err->feature_module} - HTTP {$err->http_status}).",
             subjectType: 'access_error_logs',
             subjectId: (int) $err->id
         );
@@ -549,7 +1423,7 @@ class AdminController extends Controller
 
     public function exportLogs(string $type)
     {
-        $this->checkAdmin();
+        $actor = $this->checkAdmin();
 
         $filename = $type === 'errors'
             ? 'rekap-error-akses-' . date('Ymd-His') . '.csv'
@@ -558,7 +1432,7 @@ class AdminController extends Controller
         ActivityLogger::log(
             module: 'admin',
             action: 'export_logs',
-            description: "Admin mengunduh file export CSV log ({$type}).",
+            description: "{$this->actorLabel($actor)} mengunduh file export CSV log ({$type}).",
             metadata: ['export_type' => $type, 'filename' => $filename]
         );
 
@@ -613,7 +1487,7 @@ class AdminController extends Controller
 
     public function pruneLogs(Request $request)
     {
-        $this->checkAdmin();
+        $actor  = $this->checkAdmin();
         $days   = max(7, (int) $request->input('days', 30));
         $cutoff = now()->subDays($days);
 
@@ -623,7 +1497,7 @@ class AdminController extends Controller
         ActivityLogger::log(
             module: 'admin',
             action: 'prune_logs',
-            description: "Membersihkan log lama (>{$days} hari): {$deletedAct} log aktivitas & {$deletedErr} log error resolved dihapus.",
+            description: "{$this->actorLabel($actor)} membersihkan log lama (>{$days} hari): {$deletedAct} log aktivitas & {$deletedErr} log error resolved dihapus.",
             metadata: ['days' => $days, 'deleted_activities' => $deletedAct, 'deleted_errors' => $deletedErr]
         );
 
@@ -636,7 +1510,7 @@ class AdminController extends Controller
     // =========================================================================
     public function saveTryout(Request $request)
     {
-        $this->checkAdmin();
+        $actor = $this->checkAdmin();
 
         $request->validate([
             'code'             => 'required|string|max:50',
@@ -646,6 +1520,7 @@ class AdminController extends Controller
 
         DB::beginTransaction();
         try {
+            $now            = now();
             $id             = $request->input('id');
             $ruleCategories = $request->input('rule_category', []);
             $rulePools      = $request->input('rule_pool', []);
@@ -657,20 +1532,24 @@ class AdminController extends Controller
             $calculatedPool    = 0;
             $calculatedDisplay = 0;
             $validRules        = [];
+            $seenCategories    = [];
 
             foreach ($ruleCategories as $idx => $cat) {
                 $catClean = strtoupper(trim((string) $cat));
-                if ($catClean === '') continue;
+                if ($catClean === '' || in_array($catClean, $seenCategories, true)) {
+                    continue;
+                }
+                $seenCategories[] = $catClean;
 
-                $pool  = (int) ($rulePools[$idx] ?? 0);
-                $quota = (int) ($ruleQuotas[$idx] ?? 0);
-                $pg    = (int) ($rulePgs[$idx] ?? 0);
-                $sort  = (int) ($ruleSorts[$idx] ?? ($idx + 1));
+                $pool  = max(0, (int) ($rulePools[$idx] ?? 0));
+                $quota = max(1, (int) ($ruleQuotas[$idx] ?? 1));
+                $pg    = max(0, (int) ($rulePgs[$idx] ?? 0));
+                $sort  = max(1, (int) ($ruleSorts[$idx] ?? ($idx + 1)));
                 $rand  = isset($ruleRandoms[$idx]) ? (int) $ruleRandoms[$idx] : 1;
 
                 $calculatedPool    += $pool;
                 $calculatedDisplay += $quota;
-                $validRules[] = [
+                $validRules[]       = [
                     'category'             => $catClean,
                     'available_pool_count' => $pool,
                     'display_quota'        => $quota,
@@ -682,24 +1561,24 @@ class AdminController extends Controller
 
             $data = [
                 'program_id'                 => $request->input('program_id'),
-                'title'                      => $request->input('title'),
-                'code'                       => strtoupper(trim($request->input('code'))),
+                'title'                      => trim((string) $request->input('title')),
+                'code'                       => strtoupper(trim((string) $request->input('code'))),
                 'type'                       => $request->input('type', 'full_skd'),
                 'duration_minutes'           => (int) $request->input('duration_minutes', 60),
-                'total_pool_questions'       => $calculatedPool > 0 ? $calculatedPool : (int) $request->input('total_pool_questions', 20),
+                'total_pool_questions'       => $calculatedPool > 0 ? $calculatedPool : (int) $request->input('total_pool_questions', 0),
                 'total_questions'            => $calculatedDisplay > 0 ? $calculatedDisplay : (int) $request->input('total_questions', 20),
                 'is_randomized_per_category' => $request->has('is_randomized_per_category') ? 1 : 0,
                 'instruction'                => $request->input('instruction'),
                 'is_active'                  => $request->has('is_active') ? 1 : 0,
-                'updated_at'                 => now(),
+                'updated_at'                 => $now,
             ];
 
             if ($id) {
-                DB::table('tryouts')->where('id', $id)->update($data);
+                DB::table('tryouts')->where('id', (int) $id)->update($data);
                 $tryoutId = (int) $id;
             } else {
-                $data['created_at'] = now();
-                $tryoutId = DB::table('tryouts')->insertGetId($data);
+                $data['created_at'] = $now;
+                $tryoutId           = DB::table('tryouts')->insertGetId($data);
             }
 
             DB::table('tryout_category_rules')->where('tryout_id', $tryoutId)->delete();
@@ -708,12 +1587,12 @@ class AdminController extends Controller
                 $categorySortMap[$r['category']] = $r['sort_order'];
                 DB::table('tryout_category_rules')->insert(array_merge($r, [
                     'tryout_id'  => $tryoutId,
-                    'created_at' => now(),
-                    'updated_at' => now(),
+                    'created_at' => $now,
+                    'updated_at' => $now,
                 ]));
             }
 
-            if ($request->has('sync_pool_questions')) {
+            if ($request->boolean('sync_pool_questions')) {
                 $selectedQuestionIds = $request->input('pool_question_ids', []);
                 DB::table('tryout_questions')->where('tryout_id', $tryoutId)->delete();
 
@@ -721,7 +1600,9 @@ class AdminController extends Controller
                     $qRows = DB::table('questions')->whereIn('id', $selectedQuestionIds)->get()->keyBy('id');
                     $num   = 1;
                     foreach ($selectedQuestionIds as $qid) {
-                        if (!isset($qRows[$qid])) continue;
+                        if (!isset($qRows[$qid])) {
+                            continue;
+                        }
                         $qObj     = $qRows[$qid];
                         $catName  = strtoupper($qObj->category ?: 'TIU');
                         $catOrder = $categorySortMap[$catName] ?? match ($catName) {
@@ -733,36 +1614,53 @@ class AdminController extends Controller
                             'category'            => $catName,
                             'category_sort_order' => $catOrder,
                             'question_number'     => $num++,
-                            'created_at'          => now(),
-                            'updated_at'          => now(),
+                            'created_at'          => $now,
+                            'updated_at'          => $now,
                         ]);
                     }
-
-                    $actualCounts = DB::table('tryout_questions')->select('category', DB::raw('count(*) as total'))
-                        ->where('tryout_id', $tryoutId)->groupBy('category')->pluck('total', 'category');
-                    foreach ($actualCounts as $catKey => $cnt) {
-                        DB::table('tryout_category_rules')->where('tryout_id', $tryoutId)->where('category', $catKey)
-                            ->update(['available_pool_count' => $cnt]);
-                    }
-                    $newTotalPool = DB::table('tryout_questions')->where('tryout_id', $tryoutId)->count();
-                    if ($newTotalPool > 0) {
-                        DB::table('tryouts')->where('id', $tryoutId)->update(['total_pool_questions' => $newTotalPool]);
-                    }
+                }
+            } else {
+                // Pertahankan soal yang sudah ada, namun selaraskan urutan kategori & hitung ulang pool aktual
+                foreach ($categorySortMap as $catKey => $sortOrd) {
+                    DB::table('tryout_questions')
+                        ->where('tryout_id', $tryoutId)
+                        ->where('category', $catKey)
+                        ->update(['category_sort_order' => $sortOrd, 'updated_at' => $now]);
                 }
             }
+
+            $actualCounts = DB::table('tryout_questions')
+                ->select('category', DB::raw('count(*) as total'))
+                ->where('tryout_id', $tryoutId)
+                ->groupBy('category')
+                ->pluck('total', 'category');
+
+            foreach ($validRules as $r) {
+                DB::table('tryout_category_rules')
+                    ->where('tryout_id', $tryoutId)
+                    ->where('category', $r['category'])
+                    ->update(['available_pool_count' => (int) ($actualCounts[$r['category']] ?? 0)]);
+            }
+
+            $newTotalPool = DB::table('tryout_questions')->where('tryout_id', $tryoutId)->count();
+            DB::table('tryouts')->where('id', $tryoutId)->update([
+                'total_pool_questions' => $newTotalPool,
+                'updated_at'           => $now,
+            ]);
 
             DB::commit();
 
             ActivityLogger::log(
                 module: 'admin',
                 action: $id ? 'update_tryout' : 'create_tryout',
-                description: ($id ? 'Memperbarui' : 'Menambahkan') . " Master Tryout [{$data['code']}] {$data['title']}.",
+                description: "{$this->actorLabel($actor)} " . ($id ? 'memperbarui' : 'menambahkan') . " Master Tryout [{$data['code']}] {$data['title']}.",
                 subjectType: 'tryouts',
                 subjectId: $tryoutId,
                 metadata: ['code' => $data['code'], 'total_questions' => $data['total_questions']]
             );
 
-            return redirect()->route('admin.tryouts.index')->with('success', 'Master Tryout, Aturan Kuota & Kolam Soal berhasil disimpan!');
+            return redirect()->route('admin.tryouts.index', ['focus_tryout' => $tryoutId])
+                ->with('success', "Master Tryout [{$data['code']}] & Aturan Kategori berhasil disimpan!");
         } catch (\Throwable $e) {
             DB::rollBack();
             ActivityLogger::logError(
@@ -779,7 +1677,7 @@ class AdminController extends Controller
 
     public function saveQuestion(Request $request)
     {
-        $this->checkAdmin();
+        $actor = $this->checkAdmin();
 
         $request->validate([
             'topic_id'        => 'required|integer',
@@ -817,7 +1715,7 @@ class AdminController extends Controller
                 $questionId = (int) $id;
             } else {
                 $qData['created_at'] = now();
-                $questionId = DB::table('questions')->insertGetId($qData);
+                $questionId          = DB::table('questions')->insertGetId($qData);
             }
 
             foreach (['A', 'B', 'C', 'D', 'E'] as $lbl) {
@@ -877,7 +1775,7 @@ class AdminController extends Controller
             ActivityLogger::log(
                 module: 'admin',
                 action: $id ? 'update_question' : 'create_question',
-                description: ($id ? 'Memperbarui' : 'Menambahkan') . " butir soal #{$questionId} (Kategori: {$category}, No: {$qData['question_number']}).",
+                description: "{$this->actorLabel($actor)} " . ($id ? 'memperbarui' : 'menambahkan') . " butir soal #{$questionId} (Kategori: {$category}, No: {$qData['question_number']}).",
                 subjectType: 'questions',
                 subjectId: $questionId,
                 metadata: ['tryout_id' => $tryoutId, 'category' => $category]
@@ -888,7 +1786,7 @@ class AdminController extends Controller
             DB::rollBack();
             ActivityLogger::logError(
                 errorType: 'server_exception',
-                message: 'Gagal menyimpan soal di Bank Soal Admin: ' . $e->getMessage(),
+                message: 'Gagal menyimpan soal di Bank Soal: ' . $e->getMessage(),
                 httpStatus: 500,
                 featureModule: 'admin',
                 errorCode: 'ADMIN_SAVE_QUESTION_FAILED',
@@ -900,7 +1798,7 @@ class AdminController extends Controller
 
     public function saveMaterial(Request $request)
     {
-        $this->checkAdmin();
+        $actor = $this->checkAdmin();
 
         $request->validate(['topic_id' => 'required|integer', 'title' => 'required|string|max:255', 'content_url' => 'required|string']);
         $id    = $request->input('id');
@@ -925,13 +1823,13 @@ class AdminController extends Controller
             $matId = (int) $id;
         } else {
             $data['created_at'] = now();
-            $matId = DB::table('materials')->insertGetId($data);
+            $matId              = DB::table('materials')->insertGetId($data);
         }
 
         ActivityLogger::log(
             module: 'admin',
             action: $id ? 'update_material' : 'create_material',
-            description: ($id ? 'Memperbarui' : 'Menambahkan') . " materi ({$data['type']}): {$data['title']}.",
+            description: "{$this->actorLabel($actor)} " . ($id ? 'memperbarui' : 'menambahkan') . " materi ({$data['type']}): {$data['title']}.",
             subjectType: 'materials',
             subjectId: $matId
         );
@@ -941,7 +1839,7 @@ class AdminController extends Controller
 
     public function savePackage(Request $request)
     {
-        $this->checkAdmin();
+        $actor = $this->checkAdmin();
 
         $request->validate(['name' => 'required|string|max:255', 'price' => 'required|numeric|min:0']);
 
@@ -973,7 +1871,7 @@ class AdminController extends Controller
                 $packageId = (int) $id;
             } else {
                 $data['created_at'] = now();
-                $packageId = DB::table('packages')->insertGetId($data);
+                $packageId          = DB::table('packages')->insertGetId($data);
             }
 
             DB::table('package_items')->where('package_id', $packageId)->delete();
@@ -996,7 +1894,7 @@ class AdminController extends Controller
             ActivityLogger::log(
                 module: 'admin',
                 action: $id ? 'update_package' : 'create_package',
-                description: ($id ? 'Memperbarui' : 'Menambahkan') . " Paket Belajar: {$data['name']} (Rp" . number_format($data['price'], 0, ',', '.') . ").",
+                description: "{$this->actorLabel($actor)} " . ($id ? 'memperbarui' : 'menambahkan') . " Paket Belajar: {$data['name']} (Rp" . number_format($data['price'], 0, ',', '.') . ').',
                 subjectType: 'packages',
                 subjectId: $packageId
             );
@@ -1018,7 +1916,7 @@ class AdminController extends Controller
 
     public function saveProgram(Request $request)
     {
-        $this->checkAdmin();
+        $actor = $this->checkAdmin();
 
         $id   = $request->input('id');
         $data = [
@@ -1036,13 +1934,13 @@ class AdminController extends Controller
             $progId = (int) $id;
         } else {
             $data['created_at'] = now();
-            $progId = DB::table('programs')->insertGetId($data);
+            $progId             = DB::table('programs')->insertGetId($data);
         }
 
         ActivityLogger::log(
             module: 'admin',
             action: $id ? 'update_program' : 'create_program',
-            description: ($id ? 'Memperbarui' : 'Menambahkan') . " Program: {$data['name']}.",
+            description: "{$this->actorLabel($actor)} " . ($id ? 'memperbarui' : 'menambahkan') . " Program: {$data['name']}.",
             subjectType: 'programs',
             subjectId: $progId
         );
@@ -1052,7 +1950,7 @@ class AdminController extends Controller
 
     public function saveSubject(Request $request)
     {
-        $this->checkAdmin();
+        $actor = $this->checkAdmin();
 
         $id   = $request->input('id');
         $data = [
@@ -1068,13 +1966,13 @@ class AdminController extends Controller
             $subjId = (int) $id;
         } else {
             $data['created_at'] = now();
-            $subjId = DB::table('subjects')->insertGetId($data);
+            $subjId             = DB::table('subjects')->insertGetId($data);
         }
 
         ActivityLogger::log(
             module: 'admin',
             action: $id ? 'update_subject' : 'create_subject',
-            description: ($id ? 'Memperbarui' : 'Menambahkan') . " Mata Uji: [{$data['code']}] {$data['name']}.",
+            description: "{$this->actorLabel($actor)} " . ($id ? 'memperbarui' : 'menambahkan') . " Mata Uji: [{$data['code']}] {$data['name']}.",
             subjectType: 'subjects',
             subjectId: $subjId
         );
@@ -1084,7 +1982,7 @@ class AdminController extends Controller
 
     public function saveTopic(Request $request)
     {
-        $this->checkAdmin();
+        $actor = $this->checkAdmin();
 
         $id      = $request->input('id');
         $subject = DB::table('subjects')->where('id', $request->input('subject_id'))->first();
@@ -1101,13 +1999,13 @@ class AdminController extends Controller
             $topicId = (int) $id;
         } else {
             $data['created_at'] = now();
-            $topicId = DB::table('topics')->insertGetId($data);
+            $topicId            = DB::table('topics')->insertGetId($data);
         }
 
         ActivityLogger::log(
             module: 'admin',
             action: $id ? 'update_topic' : 'create_topic',
-            description: ($id ? 'Memperbarui' : 'Menambahkan') . " Topik: {$data['name']} ({$data['category']}).",
+            description: "{$this->actorLabel($actor)} " . ($id ? 'memperbarui' : 'menambahkan') . " Topik: {$data['name']} ({$data['category']}).",
             subjectType: 'topics',
             subjectId: $topicId
         );
@@ -1117,7 +2015,7 @@ class AdminController extends Controller
 
     public function saveSetting(Request $request)
     {
-        $this->checkAdmin();
+        $actor = $this->checkAdmin();
 
         $id   = $request->input('id');
         $data = [
@@ -1135,13 +2033,13 @@ class AdminController extends Controller
             $setId = (int) $id;
         } else {
             $data['created_at'] = now();
-            $setId = DB::table('site_settings')->insertGetId($data);
+            $setId              = DB::table('site_settings')->insertGetId($data);
         }
 
         ActivityLogger::log(
             module: 'admin',
             action: $id ? 'update_site_setting' : 'create_site_setting',
-            description: ($id ? 'Memperbarui' : 'Menambahkan') . " Pengaturan Beranda: {$data['key']}.",
+            description: "{$this->actorLabel($actor)} " . ($id ? 'memperbarui' : 'menambahkan') . " Pengaturan Beranda: {$data['key']}.",
             subjectType: 'site_settings',
             subjectId: $setId
         );
@@ -1151,7 +2049,7 @@ class AdminController extends Controller
 
     public function saveMenu(Request $request)
     {
-        $this->checkAdmin();
+        $actor = $this->checkAdmin();
 
         $id   = $request->input('id');
         $data = [
@@ -1167,13 +2065,13 @@ class AdminController extends Controller
             $menuId = (int) $id;
         } else {
             $data['created_at'] = now();
-            $menuId = DB::table('landing_menus')->insertGetId($data);
+            $menuId             = DB::table('landing_menus')->insertGetId($data);
         }
 
         ActivityLogger::log(
             module: 'admin',
             action: $id ? 'update_landing_menu' : 'create_landing_menu',
-            description: ($id ? 'Memperbarui' : 'Menambahkan') . " Menu Navigasi: {$data['title']}.",
+            description: "{$this->actorLabel($actor)} " . ($id ? 'memperbarui' : 'menambahkan') . " Menu Navigasi: {$data['title']}.",
             subjectType: 'landing_menus',
             subjectId: $menuId
         );
@@ -1183,7 +2081,7 @@ class AdminController extends Controller
 
     public function saveFeature(Request $request)
     {
-        $this->checkAdmin();
+        $actor = $this->checkAdmin();
 
         $id   = $request->input('id');
         $data = [
@@ -1200,13 +2098,13 @@ class AdminController extends Controller
             $featId = (int) $id;
         } else {
             $data['created_at'] = now();
-            $featId = DB::table('landing_features')->insertGetId($data);
+            $featId             = DB::table('landing_features')->insertGetId($data);
         }
 
         ActivityLogger::log(
             module: 'admin',
             action: $id ? 'update_landing_feature' : 'create_landing_feature',
-            description: ($id ? 'Memperbarui' : 'Menambahkan') . " Fitur Unggulan: {$data['title']}.",
+            description: "{$this->actorLabel($actor)} " . ($id ? 'memperbarui' : 'menambahkan') . " Fitur Unggulan: {$data['title']}.",
             subjectType: 'landing_features',
             subjectId: $featId
         );
@@ -1216,7 +2114,7 @@ class AdminController extends Controller
 
     public function saveUser(Request $request)
     {
-        $this->checkAdmin();
+        $actor = $this->checkAdmin();
 
         $id   = $request->input('id');
         $data = [
@@ -1235,13 +2133,13 @@ class AdminController extends Controller
             $userId = (int) $id;
         } else {
             $data['created_at'] = now();
-            $userId = DB::table('users')->insertGetId($data);
+            $userId             = DB::table('users')->insertGetId($data);
         }
 
         ActivityLogger::log(
             module: 'admin',
             action: $id ? 'update_user' : 'create_user',
-            description: ($id ? 'Memperbarui' : 'Menambahkan') . " akun pengguna {$data['name']} ({$data['email']} - role: {$data['role']}).",
+            description: "{$this->actorLabel($actor)} " . ($id ? 'memperbarui' : 'menambahkan') . " akun pengguna {$data['name']} ({$data['email']} - role: {$data['role']}).",
             subjectType: 'users',
             subjectId: $userId
         );
@@ -1251,7 +2149,7 @@ class AdminController extends Controller
 
     public function saveTransaction(Request $request)
     {
-        $this->checkAdmin();
+        $actor = $this->checkAdmin();
 
         $id     = $request->input('id');
         $status = $request->input('payment_status', 'paid');
@@ -1269,7 +2167,7 @@ class AdminController extends Controller
         } else {
             $data['invoice_code'] = 'INV-' . date('Ymd') . '-' . strtoupper(Str::random(4));
             $data['created_at']   = now();
-            $trxId = DB::table('transactions')->insertGetId($data);
+            $trxId                = DB::table('transactions')->insertGetId($data);
         }
         if ($status === 'paid') {
             $pkg  = DB::table('packages')->where('id', $data['package_id'])->first();
@@ -1283,7 +2181,7 @@ class AdminController extends Controller
         ActivityLogger::log(
             module: 'transaction',
             action: $id ? 'admin_update_transaction' : 'admin_create_transaction',
-            description: "Admin menyimpan transaksi #{$trxId} (User #{$data['user_id']}, Paket #{$data['package_id']}, Status: {$status}).",
+            description: "{$this->actorLabel($actor)} menyimpan transaksi #{$trxId} (User #{$data['user_id']}, Paket #{$data['package_id']}, Status: {$status}).",
             subjectType: 'transactions',
             subjectId: $trxId,
             metadata: ['target_user_id' => $data['user_id'], 'package_id' => $data['package_id'], 'status' => $status, 'total_amount' => $data['total_amount']]
@@ -1294,7 +2192,7 @@ class AdminController extends Controller
 
     public function saveAccess(Request $request)
     {
-        $this->checkAdmin();
+        $actor = $this->checkAdmin();
 
         $id   = $request->input('id');
         $data = [
@@ -1309,13 +2207,13 @@ class AdminController extends Controller
             $accId = (int) $id;
         } else {
             $data['created_at'] = now();
-            $accId = DB::table('user_accesses')->insertGetId($data);
+            $accId              = DB::table('user_accesses')->insertGetId($data);
         }
 
         ActivityLogger::log(
             module: 'package',
             action: $id ? 'admin_update_access' : 'admin_grant_access',
-            description: "Admin mengatur hak akses Paket #{$data['package_id']} untuk User #{$data['user_id']} (Expired: {$data['expires_at']}).",
+            description: "{$this->actorLabel($actor)} mengatur hak akses Paket #{$data['package_id']} untuk User #{$data['user_id']} (Expired: {$data['expires_at']}).",
             subjectType: 'user_accesses',
             subjectId: $accId
         );
@@ -1325,7 +2223,7 @@ class AdminController extends Controller
 
     public function saveDiagnostic(Request $request)
     {
-        $this->checkAdmin();
+        $actor = $this->checkAdmin();
 
         $id        = $request->input('id');
         $topic     = DB::table('topics')->where('id', $request->input('topic_id'))->first();
@@ -1354,13 +2252,13 @@ class AdminController extends Controller
             $diagId = (int) $id;
         } else {
             $data['created_at'] = now();
-            $diagId = DB::table('competency_diagnostics')->insertGetId($data);
+            $diagId             = DB::table('competency_diagnostics')->insertGetId($data);
         }
 
         ActivityLogger::log(
             module: 'admin',
             action: $id ? 'update_diagnostic' : 'create_diagnostic',
-            description: "Admin menyimpan Competency Diagnostic #{$diagId} untuk User #{$data['user_id']} (Akurasi: {$acc}%).",
+            description: "{$this->actorLabel($actor)} menyimpan Competency Diagnostic #{$diagId} untuk User #{$data['user_id']} (Akurasi: {$acc}%).",
             subjectType: 'competency_diagnostics',
             subjectId: $diagId
         );
@@ -1370,10 +2268,10 @@ class AdminController extends Controller
 
     public function toggleStatus($table, $id, $column)
     {
-        $this->checkAdmin();
+        $actor = $this->checkAdmin();
 
         $allowed = ['tryouts', 'materials', 'packages', 'programs', 'subjects', 'site_settings', 'landing_menus', 'landing_features', 'user_accesses'];
-        if (!in_array($table, $allowed)) {
+        if (!in_array($table, $allowed, true)) {
             ActivityLogger::logError(
                 errorType: 'access_denied',
                 message: "Percobaan toggle status pada tabel yang tidak diizinkan: {$table}.",
@@ -1392,7 +2290,7 @@ class AdminController extends Controller
             ActivityLogger::log(
                 module: 'admin',
                 action: 'toggle_status',
-                description: "Mengubah {$table}.{$column} pada ID #{$id} menjadi {$newVal}.",
+                description: "{$this->actorLabel($actor)} mengubah {$table}.{$column} pada ID #{$id} menjadi {$newVal}.",
                 subjectType: $table,
                 subjectId: (int) $id
             );
@@ -1402,10 +2300,10 @@ class AdminController extends Controller
 
     public function deleteRecord($table, $id)
     {
-        $this->checkAdmin();
+        $actor = $this->checkAdmin();
 
         $allowed = ['tryouts', 'questions', 'materials', 'packages', 'programs', 'subjects', 'topics', 'site_settings', 'landing_menus', 'landing_features', 'users', 'transactions', 'user_accesses', 'competency_diagnostics'];
-        if (!in_array($table, $allowed)) {
+        if (!in_array($table, $allowed, true)) {
             ActivityLogger::logError(
                 errorType: 'access_denied',
                 message: "Percobaan hapus data pada tabel tidak valid: {$table}.",
@@ -1433,7 +2331,7 @@ class AdminController extends Controller
             ActivityLogger::log(
                 module: 'admin',
                 action: 'delete_record',
-                description: "Menghapus permanen data pada tabel {$table} dengan ID #{$id}.",
+                description: "{$this->actorLabel($actor)} menghapus permanen data pada tabel {$table} dengan ID #{$id}.",
                 subjectType: $table,
                 subjectId: (int) $id
             );

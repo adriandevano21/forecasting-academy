@@ -9,6 +9,32 @@
 @push('styles')
     <link rel="stylesheet" href="{{ asset('assets-dashboard/css/pages/tryouts.css') }}">
     <style>
+        .to-stats-strip {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+            gap: 0.85rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .to-stat-box {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 0.9rem 1.1rem;
+        }
+
+        .to-stat-box span {
+            display: block;
+            font-size: 0.78rem;
+            color: #64748b;
+            margin-bottom: 0.25rem;
+        }
+
+        .to-stat-box strong {
+            font-size: 1.25rem;
+            color: #0f172a;
+        }
+
         .to-pkg-group {
             margin-bottom: 2rem;
         }
@@ -45,6 +71,25 @@
 @endpush
 
 @section('content')
+    @php
+        $purchasedPackages = $purchasedPackages ?? collect();
+        $tryoutTypes = $tryoutTypes ?? collect();
+        $totalAccessibleTryouts = (int) ($totalAccessibleTryouts ?? 0);
+        $tryoutStats = array_merge(
+            [
+                'total_packages' => $purchasedPackages->count(),
+                'total_tryouts' => $totalAccessibleTryouts,
+                'completed_count' => 0,
+                'remaining_count' => $totalAccessibleTryouts,
+                'total_attempts' => 0,
+                'best_score' => 0,
+                'avg_score' => 0,
+                'passed_count' => 0,
+            ],
+            is_array($tryoutStats ?? null) ? $tryoutStats : [],
+        );
+    @endphp
+
     <div class="fp-section-head">
         <span class="fp-section-tag">Computer Based Test (CBT)</span>
         <h2>Daftar Simulasi Tryout Paket Anda</h2>
@@ -52,6 +97,26 @@
     </div>
 
     @if ($purchasedPackages->isNotEmpty())
+        {{-- Ringkasan Statistik Tryout Peserta --}}
+        <div class="to-stats-strip">
+            <div class="to-stat-box">
+                <span>📦 Paket Aktif</span>
+                <strong>{{ $tryoutStats['total_packages'] }} Paket</strong>
+            </div>
+            <div class="to-stat-box">
+                <span>📝 Total Tryout</span>
+                <strong>{{ $tryoutStats['total_tryouts'] }} Modul</strong>
+            </div>
+            <div class="to-stat-box">
+                <span>✅ Sudah Dikerjakan</span>
+                <strong>{{ $tryoutStats['completed_count'] }} / {{ $tryoutStats['total_tryouts'] }}</strong>
+            </div>
+            <div class="to-stat-box">
+                <span>🏆 Skor Tertinggi</span>
+                <strong>{{ $tryoutStats['best_score'] }} Poin</strong>
+            </div>
+        </div>
+
         {{-- Filter Tipe Tryout --}}
         <div class="fp-filter-bar" id="to-filters">
             <button type="button" class="fp-filter-chip active" data-type="all">
@@ -83,8 +148,9 @@
             <section class="to-pkg-group" data-pkg-group="pkg-{{ $pkg->package_id }}">
                 <div class="to-pkg-header">
                     <div>
-                        <span
-                            class="fp-tag">{{ $pkg->badge_text ?: strtoupper(str_replace('_', ' ', $pkg->package_type)) }}</span>
+                        <span class="fp-tag">
+                            {{ $pkg->badge_text ?: strtoupper(str_replace('_', ' ', $pkg->package_type ?? 'PAKET')) }}
+                        </span>
                         <h3>📦 {{ $pkg->package_name }}</h3>
                     </div>
                     <div class="to-pkg-meta">
@@ -99,11 +165,12 @@
                 <div class="to-grid">
                     @forelse ($pkg->tryouts as $to)
                         <article class="to-card" data-type="{{ $to->type }}" data-pkg="pkg-{{ $pkg->package_id }}"
-                            data-search="{{ strtolower($to->title . ' ' . $to->instruction . ' ' . $to->type . ' ' . $pkg->package_name) }}">
+                            data-search="{{ strtolower(($to->title ?? '') . ' ' . ($to->instruction ?? '') . ' ' . ($to->type ?? '') . ' ' . ($pkg->package_name ?? '')) }}">
                             <div>
                                 <div class="to-top">
-                                    <span class="fp-tag">{{ strtoupper(str_replace('_', ' ', $to->type)) }}</span>
-                                    <span class="fp-pill fp-pill-neutral">⏱️ {{ $to->duration_minutes }} Menit</span>
+                                    <span class="fp-tag">{{ strtoupper(str_replace('_', ' ', $to->type ?? 'CBT')) }}</span>
+                                    <span class="fp-pill fp-pill-neutral">⏱️ {{ (int) ($to->duration_minutes ?? 0) }}
+                                        Menit</span>
                                 </div>
                                 <h3 class="to-title">{{ $to->title }}</h3>
                                 <p class="to-desc">{{ $to->instruction }}</p>
@@ -113,21 +180,21 @@
                                 <div class="to-specs">
                                     <div>
                                         <span>Jumlah Soal</span>
-                                        <strong>{{ $to->total_questions }} Butir</strong>
+                                        <strong>{{ (int) ($to->total_questions ?? 0) }} Butir</strong>
                                     </div>
                                     <div>
                                         <span>Riwayat Anda</span>
                                         <strong>
-                                            {{ $to->user_attempts_count > 0 ? $to->user_attempts_count . 'x (Skor: ' . $to->best_score . ')' : 'Belum Pernah' }}
+                                            {{ ($to->user_attempts_count ?? 0) > 0 ? $to->user_attempts_count . 'x (Skor: ' . ($to->best_score ?? 0) . ')' : 'Belum Pernah' }}
                                         </strong>
                                     </div>
                                 </div>
 
                                 <div class="to-actions">
                                     <a href="{{ route('cat.show', $to->id) }}" class="fp-btn fp-btn-primary fp-btn-block">
-                                        🚀 {{ $to->user_attempts_count > 0 ? 'Kerjakan Ulang' : 'Mulai Kerjakan' }}
+                                        🚀 {{ ($to->user_attempts_count ?? 0) > 0 ? 'Kerjakan Ulang' : 'Mulai Kerjakan' }}
                                     </a>
-                                    @if ($to->latest_attempt_id)
+                                    @if (!empty($to->latest_attempt_id))
                                         <a href="{{ route('dashboard.analysis', $to->latest_attempt_id) }}"
                                             class="fp-btn fp-btn-outline fp-btn-block">
                                             📊 Analisis Hasil Terakhir
@@ -158,7 +225,7 @@
                 <p>Anda belum membeli paket belajar atau masa aktif paket Anda telah berakhir. Pilih paket di katalog untuk
                     mulai mengerjakan simulasi CAT.</p>
                 <div style="margin-top: 1rem;">
-                    <a href="{{ Route::has('dashboard.packages') ? route('dashboard.packages') : url('/dashboard/packages') }}"
+                    <a href="{{ \Illuminate\Support\Facades\Route::has('dashboard.packages') ? route('dashboard.packages') : url('/dashboard/packages') }}"
                         class="fp-btn fp-btn-primary">
                         🛒 Lihat Katalog Paket Belajar
                     </a>

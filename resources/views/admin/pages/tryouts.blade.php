@@ -5,8 +5,17 @@
 @section('page_title', 'Studio Penyusunan Tryout, Kuota Kategori & Kolam Soal')
 
 @push('styles')
-    <link rel="stylesheet" href="{{ asset('assets-dashboard/css/math-formatter.css') }}">
-    <link rel="stylesheet" href="{{ asset('assets-dashboard/admin/css/features/tryouts.css') }}">
+    @php
+        $mathCssRel = 'assets-dashboard/css/math-formatter.css';
+        $mathCssPath = public_path($mathCssRel);
+        $mathCssVer = is_file($mathCssPath) ? (filemtime($mathCssPath) ?: '20261223-1') : '20261223-1';
+
+        $tryoutCssRel = 'assets-dashboard/admin/css/features/tryouts.css';
+        $tryoutCssPath = public_path($tryoutCssRel);
+        $tryoutCssVer = is_file($tryoutCssPath) ? (filemtime($tryoutCssPath) ?: '20261223-1') : '20261223-1';
+    @endphp
+    <link rel="stylesheet" href="{{ asset($mathCssRel) }}?v={{ $mathCssVer }}">
+    <link rel="stylesheet" href="{{ asset($tryoutCssRel) }}?v={{ $tryoutCssVer }}">
 @endpush
 
 @section('header_actions')
@@ -682,12 +691,21 @@
 @endsection
 
 @push('scripts')
+    @php
+        $mathJsRel = 'assets-dashboard/js/math-formatter.js';
+        $mathJsPath = public_path($mathJsRel);
+        $mathJsVer = is_file($mathJsPath) ? (filemtime($mathJsPath) ?: '20261223-1') : '20261223-1';
+
+        $tryoutJsRel = 'assets-dashboard/admin/js/features/tryouts.js';
+        $tryoutJsPath = public_path($tryoutJsRel);
+        $tryoutJsVer = is_file($tryoutJsPath) ? (filemtime($tryoutJsPath) ?: '20261223-1') : '20261223-1';
+    @endphp
     <script>
         window.__TRYOUTS_COMPOSER_MAP__ = @json($composerTryoutsPayload);
         window.__BANK_QUESTIONS_POOL__ = @json($composerBankPayload);
         window.__DETACH_URL_TEMPLATE__ =
             "{{ route('admin.tryouts.detach-question', ['tryoutId' => '__TID__', 'questionId' => '__QID__']) }}";
     </script>
-    <script src="{{ asset('assets-dashboard/js/math-formatter.js') }}"></script>
-    <script src="{{ asset('assets-dashboard/admin/js/features/tryouts.js') }}"></script>
+    <script src="{{ asset($mathJsRel) }}?v={{ $mathJsVer }}"></script>
+    <script src="{{ asset($tryoutJsRel) }}?v={{ $tryoutJsVer }}"></script>
 @endpush

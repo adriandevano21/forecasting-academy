@@ -7,8 +7,8 @@
 @php
     $qCssPath = public_path('assets-dashboard/admin/css/features/questions.css');
     $qJsPath = public_path('assets-dashboard/admin/js/features/questions.js');
-    $qCssVer = file_exists($qCssPath) ? filemtime($qCssPath) : '20260420-v2';
-    $qJsVer = file_exists($qJsPath) ? filemtime($qJsPath) : '20260420-v2';
+    $qCssVer = file_exists($qCssPath) ? filemtime($qCssPath) : '20261227-v3';
+    $qJsVer = file_exists($qJsPath) ? filemtime($qJsPath) : '20261227-v3';
 @endphp
 
 @push('styles')
@@ -242,10 +242,15 @@
                         $bestOpts = $q->options->where('score_weight', $maxScore)->where('score_weight', '>', 0);
                         $keyLabels = $bestOpts->pluck('option_label')->implode(', ');
                         $isTkpMode = $q->category === 'TKP' || $q->options->where('score_weight', '>', 0)->count() > 1;
+                        $hasOptionMedia = $q->options->contains(fn($op) => !empty($op->option_image));
                         $hasMedia =
                             !empty($q->question_image) ||
                             !empty($q->discussion_image) ||
-                            !empty($q->discussion_video_url);
+                            !empty($q->discussion_video_url) ||
+                            $hasOptionMedia;
+
+                        $qImgDisplay = $q->question_image_url ?? $q->question_image;
+                        $dImgDisplay = $q->discussion_image_url ?? $q->discussion_image;
 
                         $usedTryoutKeywords = !empty($q->used_tryouts)
                             ? collect($q->used_tryouts)
@@ -334,10 +339,16 @@
 
                                 @if ($q->question_image)
                                     <div class="img-preview-row mt-8">
-                                        <img src="{{ $q->question_image }}" alt="Soal #{{ $q->id }}"
-                                            class="adm-thumb">
-                                        <a href="{{ $q->question_image }}" target="_blank" class="link-mini">🔗 Lihat
-                                            Gambar Soal</a>
+                                        <img src="{{ $qImgDisplay }}" data-raw-src="{{ $q->question_image }}"
+                                            alt="Gambar Soal #{{ $q->id }}"
+                                            class="adm-thumb js-gdrive-img q-zoomable-img" referrerpolicy="no-referrer"
+                                            loading="lazy"
+                                            data-img-title="Gambar Soal #{{ $q->id }} (No. {{ $q->question_number }})">
+                                        <div class="img-preview-meta">
+                                            <span class="img-preview-hint">Klik gambar untuk perbesar</span>
+                                            <a href="{{ $q->question_image }}" target="_blank" rel="noopener noreferrer"
+                                                class="link-mini">🔗 Buka Link Asli</a>
+                                        </div>
                                     </div>
                                 @endif
 
@@ -354,15 +365,30 @@
                                         @php
                                             $isTopOpt = $maxScore > 0 && (int) $op->score_weight === $maxScore;
                                             $optCls = $isTopOpt ? 'correct' : ($op->score_weight > 0 ? 'partial' : '');
+                                            $optImgDisplay = $op->option_image_url ?? $op->option_image;
                                         @endphp
                                         <div class="q-opt-row {{ $optCls }}">
                                             <span class="q-opt-lbl">{{ $op->option_label }}</span>
-                                            <span class="q-opt-txt js-math-render">{{ $op->option_text }}</span>
-                                            <span class="q-opt-right">
-                                                @if ($op->option_image)
-                                                    <a href="{{ $op->option_image }}" target="_blank" class="link-mini"
-                                                        title="Gambar Opsi {{ $op->option_label }}">🖼️</a>
+                                            <div class="q-opt-content">
+                                                @if ($op->option_text !== '')
+                                                    <span class="q-opt-txt js-math-render">{{ $op->option_text }}</span>
                                                 @endif
+                                                @if ($op->option_image)
+                                                    <div class="q-opt-img-inline">
+                                                        <img src="{{ $optImgDisplay }}"
+                                                            data-raw-src="{{ $op->option_image }}"
+                                                            alt="Opsi {{ $op->option_label }}"
+                                                            class="adm-thumb-opt js-gdrive-img q-zoomable-img"
+                                                            referrerpolicy="no-referrer" loading="lazy"
+                                                            data-img-title="Soal #{{ $q->id }} — Gambar Opsi {{ $op->option_label }}">
+                                                        <a href="{{ $op->option_image }}" target="_blank"
+                                                            rel="noopener noreferrer" class="link-mini"
+                                                            title="Buka link gambar Opsi {{ $op->option_label }}">🔗
+                                                            Link</a>
+                                                    </div>
+                                                @endif
+                                            </div>
+                                            <span class="q-opt-right">
                                                 <span class="q-opt-score">{{ $op->score_weight }} pt</span>
                                             </span>
                                         </div>
@@ -375,7 +401,8 @@
                                     <div class="q-disc-head">
                                         <span class="q-disc-title">💡 Pembahasan</span>
                                         @if ($q->discussion_video_url)
-                                            <a href="{{ $q->discussion_video_url }}" target="_blank" class="q-vid-pill">
+                                            <a href="{{ $q->discussion_video_url }}" target="_blank"
+                                                rel="noopener noreferrer" class="q-vid-pill">
                                                 🎬 Video
                                             </a>
                                         @endif
@@ -390,9 +417,16 @@
                                     @if ($q->discussion_image)
                                         <div class="q-disc-media mt-8">
                                             <div class="img-preview-row">
-                                                <img src="{{ $q->discussion_image }}" alt="Bahasan" class="adm-thumb">
-                                                <a href="{{ $q->discussion_image }}" target="_blank"
-                                                    class="link-mini">🔗 Gambar Bahasan</a>
+                                                <img src="{{ $dImgDisplay }}" data-raw-src="{{ $q->discussion_image }}"
+                                                    alt="Gambar Pembahasan #{{ $q->id }}"
+                                                    class="adm-thumb js-gdrive-img q-zoomable-img"
+                                                    referrerpolicy="no-referrer" loading="lazy"
+                                                    data-img-title="Gambar Pembahasan Soal #{{ $q->id }} (No. {{ $q->question_number }})">
+                                                <div class="img-preview-meta">
+                                                    <span class="img-preview-hint">Klik gambar untuk perbesar</span>
+                                                    <a href="{{ $q->discussion_image }}" target="_blank"
+                                                        rel="noopener noreferrer" class="link-mini">🔗 Gambar Bahasan</a>
+                                                </div>
                                             </div>
                                         </div>
                                     @endif
@@ -412,7 +446,7 @@
 @endsection
 
 @section('modals')
-    {{-- MODAL 1: TAMBAH / EDIT SOAL SATUAN (DENGAN LIVE MATH PREVIEW) --}}
+    {{-- MODAL 1: TAMBAH / EDIT SOAL SATUAN (DENGAN LIVE MATH & LIVE IMAGE PREVIEW) --}}
     <template id="tpl-modal-question">
         <form action="{{ route('admin.questions.save') }}" method="POST">
             @csrf
@@ -481,8 +515,16 @@
                         <div class="q-lm-body"></div>
                     </div>
                     <div class="mt-6">
-                        <label class="adm-label">🖼️ Link Gambar Soal (`question_image`)</label>
-                        <input type="url" name="question_image" id="q_img" class="adm-input">
+                        <label class="adm-label">🖼️ Link Gambar Soal (`question_image` — dukung Google Drive)</label>
+                        <input type="url" name="question_image" id="q_img" class="adm-input"
+                            placeholder="https://drive.google.com/file/d/.../view">
+                        <div id="q_img_live_preview" class="q-live-img-box" hidden>
+                            <span class="q-lm-tag">Pratinjau Gambar Soal:</span>
+                            <img src="" alt="Preview Gambar Soal" class="q-live-img-el"
+                                referrerpolicy="no-referrer">
+                            <small class="q-live-img-err" hidden>⚠️ Gambar gagal dimuat. Pastikan akses Google Drive diset
+                                ke "Siapa saja yang memiliki link".</small>
+                        </div>
                     </div>
                 </div>
                 <div>
@@ -494,13 +536,21 @@
                     </div>
                     <div class="form-grid-2 mt-6">
                         <div>
-                            <label class="adm-label">🖼️ Gambar Bahasan</label>
-                            <input type="url" name="discussion_image" id="q_disc_img" class="adm-input">
+                            <label class="adm-label">🖼️ Gambar Bahasan (Google Drive / URL)</label>
+                            <input type="url" name="discussion_image" id="q_disc_img" class="adm-input"
+                                placeholder="https://drive.google.com/file/d/.../view">
                         </div>
                         <div>
                             <label class="adm-label">🎬 Video Bahasan</label>
                             <input type="url" name="discussion_video_url" id="q_vid" class="adm-input">
                         </div>
+                    </div>
+                    <div id="q_disc_img_live_preview" class="q-live-img-box" hidden>
+                        <span class="q-lm-tag">Pratinjau Gambar Pembahasan:</span>
+                        <img src="" alt="Preview Gambar Pembahasan" class="q-live-img-el"
+                            referrerpolicy="no-referrer">
+                        <small class="q-live-img-err" hidden>⚠️ Gambar gagal dimuat. Pastikan akses Google Drive diset ke
+                            "Siapa saja yang memiliki link".</small>
                     </div>
                 </div>
             </div>
@@ -516,7 +566,12 @@
                                 placeholder="Teks {{ $lbl }}">
                             <input type="url" name="option_image_{{ $lbl }}"
                                 id="opt_img_{{ $lbl }}" class="adm-input"
-                                placeholder="URL Gambar {{ $lbl }}">
+                                placeholder="URL / GDrive {{ $lbl }}">
+                            <div id="opt_img_preview_{{ $lbl }}" class="q-opt-live-preview" hidden>
+                                <img src="" alt="Preview Opsi {{ $lbl }}"
+                                    referrerpolicy="no-referrer">
+                                <small class="q-live-img-err" hidden>⚠️ Gagal dimuat</small>
+                            </div>
                             <input type="number" name="score_weight_{{ $lbl }}"
                                 id="opt_weight_{{ $lbl }}" class="adm-input"
                                 value="{{ $lbl === 'B' ? 5 : 0 }}" min="0" max="5">
@@ -524,7 +579,7 @@
                     @endforeach
                 </div>
                 <small class="text-muted d-block mt-6">Tips: TWK/TIU/MTK isi skor 5 pada jawaban benar; TKP isi bobot 1 s.d
-                    5.</small>
+                    5. Link Google Drive otomatis dikonversi.</small>
             </div>
         </form>
     </template>
@@ -543,7 +598,8 @@
                         <div>
                             <div class="bi-card-title">Pengaturan Tujuan &amp; Format 15 Kolom</div>
                             <div class="bi-card-sub">Salin langsung blok 15 kolom dari Excel / Google Sheets (pecahan
-                                <code>3/4</code> &amp; <code>1 1/2</code> otomatis dirender matematis).</div>
+                                <code>3/4</code> &amp; <code>1 1/2</code> otomatis dirender matematis).
+                            </div>
                         </div>
                     </div>
                     <div class="bi-head-actions">

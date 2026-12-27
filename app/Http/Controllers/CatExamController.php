@@ -27,6 +27,44 @@ class CatExamController extends Controller
     }
 
     /**
+     * Normalisasi URL gambar soal/opsi agar link Google Drive (/file/d/.../view)
+     * maupun path lokal bisa langsung tampil di tag <img>.
+     */
+    private function normalizeImageUrl(?string $url): ?string
+    {
+        if (empty($url)) {
+            return null;
+        }
+
+        $url = trim($url);
+
+        // Konversi berbagai format link Google Drive ke endpoint thumbnail resolusi tinggi
+        if (preg_match('/(?:drive\.google\.com|docs\.google\.com|lh3\.googleusercontent\.com)/i', $url)) {
+            $fileId = null;
+
+            if (preg_match('/\/file\/d\/([a-zA-Z0-9_-]+)/', $url, $m)) {
+                $fileId = $m[1];
+            } elseif (preg_match('/\/d\/([a-zA-Z0-9_-]+)/', $url, $m)) {
+                $fileId = $m[1];
+            } elseif (preg_match('/[?&]id=([a-zA-Z0-9_-]+)/', $url, $m)) {
+                $fileId = $m[1];
+            }
+
+            if ($fileId) {
+                return "https://drive.google.com/thumbnail?id={$fileId}&sz=w1600";
+            }
+        }
+
+        // Jika URL eksternal penuh (http/https) atau base64 data URI
+        if (preg_match('/^(https?:\/\/|data:image\/)/i', $url)) {
+            return $url;
+        }
+
+        // Jika path lokal (misal: storage/questions/soal1.png)
+        return asset(ltrim($url, '/'));
+    }
+
+    /**
      * Verifikasi apakah user memiliki hak akses aktif ke tryout melalui user_accesses -> package_items
      */
     private function hasTryoutAccess($user, int $tryoutId): bool
@@ -375,7 +413,7 @@ class CatExamController extends Controller
                             'id'    => $opt->id,
                             'label' => trim($opt->option_label),
                             'text'  => $opt->option_text,
-                            'image' => $opt->option_image ?? null,
+                            'image' => $this->normalizeImageUrl($opt->option_image ?? null),
                         ];
                     });
 
@@ -390,7 +428,7 @@ class CatExamController extends Controller
                     'chapter'            => $chapterLabel,
                     'sub_chapter'        => $subChapLabel,
                     'question_text'      => $q->question_text,
-                    'question_image'     => $q->question_image ?? null,
+                    'question_image'     => $this->normalizeImageUrl($q->question_image ?? null),
                     'ideal_time_seconds' => $q->ideal_time_seconds ?? 54,
                     'selected_option_id' => $ans->question_option_id,
                     'selected_label'     => $this->getOptionLabel($options, $ans->question_option_id),

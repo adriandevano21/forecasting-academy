@@ -1,10 +1,12 @@
 <?php
 
+use App\Http\Controllers\AdminAcademicController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\BerandaController;
 use App\Http\Controllers\CatExamController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\GoogleAuthController;
+use App\Http\Controllers\PaketkuController;
 use App\Http\Controllers\PaymentController;
 use App\Services\ActivityLogger;
 use Illuminate\Http\Request;
@@ -51,37 +53,37 @@ Route::middleware(['auth'])->group(function () {
 
         // =====================================================================
         // A1. AKSES BERSAMA: ADMIN & INSTRUKTUR
-        //     - AKADEMIK & SMART CBT
-        //     - Universal Toggle & Delete (dibatasi per tabel di Controller)
+        //     - AKADEMIK & SMART CBT -> AdminAcademicController
+        //     - Universal Toggle & Delete -> AdminController (dibatasi per role)
         // =====================================================================
         Route::middleware(['role:admin,instructor'])->group(function () {
             // 1) Master Tryout, Aturan Kategori & Composer Kolam Soal
-            Route::get('/tryouts', [AdminController::class, 'tryouts'])->name('tryouts.index');
-            Route::post('/tryouts/save', [AdminController::class, 'saveTryout'])->name('tryouts.save');
-            Route::post('/tryouts/{id}/sync-questions', [AdminController::class, 'syncTryoutQuestions'])
+            Route::get('/tryouts', [AdminAcademicController::class, 'tryouts'])->name('tryouts.index');
+            Route::post('/tryouts/save', [AdminAcademicController::class, 'saveTryout'])->name('tryouts.save');
+            Route::post('/tryouts/{id}/sync-questions', [AdminAcademicController::class, 'syncTryoutQuestions'])
                 ->whereNumber('id')
                 ->name('tryouts.sync-questions');
-            Route::post('/tryouts/{tryoutId}/detach-question/{questionId}', [AdminController::class, 'detachTryoutQuestion'])
+            Route::post('/tryouts/{tryoutId}/detach-question/{questionId}', [AdminAcademicController::class, 'detachTryoutQuestion'])
                 ->whereNumber(['tryoutId', 'questionId'])
                 ->name('tryouts.detach-question');
 
             // 2) Bank Soal Terpusat & Import Massal Spreadsheet
-            Route::get('/questions', [AdminController::class, 'questions'])->name('questions.index');
-            Route::post('/questions/save', [AdminController::class, 'saveQuestion'])->name('questions.save');
-            Route::post('/questions/bulk-import', [AdminController::class, 'bulkImportQuestions'])->name('questions.bulk-import');
+            Route::get('/questions', [AdminAcademicController::class, 'questions'])->name('questions.index');
+            Route::post('/questions/save', [AdminAcademicController::class, 'saveQuestion'])->name('questions.save');
+            Route::post('/questions/bulk-import', [AdminAcademicController::class, 'bulkImportQuestions'])->name('questions.bulk-import');
 
             // 3) Video Materi & Modul PDF
-            Route::get('/materials', [AdminController::class, 'materials'])->name('materials.index');
-            Route::post('/materials/save', [AdminController::class, 'saveMaterial'])->name('materials.save');
+            Route::get('/materials', [AdminAcademicController::class, 'materials'])->name('materials.index');
+            Route::post('/materials/save', [AdminAcademicController::class, 'saveMaterial'])->name('materials.save');
 
             // 4) Kurikulum (Program, Mata Uji, Bab & Sub-Bab)
-            Route::get('/curriculum', [AdminController::class, 'curriculum'])->name('curriculum.index');
-            Route::post('/programs/save', [AdminController::class, 'saveProgram'])->name('programs.save');
-            Route::post('/subjects/save', [AdminController::class, 'saveSubject'])->name('subjects.save');
-            Route::post('/topics/save', [AdminController::class, 'saveTopic'])->name('topics.save');
+            Route::get('/curriculum', [AdminAcademicController::class, 'curriculum'])->name('curriculum.index');
+            Route::post('/programs/save', [AdminAcademicController::class, 'saveProgram'])->name('programs.save');
+            Route::post('/subjects/save', [AdminAcademicController::class, 'saveSubject'])->name('subjects.save');
+            Route::post('/topics/save', [AdminAcademicController::class, 'saveTopic'])->name('topics.save');
 
             // 5) Universal Toggle On/Off & Hapus Data
-            //    (Controller wajib membatasi tabel non-akademik agar hanya bisa diakses Admin)
+            //    (AdminController membatasi tabel non-akademik agar hanya bisa diakses Admin)
             Route::post('/toggle/{table}/{id}/{column}', [AdminController::class, 'toggleStatus'])
                 ->whereNumber('id')
                 ->name('toggle');
@@ -92,10 +94,8 @@ Route::middleware(['auth'])->group(function () {
 
         // =====================================================================
         // A2. AKSES KHUSUS: HANYA ADMIN
-        //     - UTAMA
-        //     - PRODUK & BERANDA
-        //     - PENGGUNA & PEMBAYARAN
-        //     - MONITORING & AUDIT
+        //     - UTAMA, PRODUK & BERANDA, PENGGUNA, MONITORING -> AdminController
+        //     - VERIFIKASI PEMBAYARAN QRIS -> PaymentController
         // =====================================================================
         Route::middleware(['role:admin'])->group(function () {
             // --- UTAMA ---
@@ -126,6 +126,11 @@ Route::middleware(['auth'])->group(function () {
                 ->name('payment.verify.revert');
             Route::post('/verify-payment/manual-activate', [PaymentController::class, 'manualActivate'])
                 ->name('payment.verify.manual');
+            Route::delete('/verify-payment/delete/{id}', [PaymentController::class, 'deleteTransaction'])
+                ->whereNumber('id')
+                ->name('payment.verify.delete');
+            Route::post('/verify-payment/bulk-delete', [PaymentController::class, 'bulkDeleteTransactions'])
+                ->name('payment.verify.bulk-delete');
 
             // Transaksi & Hak Akses Paket
             Route::get('/transactions', [AdminController::class, 'transactions'])->name('transactions.index');
@@ -156,6 +161,7 @@ Route::middleware(['auth'])->group(function () {
     Route::prefix('dashboard')->group(function () {
         // Halaman Utama Fitur Peserta
         Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+        Route::get('/paketku', [PaketkuController::class, 'index'])->name('dashboard.paketku');
         Route::get('/diagnostik', [DashboardController::class, 'diagnostic'])->name('dashboard.diagnostic');
         Route::get('/tryout', [DashboardController::class, 'tryouts'])->name('dashboard.tryouts');
         Route::get('/psikotes', [DashboardController::class, 'psikotes'])->name('dashboard.psikotes');

@@ -1085,6 +1085,13 @@ body.privacy-locked #screen-briefing {
     gap: 8px;
 }
 
+.cqh-right {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
 .q-num-pill {
     background: #0F172A;
     color: #FFFFFF;
@@ -1141,6 +1148,11 @@ body.privacy-locked #screen-briefing {
 }
 
 /* Body Soal */
+.cat-question-body-wrap {
+    position: relative;
+    min-height: 240px;
+}
+
 .cat-question-body {
     padding: 24px 26px 22px;
     animation: fadeQuestion 0.18s ease-out;
@@ -1174,6 +1186,28 @@ body.privacy-locked #screen-briefing {
     max-height: 340px;
     border-radius: 10px;
     display: inline-block;
+}
+
+.cat-image-error {
+    margin-top: 8px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--amber-soft);
+    border: 1px solid var(--amber-border);
+    color: #92400E;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-align: center;
+}
+
+.opt-image-slot:empty {
+    display: none;
+}
+
+.opt-image-error {
+    text-align: left;
+    font-size: 0.76rem;
+    padding: 6px 10px;
 }
 
 /* Pilihan Jawaban A-E Modern (Klik Ulang untuk Hapus Jawaban) */
@@ -1397,7 +1431,7 @@ body.privacy-locked #screen-briefing {
     transition: all 0.15s ease;
 }
 
-.btn-cat-skip:hover {
+.btn-cat-skip:hover:not(:disabled) {
     background: #F1F5F9;
     border-color: #CBD5E1;
     color: var(--text-main);
@@ -1423,9 +1457,15 @@ body.privacy-locked #screen-briefing {
     transition: all 0.18s ease;
 }
 
-.btn-cat-save:hover {
+.btn-cat-save:hover:not(:disabled) {
     transform: translateY(-1px);
     box-shadow: 0 10px 24px rgba(37, 99, 235, 0.36);
+}
+
+.btn-cat-skip:disabled,
+.btn-cat-save:disabled {
+    opacity: 0.55;
+    cursor: wait;
 }
 
 /* Mode Otomatis saat Semua Soal Sudah Terisi: "Selesaikan Ujian" */
@@ -1434,7 +1474,7 @@ body.privacy-locked #screen-briefing {
     box-shadow: 0 8px 20px rgba(16, 185, 129, 0.32);
 }
 
-.btn-cat-save.is-finish-ready:hover {
+.btn-cat-save.is-finish-ready:hover:not(:disabled) {
     box-shadow: 0 10px 24px rgba(5, 150, 105, 0.42);
 }
 
@@ -1626,6 +1666,188 @@ body.privacy-locked #screen-briefing {
 .leg-green { background: #10B981; color: #fff; }
 .leg-red { background: var(--red-soft); color: var(--red-dark); border: 1px solid var(--red-border); }
 .leg-amber { background: #F59E0B; color: #fff; }
+
+/* ==========================================================================
+   INDIKATOR & NOTIFIKASI LOADING SOAL + GAMBAR
+   ========================================================================== */
+@keyframes catSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.cat-spinner {
+    display: inline-block;
+    border-radius: 50%;
+    border-style: solid;
+    border-color: rgba(37, 99, 235, 0.2);
+    border-top-color: var(--blue-primary);
+    animation: catSpin 0.72s linear infinite;
+    flex-shrink: 0;
+}
+
+.cat-spinner.xs {
+    width: 13px;
+    height: 13px;
+    border-width: 2px;
+}
+
+.cat-spinner.sm {
+    width: 18px;
+    height: 18px;
+    border-width: 2.4px;
+}
+
+.cat-spinner.md {
+    width: 28px;
+    height: 28px;
+    border-width: 3px;
+}
+
+.cat-spinner.lg {
+    width: 44px;
+    height: 44px;
+    border-width: 4px;
+}
+
+/* Toast Loading Khusus (Spinner Putih) */
+.cat-toast.loading {
+    background: #1E3A8A;
+    border: 1px solid #93C5FD;
+}
+
+.cat-toast.loading .cat-spinner {
+    border-color: rgba(255, 255, 255, 0.3);
+    border-top-color: #FFFFFF;
+}
+
+/* Global Loader Overlay (Mulai & Selesai Ujian) */
+.cat-global-loader {
+    position: fixed;
+    inset: 0;
+    z-index: 4500;
+    background: rgba(15, 23, 42, 0.6);
+    backdrop-filter: blur(8px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.cat-global-loader.active {
+    display: flex;
+}
+
+.cat-loader-card {
+    background: #FFFFFF;
+    width: min(380px, 100%);
+    padding: 28px 24px;
+    border-radius: var(--radius-lg);
+    text-align: center;
+    box-shadow: var(--shadow-lg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    animation: modalPop 0.2s ease-out;
+}
+
+.cat-loader-card h3 {
+    font-size: 1.08rem;
+    font-weight: 800;
+    color: var(--text-main);
+}
+
+.cat-loader-card p {
+    font-size: 0.84rem;
+    color: var(--text-muted);
+    line-height: 1.5;
+}
+
+/* Status Pill di Header Kartu Soal */
+.q-load-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--blue-dark);
+    background: #E0F2FE;
+    border: 1px solid #BAE6FD;
+    padding: 5px 11px;
+    border-radius: 99px;
+}
+
+/* Overlay Loading Per Butir Soal */
+.cat-q-loading-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    background: rgba(255, 255, 255, 0.84);
+    backdrop-filter: blur(4px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.cat-q-loading-overlay.active {
+    display: flex;
+}
+
+.cat-q-loading-box {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    background: #FFFFFF;
+    border: 1px solid var(--blue-border);
+    box-shadow: var(--shadow-md);
+    padding: 13px 18px;
+    border-radius: 14px;
+    max-width: 100%;
+}
+
+.cat-q-loading-texts {
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+}
+
+.cat-q-loading-texts strong {
+    font-size: 0.88rem;
+    font-weight: 800;
+    color: var(--text-main);
+    line-height: 1.3;
+}
+
+.cat-q-loading-texts small {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+/* Indikator Loading Gambar Soal & Gambar Opsi */
+.cat-image-loading {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 14px 16px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--blue-dark);
+    background: var(--blue-soft);
+    border: 1px dashed var(--blue-border);
+    border-radius: 10px;
+    width: 100%;
+}
+
+.opt-image-loading {
+    margin-top: 8px;
+    padding: 8px 12px;
+    font-size: 0.76rem;
+    justify-content: flex-start;
+}
 
 /* ==========================================================================
    RESPONSIVE TABLET & HANDPHONE (OPTIMAL DI LAYAR 320px - 960px)

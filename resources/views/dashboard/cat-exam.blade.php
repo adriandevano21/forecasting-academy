@@ -30,6 +30,15 @@
     <!-- Container Toast Notifikasi Modern -->
     <div id="cat-toast-container" class="cat-toast-container" aria-live="polite"></div>
 
+    <!-- Overlay Loading Global (Saat Memuat Paket Soal Awal & Mengumpulkan Ujian) -->
+    <div id="cat-global-loader" class="cat-global-loader" role="status" aria-live="polite" aria-hidden="true">
+        <div class="cat-loader-card">
+            <div class="cat-spinner lg" aria-hidden="true"></div>
+            <h3 id="cat-global-loader-title">Memuat Soal Ujian...</h3>
+            <p id="cat-global-loader-desc">Mohon tunggu sebentar, sistem sedang menyiapkan paket soal CAT Anda.</p>
+        </div>
+    </div>
+
     <!-- Tirai Privasi Anti-Screenshot / Anti-Inspect / Pindah Tab -->
     <div id="cat-privacy-curtain" class="cat-privacy-curtain">
         <div class="curtain-card">
@@ -344,7 +353,7 @@
 
             <!-- BAGIAN C: KARTU SOAL MODERN -->
             <section class="cat-question-area">
-                <!-- Header Kartu Soal: Kategori, Topik, Nomor, & Stopwatch -->
+                <!-- Header Kartu Soal: Kategori, Topik, Nomor, Status Load & Stopwatch -->
                 <div class="cat-q-card-header">
                     <div class="cqh-left">
                         <span class="q-num-pill">Soal <strong id="q-number-badge">1</strong> <small>/ <span
@@ -353,6 +362,10 @@
                         <span class="ctb-topic-title" id="q-topic-title">Memuat topik...</span>
                     </div>
                     <div class="cqh-right">
+                        <span class="q-load-status" id="q-load-status" style="display: none;" aria-live="polite">
+                            <span class="cat-spinner xs" aria-hidden="true"></span>
+                            <span id="q-load-status-text">Memuat soal...</span>
+                        </span>
                         <div class="question-stopwatch" id="q-stopwatch-pill" title="Durasi Anda pada soal ini">
                             <span>⏱️</span>
                             <strong id="q-current-spent">0d</strong>
@@ -361,19 +374,43 @@
                     </div>
                 </div>
 
-                <!-- Isi Butir Soal & Pilihan Jawaban A-E -->
-                <div class="cat-question-body" id="cat-question-body">
-                    <div class="cat-question-text" id="q-text-content">
-                        Memuat butir soal...
+                <!-- Wrapper Body Soal + Overlay Loading Per Soal -->
+                <div class="cat-question-body-wrap">
+                    <div id="cat-q-loading-overlay" class="cat-q-loading-overlay" role="status" aria-live="polite"
+                        aria-hidden="true">
+                        <div class="cat-q-loading-box">
+                            <span class="cat-spinner md" aria-hidden="true"></span>
+                            <div class="cat-q-loading-texts">
+                                <strong id="cat-q-loading-title">Memuat Soal...</strong>
+                                <small id="cat-q-loading-sub">Menyinkronkan progres &amp; menyiapkan butir soal</small>
+                            </div>
+                        </div>
                     </div>
 
-                    <div id="q-image-wrap" class="cat-question-image" style="display: none;">
-                        <img id="q-image-el" src="" alt="Ilustrasi Soal" draggable="false">
-                    </div>
+                    <!-- Isi Butir Soal & Pilihan Jawaban A-E -->
+                    <div class="cat-question-body" id="cat-question-body">
+                        <div class="cat-question-text" id="q-text-content">
+                            Memuat butir soal...
+                        </div>
 
-                    <div class="cat-options-list" id="q-options-container" role="radiogroup"
-                        aria-label="Pilihan Jawaban">
-                        <!-- Di-render dinamis oleh JavaScript -->
+                        <div id="q-image-wrap" class="cat-question-image" style="display: none;">
+                            <div id="q-image-loading" class="cat-image-loading" style="display: none;">
+                                <span class="cat-spinner sm" aria-hidden="true"></span>
+                                <span id="q-image-loading-text">Memuat gambar soal...</span>
+                            </div>
+                            <img id="q-image-el" src="" alt="Ilustrasi Soal" draggable="false"
+                                referrerpolicy="no-referrer" loading="eager">
+                            <div id="q-image-error" class="cat-image-error" style="display: none;">
+                                ⚠️ Gambar tidak dapat dimuat. Pastikan koneksi internet stabil dan izin file Google
+                                Drive
+                                sudah diatur ke <strong>"Siapa saja yang memiliki link"</strong>.
+                            </div>
+                        </div>
+
+                        <div class="cat-options-list" id="q-options-container" role="radiogroup"
+                            aria-label="Pilihan Jawaban">
+                            <!-- Di-render dinamis oleh JavaScript -->
+                        </div>
                     </div>
                 </div>
 

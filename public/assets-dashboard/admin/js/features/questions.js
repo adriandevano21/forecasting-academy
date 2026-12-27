@@ -1,5 +1,5 @@
 /* ==========================================================================
-   BANK SOAL TERPUSAT + MATH FORMATTER + ACCORDION + IMPORT SPREADSHEET 15 KOLOM
+   BANK SOAL TERPUSAT + GDRIVE IMAGE LOADER + MATH FORMATTER + ACCORDION + IMPORT SPREADSHEET 15 KOLOM
    Lokasi: public/assets-dashboard/admin/js/features/questions.js
    ========================================================================== */
 
@@ -9,7 +9,7 @@
     let expandedRowUid = null;
 
     /* ----------------------------------------------------------------------
-       0. MATH FORMATTER TERINTEGRASI (PECAHAN BIASA, CAMPURAN, & PANGKAT)
+       0. HELPER ESCAPE HTML, GOOGLE DRIVE IMAGE LOADER & MATH FORMATTER
        ---------------------------------------------------------------------- */
     function escBulk(str) {
         return String(str ?? '')
@@ -18,6 +18,214 @@
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;')
             .replace(/'/g, '&#39;');
+    }
+
+    /**
+     * Ekstrak File ID dari berbagai format URL Google Drive.
+     */
+    function extractGoogleDriveFileId(rawUrl) {
+        if (!rawUrl || typeof rawUrl !== 'string') return null;
+        const url = rawUrl.trim();
+        if (!/(drive\.google\.com|docs\.google\.com|lh3\.googleusercontent\.com)/i.test(url)) {
+            return null;
+        }
+
+        const patterns = [
+            /\/file\/d\/([a-zA-Z0-9_-]+)/,
+            /\/d\/([a-zA-Z0-9_-]+)/,
+            /[?&]id=([a-zA-Z0-9_-]+)/
+        ];
+
+        for (const regex of patterns) {
+            const match = url.match(regex);
+            if (match && match[1]) return match[1];
+        }
+        return null;
+    }
+
+    /**
+     * Daftar kandidat URL gambar dengan fallback berlapis khusus Google Drive.
+     */
+    function buildImageCandidates(rawUrl) {
+        if (!rawUrl) return [];
+        const cleanUrl = String(rawUrl).trim();
+        const driveId = extractGoogleDriveFileId(cleanUrl);
+
+        if (driveId) {
+            return [
+                `https://drive.google.com/thumbnail?id=${driveId}&sz=w1600`,
+                `https://lh3.googleusercontent.com/d/${driveId}=w1600`,
+                `https://drive.google.com/uc?export=view&id=${driveId}`
+            ];
+        }
+
+        return [cleanUrl];
+    }
+
+    /**
+     * Memuat gambar dengan referrerpolicy="no-referrer" dan auto-fallback.
+     */
+    function loadImageWithFallback(imgEl, rawUrl, { onLoaded, onAllFailed } = {}) {
+        const candidates = buildImageCandidates(rawUrl);
+        if (!imgEl || candidates.length === 0) return;
+
+        let attemptIdx = 0;
+        imgEl.onerror = null;
+        imgEl.onload = null;
+        imgEl.referrerPolicy = 'no-referrer';
+        imgEl.dataset.imgFailed = '0';
+
+        imgEl.onload = () => {
+            imgEl.dataset.imgFailed = '0';
+            imgEl.style.display = '';
+            if (typeof onLoaded === 'function') onLoaded();
+        };
+
+        imgEl.onerror = () => {
+            attemptIdx++;
+            if (attemptIdx < candidates.length) {
+                imgEl.src = candidates[attemptIdx];
+            } else {
+                imgEl.onerror = null;
+                imgEl.dataset.imgFailed = '1';
+                imgEl.style.display = 'none';
+                if (typeof onAllFailed === 'function') onAllFailed();
+            }
+        };
+
+        const targetSrc = candidates[0];
+        if (imgEl.getAttribute('src') === targetSrc) {
+            imgEl.removeAttribute('src');
+        }
+        imgEl.src = targetSrc;
+    }
+
+    function markBrokenThumb(imgEl) {
+        if (!imgEl || !imgEl.parentElement) return;
+        if (imgEl.parentElement.querySelector(':scope > .q-img-broken-badge')) return;
+
+        const badge = document.createElement('span');
+        badge.className = 'q-img-broken-badge';
+        badge.textContent = '⚠️ Gambar gagal dimuat (cek izin publik Google Drive)';
+        imgEl.insertAdjacentElement('afterend', badge);
+    }
+
+    /**
+     * Hidrasi seluruh gambar pada kartu Bank Soal (soal, opsi A-E, pembahasan)
+     * + aktifkan Lightbox Zoom saat diklik.
+     */
+    function hydrateQuestionImages(root = document) {
+        root.querySelectorAll('img.js-gdrive-img').forEach((img) => {
+            if (img.dataset.imgHydrated === '1') return;
+            img.dataset.imgHydrated = '1';
+
+            const rawSrc = (img.getAttribute('data-raw-src') || img.getAttribute('src') || '').trim();
+            if (!rawSrc) return;
+
+            img.dataset.rawSrc = rawSrc;
+            const driveId = extractGoogleDriveFileId(rawSrc);
+
+            const removeBroken = () => {
+                const prev = img.parentElement?.querySelector(':scope > .q-img-broken-badge');
+                if (prev) prev.remove();
+            };
+
+            if (img.complete && img.naturalWidth > 0) {
+                img.referrerPolicy = 'no-referrer';
+                img.dataset.imgFailed = '0';
+            } else if (driveId || (img.complete && img.naturalWidth === 0)) {
+                loadImageWithFallback(img, rawSrc, {
+                    onLoaded: removeBroken,
+                    onAllFailed: () => markBrokenThumb(img)
+                });
+            } else {
+                img.referrerPolicy = 'no-referrer';
+                img.addEventListener('error', () => {
+                    loadImageWithFallback(img, rawSrc, {
+                        onLoaded: removeBroken,
+                        onAllFailed: () => markBrokenThumb(img)
+                    });
+                }, { once: true });
+            }
+
+            if (img.classList.contains('q-zoomable-img')) {
+                img.addEventListener('click', () => {
+                    if (img.dataset.imgFailed === '1') return;
+                    const title = img.dataset.imgTitle || 'Pratinjau Gambar';
+                    const activeSrc = img.currentSrc || img.src || rawSrc;
+
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({
+                            title: escBulk(title),
+                            html: `
+                                <div class="q-zoom-stage">
+                                    <img id="q-swal-zoom-img" src="${escBulk(activeSrc)}" alt="${escBulk(title)}" referrerpolicy="no-referrer">
+                                </div>
+                                <div style="margin-top:8px;">
+                                    <a href="${escBulk(rawSrc)}" target="_blank" rel="noopener noreferrer" class="link-mini">🔗 Buka Link Asli di Tab Baru</a>
+                                </div>
+                            `,
+                            width: 'min(820px, 95vw)',
+                            showCloseButton: true,
+                            showConfirmButton: false,
+                            didOpen: (popup) => {
+                                const zoomImg = popup.querySelector('#q-swal-zoom-img');
+                                if (zoomImg && extractGoogleDriveFileId(rawSrc)) {
+                                    zoomImg.addEventListener('error', () => {
+                                        loadImageWithFallback(zoomImg, rawSrc);
+                                    }, { once: true });
+                                }
+                            }
+                        });
+                    } else {
+                        window.open(rawSrc, '_blank', 'noopener,noreferrer');
+                    }
+                });
+            }
+        });
+    }
+
+    /**
+     * Live preview gambar di dalam Modal Tambah/Edit Soal (mendukung link Google Drive).
+     */
+    function bindLiveImagePreview(inputEl, previewBoxEl) {
+        if (!inputEl || !previewBoxEl) return;
+        const imgEl = previewBoxEl.querySelector('img');
+        const errEl = previewBoxEl.querySelector('.q-live-img-err');
+        if (!imgEl) return;
+
+        let debounceTimer = null;
+
+        const update = () => {
+            const val = (inputEl.value || '').trim();
+            if (!val) {
+                previewBoxEl.hidden = true;
+                imgEl.onerror = null;
+                imgEl.onload = null;
+                imgEl.removeAttribute('src');
+                if (errEl) errEl.hidden = true;
+                return;
+            }
+
+            previewBoxEl.hidden = false;
+            if (errEl) errEl.hidden = true;
+
+            loadImageWithFallback(imgEl, val, {
+                onLoaded: () => {
+                    if (errEl) errEl.hidden = true;
+                },
+                onAllFailed: () => {
+                    if (errEl) errEl.hidden = false;
+                }
+            });
+        };
+
+        inputEl.addEventListener('input', () => {
+            clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(update, 280);
+        });
+        inputEl.addEventListener('change', update);
+        update();
     }
 
     /**
@@ -83,8 +291,9 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-        // Render seluruh pecahan matematis di halaman Bank Soal
+        // Render seluruh pecahan matematis & hidrasi gambar Google Drive di Bank Soal
         renderMathElements(document);
+        hydrateQuestionImages(document);
 
         // Aktifkan pencarian instan
         const searchInput = document.getElementById('q-live-search');
@@ -158,7 +367,7 @@
     }
 
     /* ----------------------------------------------------------------------
-       2. MODAL TAMBAH / EDIT SOAL SATUAN + LIVE MATH PREVIEW
+       2. MODAL TAMBAH / EDIT SOAL SATUAN + LIVE MATH & LIVE IMAGE PREVIEW
        ---------------------------------------------------------------------- */
     function bindLiveMathPreview(textareaEl, previewBoxEl) {
         if (!textareaEl || !previewBoxEl) return;
@@ -246,9 +455,16 @@
                     });
                 }
 
-                // Aktifkan Live Math Preview saat mengetik pecahan di pertanyaan & pembahasan
+                // Aktifkan Live Math Preview
                 bindLiveMathPreview(byId('q_text'), byId('q_text_math_preview'));
                 bindLiveMathPreview(byId('q_disc'), byId('q_disc_math_preview'));
+
+                // Aktifkan Live Image Preview (Google Drive & URL langsung)
+                bindLiveImagePreview(byId('q_img'), byId('q_img_live_preview'));
+                bindLiveImagePreview(byId('q_disc_img'), byId('q_disc_img_live_preview'));
+                ['A', 'B', 'C', 'D', 'E'].forEach(lbl => {
+                    bindLiveImagePreview(byId(`opt_img_${lbl}`), byId(`opt_img_preview_${lbl}`));
+                });
             }
         });
     }
@@ -838,6 +1054,7 @@
     // Ekspos fungsi global agar selalu terpanggil dari Blade
     window.formatMathHtml = window.formatMathHtml || formatMathHtml;
     window.renderMathElements = window.renderMathElements || renderMathElements;
+    window.hydrateQuestionImages = hydrateQuestionImages;
     window.setQuestionDensity = setQuestionDensity;
     window.toggleQuestionGroup = toggleQuestionGroup;
     window.toggleAllQuestionGroups = toggleAllQuestionGroups;

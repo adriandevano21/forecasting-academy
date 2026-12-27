@@ -1,5 +1,5 @@
 /**
- * MESIN UJIAN CAT (COMPUTER ASSISTED TEST) + ANTI-CHEAT + MATH FRACTION FORMATTER
+ * MESIN UJIAN CAT (COMPUTER ASSISTED TEST) + ANTI-CHEAT + MATH FRACTION FORMATTER + GDRIVE IMAGE LOADER + LOADING INDICATOR
  * Lokasi: public/assets-dashboard/js/cat-exam.js
  */
 
@@ -14,6 +14,10 @@ let catState = {
     currentQuestionLiveSeconds: 0,
     isExamRunning: false,
     isSubmittingFinish: false,
+    isLoadingQuestion: false,
+    pendingImagesCount: 0,
+    questionRenderToken: 0,
+    activeLoadingToastEl: null,
     violationCount: 0,
     devToolsInterval: null
 };
@@ -201,7 +205,7 @@ function renderDynamicWatermark() {
 }
 
 /* ==========================================================================
-   HELPER: TOAST, ESCAPE HTML, & FORMATTER PECAHAN MATEMATIKA SUSUN ATAS-BAWAH
+   HELPER: LOADING OVERLAY, TOAST, ESCAPE HTML, GDRIVE IMAGE & MATH FORMATTER
    ========================================================================== */
 function showToast(message, type = 'info') {
     const container = document.getElementById('cat-toast-container');
@@ -220,6 +224,112 @@ function showToast(message, type = 'info') {
     }, 2800);
 }
 
+/**
+ * Toast khusus status loading (single-instance agar tidak menumpuk).
+ */
+function showLoadingToast(message) {
+    const container = document.getElementById('cat-toast-container');
+    if (!container) return;
+
+    if (catState.activeLoadingToastEl && container.contains(catState.activeLoadingToastEl)) {
+        const txtEl = catState.activeLoadingToastEl.querySelector('.cat-toast-loading-txt');
+        if (txtEl) txtEl.textContent = message;
+        return;
+    }
+
+    const toast = document.createElement('div');
+    toast.className = 'cat-toast loading';
+    toast.innerHTML = `
+        <span class="cat-spinner xs" aria-hidden="true"></span>
+        <span class="cat-toast-loading-txt">${escapeHtml(message)}</span>
+    `;
+    container.appendChild(toast);
+    catState.activeLoadingToastEl = toast;
+}
+
+function hideLoadingToast() {
+    if (catState.activeLoadingToastEl) {
+        catState.activeLoadingToastEl.remove();
+        catState.activeLoadingToastEl = null;
+    }
+}
+
+function showGlobalLoader(title, desc) {
+    const loader = document.getElementById('cat-global-loader');
+    const titleEl = document.getElementById('cat-global-loader-title');
+    const descEl = document.getElementById('cat-global-loader-desc');
+
+    if (titleEl && title) titleEl.textContent = title;
+    if (descEl && desc) descEl.textContent = desc;
+    if (loader) {
+        loader.classList.add('active');
+        loader.setAttribute('aria-hidden', 'false');
+    }
+}
+
+function hideGlobalLoader() {
+    const loader = document.getElementById('cat-global-loader');
+    if (loader) {
+        loader.classList.remove('active');
+        loader.setAttribute('aria-hidden', 'true');
+    }
+}
+
+function updateHeaderLoadStatus(visible, text = 'Memuat soal...') {
+    const statusPill = document.getElementById('q-load-status');
+    const statusTxt = document.getElementById('q-load-status-text');
+    if (!statusPill) return;
+
+    if (visible) {
+        if (statusTxt) statusTxt.textContent = text;
+        statusPill.style.display = 'inline-flex';
+    } else {
+        statusPill.style.display = 'none';
+    }
+}
+
+function setQuestionLoadingState(isLoading, title = 'Memuat Soal...', subtitle = 'Menyinkronkan progres & menyiapkan butir soal') {
+    catState.isLoadingQuestion = isLoading;
+
+    const overlay = document.getElementById('cat-q-loading-overlay');
+    const titleEl = document.getElementById('cat-q-loading-title');
+    const subEl = document.getElementById('cat-q-loading-sub');
+
+    if (isLoading) {
+        if (titleEl) titleEl.textContent = title;
+        if (subEl) subEl.textContent = subtitle;
+        if (overlay) {
+            overlay.classList.add('active');
+            overlay.setAttribute('aria-hidden', 'false');
+        }
+        updateHeaderLoadStatus(true, title);
+        showLoadingToast(title);
+    } else {
+        if (overlay) {
+            overlay.classList.remove('active');
+            overlay.setAttribute('aria-hidden', 'true');
+        }
+        hideLoadingToast();
+
+        // Pertahankan status pill di header bila gambar pada soal baru masih dalam proses unduh
+        if (catState.pendingImagesCount > 0) {
+            updateHeaderLoadStatus(true, 'Memuat gambar soal...');
+        } else {
+            updateHeaderLoadStatus(false);
+        }
+    }
+
+    // Nonaktifkan tombol navigasi sementara saat memuat soal agar tidak terjadi double-click
+    ['btn-prev-q', 'btn-skip-next', 'btn-save-next', 'btn-side-prev', 'btn-side-next'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = isLoading;
+    });
+
+    if (!isLoading) {
+        updateNavigationButtons();
+    }
+}
+
 function escapeHtml(str) {
     if (str === null || str === undefined) return '';
     return String(str)
@@ -228,6 +338,97 @@ function escapeHtml(str) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;');
+}
+
+/**
+ * Ekstrak File ID dari berbagai format URL Google Drive.
+ */
+function extractGoogleDriveFileId(rawUrl) {
+    if (!rawUrl || typeof rawUrl !== 'string') return null;
+    const url = rawUrl.trim();
+    if (!/(drive\.google\.com|docs\.google\.com|lh3\.googleusercontent\.com)/i.test(url)) {
+        return null;
+    }
+
+    const patterns = [
+        /\/file\/d\/([a-zA-Z0-9_-]+)/,
+        /\/d\/([a-zA-Z0-9_-]+)/,
+        /[?&]id=([a-zA-Z0-9_-]+)/
+    ];
+
+    for (const regex of patterns) {
+        const match = url.match(regex);
+        if (match && match[1]) return match[1];
+    }
+    return null;
+}
+
+/**
+ * Menghasilkan daftar kandidat URL gambar (dengan fallback berlapis khusus Google Drive).
+ */
+function buildImageCandidates(rawUrl) {
+    if (!rawUrl) return [];
+    const cleanUrl = String(rawUrl).trim();
+    const driveId = extractGoogleDriveFileId(cleanUrl);
+
+    if (driveId) {
+        return [
+            `https://drive.google.com/thumbnail?id=${driveId}&sz=w1600`,
+            `https://lh3.googleusercontent.com/d/${driveId}=w1600`,
+            `https://drive.google.com/uc?export=view&id=${driveId}`
+        ];
+    }
+
+    return [cleanUrl];
+}
+
+/**
+ * Memasang gambar ke elemen <img> dengan referrerpolicy="no-referrer",
+ * status loading, dan auto-fallback.
+ */
+function loadImageWithFallback(imgEl, rawUrl, callbacksOrFail) {
+    const candidates = buildImageCandidates(rawUrl);
+    if (!imgEl || candidates.length === 0) return;
+
+    const opts = typeof callbacksOrFail === 'function'
+        ? { onAllFailed: callbacksOrFail }
+        : (callbacksOrFail || {});
+
+    const activeToken = catState.questionRenderToken;
+    let attemptIdx = 0;
+
+    imgEl.onload = null;
+    imgEl.onerror = null;
+    imgEl.referrerPolicy = 'no-referrer';
+    imgEl.style.display = 'none';
+
+    if (typeof opts.onStart === 'function') {
+        opts.onStart();
+    }
+
+    imgEl.onload = () => {
+        if (activeToken !== catState.questionRenderToken) return;
+        imgEl.style.display = 'inline-block';
+        if (typeof opts.onLoaded === 'function') opts.onLoaded();
+    };
+
+    imgEl.onerror = () => {
+        if (activeToken !== catState.questionRenderToken) return;
+        attemptIdx++;
+        if (attemptIdx < candidates.length) {
+            if (typeof opts.onFallback === 'function') {
+                opts.onFallback(attemptIdx + 1, candidates.length);
+            }
+            imgEl.src = candidates[attemptIdx];
+        } else {
+            imgEl.onload = null;
+            imgEl.onerror = null;
+            imgEl.style.display = 'none';
+            if (typeof opts.onAllFailed === 'function') opts.onAllFailed();
+        }
+    };
+
+    imgEl.src = candidates[0];
 }
 
 /**
@@ -317,7 +518,7 @@ function toggleMobileNav(open) {
 }
 
 /* ==========================================================================
-   2. INISIALISASI & MULAI UJIAN CAT (AJAX START)
+   2. INISIALISASI & MULAI UJIAN CAT (AJAX START + NOTIFIKASI LOAD)
    ========================================================================== */
 async function launchCatEngine() {
     const btn = document.getElementById('btn-confirm-go');
@@ -325,6 +526,12 @@ async function launchCatEngine() {
         btn.disabled = true;
         btn.textContent = '⏳ Menyiapkan Soal CAT...';
     }
+
+    showGlobalLoader(
+        'Memuat Paket Soal CAT...',
+        'Mohon tunggu, sistem sedang menyiapkan butir soal dan menyinkronkan waktu ujian Anda.'
+    );
+    showLoadingToast('Memuat paket soal CAT dari server...');
 
     try {
         const res = await fetch(window.CAT_CONFIG.startUrl, {
@@ -356,12 +563,19 @@ async function launchCatEngine() {
             renderQuestionGrid();
             loadQuestionByIndex(0);
             startMainCountdown();
-            showToast('🚀 Ujian CAT dimulai! Selamat mengerjakan.', 'success');
+
+            hideGlobalLoader();
+            hideLoadingToast();
+            showToast(`🚀 ${catState.questions.length} soal CAT berhasil dimuat! Selamat mengerjakan.`, 'success');
         } else {
+            hideGlobalLoader();
+            hideLoadingToast();
             showToast(data.message || 'Gagal memulai sesi ujian. Silakan muat ulang halaman.', 'warn');
         }
     } catch (err) {
         console.error(err);
+        hideGlobalLoader();
+        hideLoadingToast();
         showToast('Terjadi kesalahan koneksi saat memuat soal ujian.', 'warn');
     } finally {
         if (btn) {
@@ -426,9 +640,9 @@ function updateNavigationButtons() {
     const nextLbl = document.getElementById('btn-next-label');
     const nextIcon = document.getElementById('btn-next-icon');
 
-    if (prevBtn) prevBtn.disabled = isFirst;
-    if (sidePrev) sidePrev.disabled = isFirst;
-    if (sideNext) sideNext.disabled = isLast;
+    if (prevBtn) prevBtn.disabled = isFirst || catState.isLoadingQuestion;
+    if (sidePrev) sidePrev.disabled = isFirst || catState.isLoadingQuestion;
+    if (sideNext) sideNext.disabled = isLast || catState.isLoadingQuestion;
 
     if (nextBtn && nextLbl) {
         if (allDone) {
@@ -482,8 +696,9 @@ function renderQuestionGrid() {
         tile.addEventListener('click', () => {
             toggleMobileNav(false);
             if (idx !== catState.currentIndex) {
-                syncCurrentQuestionTimeOnly().then(() => {
-                    loadQuestionByIndex(idx);
+                navigateToQuestion(idx, {
+                    syncCurrentTime: true,
+                    loadingSub: 'Menyimpan durasi & membuka butir soal...'
                 });
             }
         });
@@ -493,11 +708,46 @@ function renderQuestionGrid() {
 }
 
 /* ==========================================================================
-   4. TAMPILKAN SOAL & PILIHAN OPSI A-E (KLIK ULANG = HAPUS JAWABAN)
+   4. NAVIGASI TERPUSAT DENGAN KETERANGAN LOAD & RENDER SOAL
    ========================================================================== */
+async function navigateToQuestion(targetIndex, options = {}) {
+    const {
+        syncCurrentTime = true,
+        loadingSub = 'Menyinkronkan progres & menyiapkan butir soal...'
+    } = options;
+
+    if (catState.isLoadingQuestion) return;
+    if (targetIndex < 0 || targetIndex >= catState.questions.length) return;
+
+    const targetQ = catState.questions[targetIndex];
+    const targetNum = targetQ ? targetQ.number : (targetIndex + 1);
+
+    setQuestionLoadingState(true, `Memuat Soal No. ${targetNum}...`, loadingSub);
+    const startedAt = Date.now();
+
+    try {
+        if (syncCurrentTime) {
+            await syncCurrentQuestionTimeOnly();
+        }
+
+        // Jeda visual singkat agar keterangan load terbaca jelas tanpa terasa lambat
+        const elapsed = Date.now() - startedAt;
+        if (elapsed < 150) {
+            await new Promise(resolve => setTimeout(resolve, 150 - elapsed));
+        }
+
+        loadQuestionByIndex(targetIndex);
+    } finally {
+        setQuestionLoadingState(false);
+    }
+}
+
 function loadQuestionByIndex(index) {
     if (index < 0 || index >= catState.questions.length) return;
 
+    catState.questionRenderToken++;
+    const renderToken = catState.questionRenderToken;
+    catState.pendingImagesCount = 0;
     catState.currentIndex = index;
     const q = catState.questions[index];
 
@@ -519,12 +769,60 @@ function loadQuestionByIndex(index) {
     qTextEl.innerHTML = formattedQuestion;
     qTextEl.classList.toggle('mf-has-math', formattedQuestion.includes('mf-frac'));
 
+    // Render gambar soal dengan status loading & auto-fallback Google Drive
     const imgWrap = document.getElementById('q-image-wrap');
     const imgEl = document.getElementById('q-image-el');
+    const imgErr = document.getElementById('q-image-error');
+    const imgLoader = document.getElementById('q-image-loading');
+    const imgLoaderTxt = document.getElementById('q-image-loading-text');
+
+    const syncPendingImageStatus = () => {
+        if (renderToken !== catState.questionRenderToken) return;
+        if (catState.pendingImagesCount > 0) {
+            if (!catState.isLoadingQuestion) {
+                updateHeaderLoadStatus(true, 'Memuat gambar soal...');
+            }
+        } else if (!catState.isLoadingQuestion) {
+            updateHeaderLoadStatus(false);
+        }
+    };
+
     if (q.question_image) {
-        imgEl.src = q.question_image;
+        catState.pendingImagesCount++;
+        if (imgErr) imgErr.style.display = 'none';
         imgWrap.style.display = 'block';
+
+        loadImageWithFallback(imgEl, q.question_image, {
+            onStart: () => {
+                if (imgLoader) imgLoader.style.display = 'inline-flex';
+                if (imgLoaderTxt) imgLoaderTxt.textContent = 'Memuat gambar soal...';
+                syncPendingImageStatus();
+            },
+            onFallback: (attempt, total) => {
+                if (imgLoaderTxt) {
+                    imgLoaderTxt.textContent = `Memuat gambar soal (mencoba sumber ${attempt}/${total})...`;
+                }
+            },
+            onLoaded: () => {
+                if (imgLoader) imgLoader.style.display = 'none';
+                catState.pendingImagesCount = Math.max(0, catState.pendingImagesCount - 1);
+                syncPendingImageStatus();
+            },
+            onAllFailed: () => {
+                if (imgLoader) imgLoader.style.display = 'none';
+                if (imgErr) imgErr.style.display = 'block';
+                catState.pendingImagesCount = Math.max(0, catState.pendingImagesCount - 1);
+                syncPendingImageStatus();
+            }
+        });
     } else {
+        if (imgEl) {
+            imgEl.onload = null;
+            imgEl.onerror = null;
+            imgEl.removeAttribute('src');
+        }
+        if (imgLoader) imgLoader.style.display = 'none';
+        if (imgErr) imgErr.style.display = 'none';
         imgWrap.style.display = 'none';
     }
 
@@ -554,12 +852,57 @@ function loadQuestionByIndex(index) {
             <span class="opt-label-circle">${escapeHtml(opt.label)}</span>
             <div class="opt-content-body">
                 <div class="${formattedOpt.includes('mf-frac') ? 'mf-has-math' : ''}">${formattedOpt}</div>
-                ${opt.image ? `<img src="${escapeHtml(opt.image)}" alt="Opsi ${escapeHtml(opt.label)}" draggable="false">` : ''}
+                <div class="opt-image-slot"></div>
                 <span class="opt-selected-hint">✓ Terpilih • Klik ulang untuk hapus jawaban</span>
             </div>
         `;
 
+        // Render gambar opsi jika ada (dengan indikator loading & auto-fallback)
+        if (opt.image) {
+            catState.pendingImagesCount++;
+            const imgSlot = row.querySelector('.opt-image-slot');
+
+            const optLoader = document.createElement('div');
+            optLoader.className = 'cat-image-loading opt-image-loading';
+            optLoader.innerHTML = `
+                <span class="cat-spinner xs" aria-hidden="true"></span>
+                <span class="opt-img-load-txt">Memuat gambar opsi ${escapeHtml(opt.label)}...</span>
+            `;
+            imgSlot.appendChild(optLoader);
+
+            const optImg = document.createElement('img');
+            optImg.alt = `Opsi ${opt.label}`;
+            optImg.draggable = false;
+            optImg.referrerPolicy = 'no-referrer';
+            imgSlot.appendChild(optImg);
+
+            loadImageWithFallback(optImg, opt.image, {
+                onStart: () => {
+                    syncPendingImageStatus();
+                },
+                onFallback: (attempt, total) => {
+                    const txt = optLoader.querySelector('.opt-img-load-txt');
+                    if (txt) txt.textContent = `Memuat gambar opsi ${opt.label} (${attempt}/${total})...`;
+                },
+                onLoaded: () => {
+                    optLoader.remove();
+                    catState.pendingImagesCount = Math.max(0, catState.pendingImagesCount - 1);
+                    syncPendingImageStatus();
+                },
+                onAllFailed: () => {
+                    optLoader.remove();
+                    const errNote = document.createElement('div');
+                    errNote.className = 'cat-image-error opt-image-error';
+                    errNote.textContent = `⚠️ Gambar opsi ${opt.label} gagal dimuat.`;
+                    imgSlot.appendChild(errNote);
+                    catState.pendingImagesCount = Math.max(0, catState.pendingImagesCount - 1);
+                    syncPendingImageStatus();
+                }
+            });
+        }
+
         const handleOptionActivate = () => {
+            if (catState.isLoadingQuestion) return;
             toggleOptionSelection(opt);
         };
 
@@ -574,6 +917,7 @@ function loadQuestionByIndex(index) {
         optsContainer.appendChild(row);
     });
 
+    syncPendingImageStatus();
     startPerQuestionStopwatch(q.time_spent_seconds || 0, q.ideal_time_seconds || 54);
     updateNavigationButtons();
     renderQuestionGrid();
@@ -585,8 +929,6 @@ function loadQuestionByIndex(index) {
 
 /**
  * Pilih jawaban ATAU hapus jawaban jika peserta mengklik ulang opsi yang sudah dipilih.
- * Langsung tersinkron ke server & langsung mengubah tombol menjadi "Selesaikan Ujian"
- * apabila seluruh soal sudah terjawab.
  */
 function toggleOptionSelection(opt) {
     const q = catState.questions[catState.currentIndex];
@@ -595,7 +937,6 @@ function toggleOptionSelection(opt) {
     const alreadySelected = q.selected_option_id !== null && Number(q.selected_option_id) === Number(opt.id);
 
     if (alreadySelected) {
-        // Hapus jawaban
         q.selected_option_id = null;
         q.selected_label = null;
 
@@ -606,7 +947,6 @@ function toggleOptionSelection(opt) {
         sendAnswerPayload(q.question_id, null, 0, q.is_doubtful, 'clear');
         showToast(`Jawaban Soal No. ${q.number} dihapus.`, 'info');
     } else {
-        // Pilih & simpan jawaban secara langsung
         q.selected_option_id = Number(opt.id);
         q.selected_label = opt.label;
 
@@ -720,6 +1060,7 @@ function startMainCountdown() {
    6. AKSI NAVIGASI: SEBELUMNYA | RAGU-RAGU | LEWATKAN | SELANJUTNYA / SELESAIKAN
    ========================================================================== */
 async function handleNextOrFinish() {
+    if (catState.isLoadingQuestion) return;
     const q = catState.questions[catState.currentIndex];
     if (!q) return;
 
@@ -728,6 +1069,7 @@ async function handleNextOrFinish() {
 
     // Jika seluruh soal sudah terisi, tombol berfungsi sebagai "Selesaikan Ujian"
     if (areAllQuestionsAnswered()) {
+        showLoadingToast('Menyimpan jawaban terakhir...');
         await sendAnswerPayload(
             q.question_id,
             q.selected_option_id,
@@ -735,6 +1077,7 @@ async function handleNextOrFinish() {
             q.is_doubtful,
             q.selected_option_id ? 'save' : 'skip'
         );
+        hideLoadingToast();
         openFinishModal();
         return;
     }
@@ -752,6 +1095,7 @@ async function handleNextOrFinish() {
 }
 
 async function handleSkipQuestion() {
+    if (catState.isLoadingQuestion) return;
     const q = catState.questions[catState.currentIndex];
     if (!q) return;
 
@@ -760,11 +1104,14 @@ async function handleSkipQuestion() {
 
     sendAnswerPayload(q.question_id, q.selected_option_id, deltaSeconds, q.is_doubtful, 'skip');
 
-    // Lewatkan langsung geser ke nomor berikutnya secara berurutan
     const nextIdx = catState.currentIndex < catState.questions.length - 1
         ? catState.currentIndex + 1
         : 0;
-    loadQuestionByIndex(nextIdx);
+
+    navigateToQuestion(nextIdx, {
+        syncCurrentTime: false,
+        loadingSub: 'Melewati soal & membuka nomor berikutnya...'
+    });
 }
 
 async function syncCurrentQuestionTimeOnly() {
@@ -777,6 +1124,9 @@ async function syncCurrentQuestionTimeOnly() {
 
 async function sendAnswerPayload(questionId, optionId, deltaSeconds, isDoubtful, actionType) {
     const url = window.CAT_CONFIG.answerUrlTemplate.replace(':attemptId', catState.attemptId);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
+
     try {
         const res = await fetch(url, {
             method: 'POST',
@@ -790,7 +1140,8 @@ async function sendAnswerPayload(questionId, optionId, deltaSeconds, isDoubtful,
                 delta_seconds: deltaSeconds,
                 is_doubtful: isDoubtful,
                 action_type: actionType
-            })
+            }),
+            signal: controller.signal
         });
 
         if (!res.ok && typeof window.reportClientError === 'function') {
@@ -801,13 +1152,22 @@ async function sendAnswerPayload(questionId, optionId, deltaSeconds, isDoubtful,
             });
         }
     } catch (e) {
-        console.error('Gagal menyimpan jawaban:', e);
+        if (e.name === 'AbortError') {
+            showToast('⚠️ Koneksi lambat, berpindah soal tetap dilanjutkan.', 'warn');
+        } else {
+            console.error('Gagal menyimpan jawaban:', e);
+        }
+    } finally {
+        clearTimeout(timeoutId);
     }
 }
 
 function moveToNextQuestion() {
     if (catState.currentIndex < catState.questions.length - 1) {
-        loadQuestionByIndex(catState.currentIndex + 1);
+        navigateToQuestion(catState.currentIndex + 1, {
+            syncCurrentTime: false,
+            loadingSub: 'Menyiapkan butir soal berikutnya...'
+        });
         return;
     }
 
@@ -821,9 +1181,15 @@ function moveToNextQuestion() {
             item => item.selected_option_id === null || item.selected_option_id === undefined
         ).length;
         showToast(`ℹ️ Masih ada ${remain} soal belum dijawab. Berpindah ke Soal No. ${catState.questions[firstUnansweredIdx].number}.`, 'info');
-        loadQuestionByIndex(firstUnansweredIdx);
+        navigateToQuestion(firstUnansweredIdx, {
+            syncCurrentTime: false,
+            loadingSub: 'Berpindah ke soal yang belum dijawab...'
+        });
     } else {
-        loadQuestionByIndex(0);
+        navigateToQuestion(0, {
+            syncCurrentTime: false,
+            loadingSub: 'Kembali ke Soal No. 1...'
+        });
     }
 }
 
@@ -831,8 +1197,9 @@ function navigateRelative(step) {
     const target = catState.currentIndex + step;
     if (target >= 0 && target < catState.questions.length) {
         toggleMobileNav(false);
-        syncCurrentQuestionTimeOnly().then(() => {
-            loadQuestionByIndex(target);
+        navigateToQuestion(target, {
+            syncCurrentTime: true,
+            loadingSub: 'Menyimpan durasi & membuka butir soal...'
         });
     }
 }
@@ -873,6 +1240,13 @@ async function submitFinishExam() {
         btn.textContent = '⏳ Menghitung Skor & Diagnostic...';
     }
 
+    closeFinishModal();
+    showGlobalLoader(
+        'Mengumpulkan Jawaban Ujian...',
+        'Mohon jangan tutup halaman. Sistem sedang menghitung skor akhir dan analisis kompetensi Anda.'
+    );
+    showLoadingToast('Menyimpan hasil ujian & menghitung skor...');
+
     const currentQ = catState.questions[catState.currentIndex];
     const lastDelta = getDeltaSecondsOnCurrentQuestion();
     const url = window.CAT_CONFIG.finishUrlTemplate.replace(':attemptId', catState.attemptId);
@@ -899,6 +1273,8 @@ async function submitFinishExam() {
             window.location.href = data.redirect_url;
         } else {
             catState.isSubmittingFinish = false;
+            hideGlobalLoader();
+            hideLoadingToast();
             if (btn) {
                 btn.disabled = false;
                 btn.textContent = '✅ Ya, Kumpulkan Sekarang';
@@ -907,6 +1283,8 @@ async function submitFinishExam() {
         }
     } catch (e) {
         console.error(e);
+        hideGlobalLoader();
+        hideLoadingToast();
         window.location.href = '/dashboard';
     }
 }

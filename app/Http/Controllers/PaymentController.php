@@ -7,6 +7,7 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class PaymentController extends Controller
@@ -136,26 +137,49 @@ class PaymentController extends Controller
             ->orderByDesc('expires_at')
             ->first();
 
+        $payload = ['updated_at' => now()];
+        if (Schema::hasColumn('user_accesses', 'is_active')) {
+            $payload['is_active'] = 1;
+        }
+
         if ($existingAccess) {
-            $currentExp = Carbon::parse($existingAccess->expires_at);
-            $newExpiry  = $currentExp->isFuture()
+            $currentExp            = Carbon::parse($existingAccess->expires_at);
+            $payload['expires_at'] = $currentExp->isFuture()
                 ? $currentExp->copy()->addDays($days)
                 : now()->addDays($days);
 
             DB::table('user_accesses')
                 ->where('id', $existingAccess->id)
-                ->update([
-                    'expires_at' => $newExpiry,
-                    'updated_at' => now(),
-                ]);
+                ->update($payload);
         } else {
-            DB::table('user_accesses')->insert([
-                'user_id'    => $userId,
-                'package_id' => $packageId,
-                'expires_at' => now()->addDays($days),
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+            $payload['user_id']    = $userId;
+            $payload['package_id'] = $packageId;
+            $payload['expires_at'] = now()->addDays($days);
+            $payload['created_at'] = now();
+
+            DB::table('user_accesses')->insert($payload);
+        }
+    }
+
+    /**
+     * Cabut hak akses paket jika tidak ada transaksi PAID lain untuk pasangan (user_id, package_id)
+     */
+    private function revokeAccessIfNoOtherPaid(int $userId, int $packageId, array $excludeTrxIds = []): void
+    {
+        $query = DB::table('transactions')
+            ->where('user_id', $userId)
+            ->where('package_id', $packageId)
+            ->where('payment_status', 'paid');
+
+        if (!empty($excludeTrxIds)) {
+            $query->whereNotIn('id', $excludeTrxIds);
+        }
+
+        if (!$query->exists()) {
+            DB::table('user_accesses')
+                ->where('user_id', $userId)
+                ->where('package_id', $packageId)
+                ->delete();
         }
     }
 
@@ -300,19 +324,16 @@ class PaymentController extends Controller
 
         $transaction->features_list = json_decode($transaction->features ?? '[]', true) ?: [];
 
-        // Ringkasan isi bundling dari tabel `package_items`
         $packageItemsSummary = DB::table('package_items')
             ->where('package_id', $transaction->package_id)
             ->selectRaw('item_type, COUNT(*) as total')
             ->groupBy('item_type')
             ->pluck('total', 'item_type');
 
-        // Resolve QRIS Asset
         $qris       = $this->resolveQrisAsset($data['settings']);
         $qrisUrl    = $qris['qrisUrl'];
         $qrisExists = $qris['qrisExists'];
 
-        // Format pesan WhatsApp konfirmasi bukti transfer
         $waNumber  = $this->getWhatsAppNumber($data['settings']);
         $brandFull = trim(($data['settings']['brand_name'] ?? 'Forecasting') . ' ' . ($data['settings']['brand_subname'] ?? 'Academy'));
 
@@ -327,7 +348,6 @@ class PaymentController extends Controller
 
         $waLink = 'https://wa.me/' . $waNumber . '?text=' . urlencode($waMessage);
 
-        // Riwayat tagihan terakhir peserta
         $recentTransactions = DB::table('transactions as t')
             ->join('packages as p', 'p.id', '=', 't.package_id')
             ->where('t.user_id', $transaction->user_id)
@@ -351,7 +371,6 @@ class PaymentController extends Controller
     /**
      * =========================================================================
      * BAGIAN 2: HALAMAN VERIFIKASI PEMBAYARAN ADMIN (/control-admin/verify-payment)
-     * Khusus akun login Google/Manual dengan role === 'admin'
      * View: resources/views/admin/pages/verify-payment.blade.php (extends frame-admin)
      * =========================================================================
      */
@@ -365,14 +384,14 @@ class PaymentController extends Controller
             ->whereIn('key', ['brand_name', 'brand_subname', 'footer_whatsapp'])
             ->pluck('value', 'key');
 
-        // Ambil masa aktif terbaru per pasangan (user_id, package_id) agar tidak duplikat baris
+        // Masa aktif terbaru per pasangan (user_id, package_id) agar tidak duplikat baris
         $accessMap = DB::table('user_accesses')
             ->select('user_id', 'package_id', DB::raw('MAX(expires_at) as expires_at'))
             ->groupBy('user_id', 'package_id')
             ->get()
             ->keyBy(fn ($row) => $row->user_id . '_' . $row->package_id);
 
-        // Ambil seluruh transaksi: PENDING paling atas, lalu PAID, lalu EXPIRED
+        // Daftar seluruh transaksi: PENDING paling atas, lalu PAID, lalu EXPIRED
         $allTransactions = DB::table('transactions as t')
             ->leftJoin('users as u', 'u.id', '=', 't.user_id')
             ->leftJoin('packages as p', 'p.id', '=', 't.package_id')
@@ -398,7 +417,6 @@ class PaymentController extends Controller
                 return $trx;
             });
 
-        // Statistik KPI & Counter Tab Filter
         $stats = [
             'all'      => $allTransactions->count(),
             'pending'  => $allTransactions->where('payment_status', 'pending')->count(),
@@ -407,7 +425,6 @@ class PaymentController extends Controller
             'revenue'  => (int) $allTransactions->where('payment_status', 'paid')->sum('total_amount'),
         ];
 
-        // Terapkan filter status dari tab / KPI card
         $transactions = match ($statusFilter) {
             'pending'             => $allTransactions->where('payment_status', 'pending')->values(),
             'paid'                => $allTransactions->where('payment_status', 'paid')->values(),
@@ -417,7 +434,7 @@ class PaymentController extends Controller
 
         $students = DB::table('users')
             ->orderBy('name')
-            ->get(['id', 'name', 'email', 'role']);
+            ->get(['id', 'name', 'email', 'role', 'avatar']);
 
         $packages = DB::table('packages')
             ->orderBy('sort_order')
@@ -454,7 +471,6 @@ class PaymentController extends Controller
             return back()->with('error', 'Data transaksi tidak ditemukan.');
         }
 
-        // Cegah klik ganda yang bisa memperpanjang masa aktif 2 kali lipat
         if ($trx->payment_status === 'paid') {
             return back()->with('success', "Invoice {$trx->invoice_code} sudah berstatus LUNAS sebelumnya.");
         }
@@ -495,7 +511,7 @@ class PaymentController extends Controller
     /**
      * Tolak / Batalkan -> Ubah `transactions.payment_status` ke EXPIRED
      */
-    public function rejectTransaction($id)
+    public function rejectTransaction(Request $request, $id)
     {
         $this->authorizeAdmin();
 
@@ -511,37 +527,34 @@ class PaymentController extends Controller
             return back()->with('error', 'Data transaksi tidak ditemukan.');
         }
 
-        DB::transaction(function () use ($trx) {
-            DB::table('transactions')
-                ->where('id', $trx->id)
-                ->update([
-                    'payment_status' => 'expired',
-                    'paid_at'        => null,
-                    'updated_at'     => now(),
-                ]);
+        $reason = trim((string) $request->input('reason', ''));
 
-            $hasOtherPaid = DB::table('transactions')
-                ->where('user_id', $trx->user_id)
-                ->where('package_id', $trx->package_id)
-                ->where('payment_status', 'paid')
-                ->where('id', '!=', $trx->id)
-                ->exists();
+        DB::transaction(function () use ($trx, $reason) {
+            $update = [
+                'payment_status' => 'expired',
+                'paid_at'        => null,
+                'updated_at'     => now(),
+            ];
 
-            if (!$hasOtherPaid) {
-                DB::table('user_accesses')
-                    ->where('user_id', $trx->user_id)
-                    ->where('package_id', $trx->package_id)
-                    ->delete();
+            if ($reason !== '' && Schema::hasColumn('transactions', 'notes')) {
+                $update['notes'] = $reason;
             }
+
+            DB::table('transactions')->where('id', $trx->id)->update($update);
+            $this->revokeAccessIfNoOtherPaid((int) $trx->user_id, (int) $trx->package_id, [(int) $trx->id]);
         });
 
         ActivityLogger::log(
             module: 'transaction',
             action: 'payment_rejected',
-            description: "Pembayaran {$trx->invoice_code} ditolak / ditandai EXPIRED oleh Admin.",
+            description: "Pembayaran {$trx->invoice_code} ditolak / ditandai EXPIRED oleh Admin." . ($reason ? " Alasan: {$reason}" : ''),
             subjectType: 'transactions',
             subjectId: (int) $trx->id,
-            metadata: ['invoice_code' => $trx->invoice_code, 'target_user_id' => (int) $trx->user_id]
+            metadata: [
+                'invoice_code'   => $trx->invoice_code,
+                'target_user_id' => (int) $trx->user_id,
+                'reason'         => $reason,
+            ]
         );
 
         return back()->with('success', "Invoice {$trx->invoice_code} ditandai sebagai Ditolak / Expired.");
@@ -575,19 +588,7 @@ class PaymentController extends Controller
                     'updated_at'     => now(),
                 ]);
 
-            $hasOtherPaid = DB::table('transactions')
-                ->where('user_id', $trx->user_id)
-                ->where('package_id', $trx->package_id)
-                ->where('payment_status', 'paid')
-                ->where('id', '!=', $trx->id)
-                ->exists();
-
-            if (!$hasOtherPaid) {
-                DB::table('user_accesses')
-                    ->where('user_id', $trx->user_id)
-                    ->where('package_id', $trx->package_id)
-                    ->delete();
-            }
+            $this->revokeAccessIfNoOtherPaid((int) $trx->user_id, (int) $trx->package_id, [(int) $trx->id]);
         });
 
         ActivityLogger::log(
@@ -603,66 +604,270 @@ class PaymentController extends Controller
     }
 
     /**
-     * Aktivasi Manual Akun Peserta (jika peserta transfer via WA tanpa membuat invoice checkout dulu)
+     * Hapus 1 Transaksi dari Antrean Verifikasi Pembayaran QRIS
+     */
+    public function deleteTransaction(Request $request, $id)
+    {
+        $this->authorizeAdmin();
+
+        $trx = DB::table('transactions')->where('id', (int) $id)->first();
+        if (!$trx) {
+            ActivityLogger::logError(
+                errorType: 'not_found',
+                message: "Hapus transaksi gagal: transaksi #{$id} tidak ditemukan.",
+                httpStatus: 404,
+                featureModule: 'package_payment',
+                errorCode: 'TRX_NOT_FOUND'
+            );
+            return back()->with('error', 'Data transaksi tidak ditemukan atau sudah dihapus.');
+        }
+
+        $revokeAccess = filter_var($request->input('revoke_access', true), FILTER_VALIDATE_BOOLEAN);
+
+        DB::transaction(function () use ($trx, $revokeAccess) {
+            DB::table('transactions')->where('id', $trx->id)->delete();
+
+            if ($revokeAccess && $trx->payment_status === 'paid') {
+                $this->revokeAccessIfNoOtherPaid((int) $trx->user_id, (int) $trx->package_id, [(int) $trx->id]);
+            }
+        });
+
+        ActivityLogger::log(
+            module: 'transaction',
+            action: 'payment_deleted',
+            description: "Menghapus transaksi {$trx->invoice_code} (Status sebelumnya: {$trx->payment_status}) dari antrean verifikasi.",
+            subjectType: 'transactions',
+            subjectId: (int) $trx->id,
+            metadata: [
+                'invoice_code'   => $trx->invoice_code,
+                'target_user_id' => (int) $trx->user_id,
+                'package_id'     => (int) $trx->package_id,
+                'total_amount'   => (int) $trx->total_amount,
+                'previous_state' => $trx->payment_status,
+                'revoke_access'  => $revokeAccess,
+            ]
+        );
+
+        $extraNote = ($revokeAccess && $trx->payment_status === 'paid')
+            ? ' Hak akses paket terkait turut disesuaikan.'
+            : '';
+
+        return back()->with('success', "Transaksi {$trx->invoice_code} berhasil dihapus permanen.{$extraNote}");
+    }
+
+    /**
+     * Hapus Massal (Bulk Delete) Transaksi Terpilih dari Antrean Verifikasi
+     */
+    public function bulkDeleteTransactions(Request $request)
+    {
+        $this->authorizeAdmin();
+
+        $validated = $request->validate([
+            'transaction_ids'   => 'required|array|min:1',
+            'transaction_ids.*' => 'integer|exists:transactions,id',
+            'revoke_access'     => 'nullable',
+        ], [
+            'transaction_ids.required' => 'Pilih minimal 1 transaksi yang akan dihapus.',
+        ]);
+
+        $ids          = array_values(array_unique(array_map('intval', $validated['transaction_ids'])));
+        $revokeAccess = filter_var($request->input('revoke_access', true), FILTER_VALIDATE_BOOLEAN);
+
+        $rows = DB::table('transactions')->whereIn('id', $ids)->get();
+        if ($rows->isEmpty()) {
+            return back()->with('error', 'Transaksi yang dipilih tidak ditemukan.');
+        }
+
+        $deletedInvoices = $rows->pluck('invoice_code')->all();
+
+        DB::transaction(function () use ($rows, $ids, $revokeAccess) {
+            DB::table('transactions')->whereIn('id', $ids)->delete();
+
+            if ($revokeAccess) {
+                $paidPairs = $rows
+                    ->where('payment_status', 'paid')
+                    ->unique(fn ($r) => $r->user_id . '_' . $r->package_id);
+
+                foreach ($paidPairs as $pair) {
+                    $this->revokeAccessIfNoOtherPaid((int) $pair->user_id, (int) $pair->package_id, $ids);
+                }
+            }
+        });
+
+        ActivityLogger::log(
+            module: 'transaction',
+            action: 'payment_bulk_deleted',
+            description: 'Menghapus massal ' . count($deletedInvoices) . ' transaksi dari antrean verifikasi QRIS.',
+            subjectType: 'transactions',
+            subjectId: null,
+            metadata: [
+                'deleted_count' => count($deletedInvoices),
+                'invoices'      => array_slice($deletedInvoices, 0, 25),
+                'revoke_access' => $revokeAccess,
+            ]
+        );
+
+        return back()->with('success', count($deletedInvoices) . ' transaksi berhasil dihapus permanen dari antrean.');
+    }
+
+    /**
+     * Aktivasi Manual Akun Peserta — Mendukung Single User maupun Bulk Multi-User untuk 1 Paket
      */
     public function manualActivate(Request $request)
     {
         $this->authorizeAdmin();
 
         $validated = $request->validate([
-            'user_id'            => 'required|integer|exists:users,id',
+            'user_id'            => 'nullable|integer|exists:users,id',
+            'user_ids'           => 'nullable|array',
+            'user_ids.*'         => 'integer|exists:users,id',
+            'bulk_emails'        => 'nullable|string',
             'package_id'         => 'required|integer|exists:packages,id',
             'total_amount'       => 'required|integer|min:0',
             'active_period_days' => 'nullable|integer|min:1',
             'payment_method'     => 'nullable|string|max:50',
+            'duplicate_mode'     => 'nullable|in:extend,skip',
         ], [
-            'user_id.required'      => 'Silakan pilih akun peserta.',
             'package_id.required'   => 'Silakan pilih paket belajar.',
-            'total_amount.required' => 'Nominal pembayaran wajib diisi.',
+            'total_amount.required' => 'Nominal pembayaran per peserta wajib diisi.',
         ]);
 
-        $pkg         = DB::table('packages')->where('id', $validated['package_id'])->first();
-        $days        = (int) ($validated['active_period_days'] ?? ($pkg ? $pkg->active_period_days : 365));
-        $invoiceCode = 'INV-MAN-' . date('Ymd') . '-' . strtoupper(Str::random(4));
-        $method      = $validated['payment_method'] ?: 'QRIS (Manual WA)';
-        $trxId       = null;
+        // Kumpulkan seluruh target user dari checklist (user_ids[]), single user_id, dan/atau tempel email (bulk_emails)
+        $targetUserIds = collect($validated['user_ids'] ?? [])
+            ->when(!empty($validated['user_id']), fn ($c) => $c->push((int) $validated['user_id']))
+            ->map(fn ($id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values();
 
-        DB::transaction(function () use ($validated, $days, $invoiceCode, $method, &$trxId) {
-            $trxId = DB::table('transactions')->insertGetId([
-                'user_id'        => (int) $validated['user_id'],
-                'package_id'     => (int) $validated['package_id'],
-                'invoice_code'   => $invoiceCode,
-                'total_amount'   => (int) $validated['total_amount'],
-                'payment_status' => 'paid',
-                'payment_method' => $method,
-                'paid_at'        => now(),
-                'created_at'     => now(),
-                'updated_at'     => now(),
-            ]);
+        $unmatchedEmails = [];
+        if (!empty($validated['bulk_emails'])) {
+            $parsedEmails = collect(preg_split('/[\r\n,;\s]+/', (string) $validated['bulk_emails']))
+                ->map(fn ($e) => strtolower(trim($e)))
+                ->filter(fn ($e) => $e !== '' && filter_var($e, FILTER_VALIDATE_EMAIL))
+                ->unique()
+                ->values();
 
-            $this->grantOrExtendAccess(
-                (int) $validated['user_id'],
-                (int) $validated['package_id'],
-                $days
-            );
+            if ($parsedEmails->isNotEmpty()) {
+                $matchedUsers = DB::table('users')
+                    ->whereIn(DB::raw('LOWER(email)'), $parsedEmails->all())
+                    ->get(['id', 'email']);
+
+                $matchedEmailSet = $matchedUsers->pluck('email')->map(fn ($e) => strtolower($e))->all();
+                $unmatchedEmails = $parsedEmails->reject(fn ($e) => in_array($e, $matchedEmailSet, true))->values()->all();
+
+                $targetUserIds = $targetUserIds
+                    ->merge($matchedUsers->pluck('id')->map(fn ($id) => (int) $id))
+                    ->unique()
+                    ->values();
+            }
+        }
+
+        if ($targetUserIds->isEmpty()) {
+            return back()->with('error', 'Pilih minimal 1 akun peserta (melalui daftar pilihan atau tempel email yang terdaftar).');
+        }
+
+        $pkg           = DB::table('packages')->where('id', $validated['package_id'])->first();
+        $days          = (int) ($validated['active_period_days'] ?? ($pkg ? $pkg->active_period_days : 365));
+        $method        = $validated['payment_method'] ?: 'QRIS (Manual WA)';
+        $duplicateMode = $validated['duplicate_mode'] ?? 'extend';
+        $amountPerUser = (int) $validated['total_amount'];
+
+        // Cek user yang saat ini sudah memiliki paket aktif tersebut (jika mode = skip)
+        $currentlyActiveUserIds = [];
+        if ($duplicateMode === 'skip') {
+            $currentlyActiveUserIds = DB::table('user_accesses')
+                ->where('package_id', (int) $validated['package_id'])
+                ->whereIn('user_id', $targetUserIds->all())
+                ->where('expires_at', '>', now())
+                ->pluck('user_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+        }
+
+        $createdInvoices = [];
+        $skippedCount    = 0;
+        $createdTrxIds   = [];
+
+        DB::transaction(function () use (
+            $targetUserIds,
+            $currentlyActiveUserIds,
+            $validated,
+            $days,
+            $method,
+            $amountPerUser,
+            &$createdInvoices,
+            &$skippedCount,
+            &$createdTrxIds
+        ) {
+            foreach ($targetUserIds as $uid) {
+                if (in_array($uid, $currentlyActiveUserIds, true)) {
+                    $skippedCount++;
+                    continue;
+                }
+
+                $invoiceCode = 'INV-MAN-' . date('Ymd') . '-' . strtoupper(Str::random(5));
+
+                $trxId = DB::table('transactions')->insertGetId([
+                    'user_id'        => $uid,
+                    'package_id'     => (int) $validated['package_id'],
+                    'invoice_code'   => $invoiceCode,
+                    'total_amount'   => $amountPerUser,
+                    'payment_status' => 'paid',
+                    'payment_method' => $method,
+                    'paid_at'        => now(),
+                    'created_at'     => now(),
+                    'updated_at'     => now(),
+                ]);
+
+                $this->grantOrExtendAccess($uid, (int) $validated['package_id'], $days);
+
+                $createdInvoices[] = $invoiceCode;
+                $createdTrxIds[]   = (int) $trxId;
+            }
         });
+
+        $activatedCount = count($createdInvoices);
+
+        if ($activatedCount === 0) {
+            return back()->with('error', "Tidak ada peserta yang diaktivasi ({$skippedCount} peserta dilewati karena paket tersebut sudah aktif).");
+        }
 
         ActivityLogger::log(
             module: 'transaction',
-            action: 'payment_manual_activated',
-            description: "Aktivasi manual paket #{$validated['package_id']} untuk User #{$validated['user_id']} ({$invoiceCode}, {$days} hari).",
+            action: $activatedCount > 1 ? 'payment_bulk_manual_activated' : 'payment_manual_activated',
+            description: $activatedCount > 1
+                ? "Aktivasi manual massal paket {$pkg->name} untuk {$activatedCount} peserta ({$days} hari, Rp" . number_format($amountPerUser, 0, ',', '.') . "/peserta)."
+                : "Aktivasi manual paket #{$validated['package_id']} untuk User #{$targetUserIds->first()} ({$createdInvoices[0]}, {$days} hari).",
             subjectType: 'transactions',
-            subjectId: $trxId ? (int) $trxId : null,
+            subjectId: $activatedCount === 1 ? $createdTrxIds[0] : null,
             metadata: [
-                'invoice_code'   => $invoiceCode,
-                'target_user_id' => (int) $validated['user_id'],
-                'package_id'     => (int) $validated['package_id'],
-                'total_amount'   => (int) $validated['total_amount'],
-                'payment_method' => $method,
-                'active_days'    => $days,
+                'activated_count'  => $activatedCount,
+                'skipped_count'    => $skippedCount,
+                'unmatched_emails' => $unmatchedEmails,
+                'target_user_ids'  => $targetUserIds->all(),
+                'invoices'         => array_slice($createdInvoices, 0, 25),
+                'package_id'       => (int) $validated['package_id'],
+                'amount_per_user'  => $amountPerUser,
+                'total_revenue'    => $amountPerUser * $activatedCount,
+                'payment_method'   => $method,
+                'active_days'      => $days,
             ]
         );
 
-        return back()->with('success', "Aktivasi manual berhasil! Invoice {$invoiceCode} tercatat LUNAS & paket peserta aktif {$days} hari.");
+        $msgParts = [];
+        if ($activatedCount === 1) {
+            $msgParts[] = "Aktivasi manual berhasil! Invoice {$createdInvoices[0]} tercatat LUNAS & paket aktif {$days} hari.";
+        } else {
+            $msgParts[] = "Aktivasi massal berhasil! {$activatedCount} peserta telah diaktifkan pada paket \"{$pkg->name}\" ({$days} hari).";
+        }
+        if ($skippedCount > 0) {
+            $msgParts[] = "{$skippedCount} peserta dilewati karena paket sudah aktif.";
+        }
+        if (!empty($unmatchedEmails)) {
+            $msgParts[] = count($unmatchedEmails) . ' email tidak ditemukan di database.';
+        }
+
+        return back()->with('success', implode(' ', $msgParts));
     }
 }

@@ -29,6 +29,44 @@ class DashboardController extends Controller
     }
 
     /**
+     * Normalisasi URL gambar (soal, opsi, pembahasan) agar link Google Drive
+     * (/file/d/.../view) maupun path lokal bisa langsung tampil di tag <img>.
+     */
+    private function normalizeImageUrl(?string $url): ?string
+    {
+        if (empty($url)) {
+            return null;
+        }
+
+        $url = trim($url);
+
+        // Konversi berbagai format link Google Drive ke endpoint thumbnail resolusi tinggi
+        if (preg_match('/(?:drive\.google\.com|docs\.google\.com|lh3\.googleusercontent\.com)/i', $url)) {
+            $fileId = null;
+
+            if (preg_match('/\/file\/d\/([a-zA-Z0-9_-]+)/', $url, $m)) {
+                $fileId = $m[1];
+            } elseif (preg_match('/\/d\/([a-zA-Z0-9_-]+)/', $url, $m)) {
+                $fileId = $m[1];
+            } elseif (preg_match('/[?&]id=([a-zA-Z0-9_-]+)/', $url, $m)) {
+                $fileId = $m[1];
+            }
+
+            if ($fileId) {
+                return "https://drive.google.com/thumbnail?id={$fileId}&sz=w1600";
+            }
+        }
+
+        // Jika URL eksternal penuh (http/https) atau base64 data URI
+        if (preg_match('/^(https?:\/\/|data:image\/)/i', $url)) {
+            return $url;
+        }
+
+        // Jika path lokal (misal: storage/discussions/pembahasan1.png)
+        return asset(ltrim($url, '/'));
+    }
+
+    /**
      * Ambil daftar paket aktif yang dimiliki user dari tabel user_accesses
      */
     private function getActiveUserPackages($userId)
@@ -76,10 +114,32 @@ class DashboardController extends Controller
         return DB::table('package_items')
             ->join('tryouts', 'package_items.item_id', '=', 'tryouts.id')
             ->whereIn('package_items.package_id', $packageIds)
-            ->where('package_items.item_type', 'tryout')
+            ->whereIn('package_items.item_type', ['tryout', 'App\\Models\\Tryout'])
             ->where('tryouts.is_active', 1)
             ->distinct()
             ->pluck('tryouts.id')
+            ->toArray();
+    }
+
+    /**
+     * Ambil daftar ID materi (video/pdf/text) yang termasuk di paket aktif milik user
+     */
+    private function getAccessibleMaterialIds($userId): array
+    {
+        $packageIds = $this->getActiveUserPackages($userId)
+            ->pluck('package_id')
+            ->toArray();
+
+        if (empty($packageIds)) {
+            return [];
+        }
+
+        return DB::table('package_items')
+            ->whereIn('package_id', $packageIds)
+            ->whereIn('item_type', ['material', 'video', 'pdf', 'text', 'App\\Models\\Material'])
+            ->distinct()
+            ->pluck('item_id')
+            ->map(fn ($id) => (int) $id)
             ->toArray();
     }
 
@@ -417,6 +477,21 @@ class DashboardController extends Controller
 
         $data = $this->getFrameData($user);
 
+        // Nilai default statistik agar view tidak pernah error Undefined variable $tryoutStats
+        $defaultTryoutStats = [
+            'total_packages'  => 0,
+            'total_tryouts'   => 0,
+            'completed'       => 0,
+            'completed_count' => 0,
+            'remaining'       => 0,
+            'remaining_count' => 0,
+            'total_attempts'  => 0,
+            'best_score'      => 0,
+            'highest_score'   => 0,
+            'avg_score'       => 0,
+            'passed_count'    => 0,
+        ];
+
         // 1. Ambil paket aktif milik user
         $ownedPackages = $this->getActiveUserPackages($user->id);
         $packageIds    = $ownedPackages->pluck('package_id')->toArray();
@@ -426,6 +501,7 @@ class DashboardController extends Controller
             $data['tryouts']                = collect();
             $data['tryoutTypes']            = collect();
             $data['totalAccessibleTryouts'] = 0;
+            $data['tryoutStats']            = $defaultTryoutStats;
 
             return view('dashboard.pages.tryouts', $data);
         }
@@ -434,7 +510,7 @@ class DashboardController extends Controller
         $packageTryoutRows = DB::table('package_items')
             ->join('tryouts', 'package_items.item_id', '=', 'tryouts.id')
             ->whereIn('package_items.package_id', $packageIds)
-            ->where('package_items.item_type', 'tryout')
+            ->whereIn('package_items.item_type', ['tryout', 'App\\Models\\Tryout'])
             ->where('tryouts.is_active', 1)
             ->select(
                 'package_items.package_id',
@@ -465,6 +541,7 @@ class DashboardController extends Controller
             $to->best_score          = $finishedAttempts->isNotEmpty()
                 ? (int) $finishedAttempts->max('total_score')
                 : (int) ($userAttempts->max('total_score') ?? 0);
+            $to->is_passed           = $finishedAttempts->contains(fn ($att) => (bool) ($att->is_passed ?? false));
             $to->latest_attempt_id   = optional($finishedAttempts->first())->id;
 
             return $to;
@@ -481,12 +558,30 @@ class DashboardController extends Controller
             return $pkg;
         });
 
-        $uniqueTryouts = $packageTryoutRows->unique('id')->values();
+        $uniqueTryouts    = $packageTryoutRows->unique('id')->values();
+        $completedTryouts = $uniqueTryouts->filter(fn ($to) => (int) ($to->user_attempts_count ?? 0) > 0);
+        $totalAttempts    = (int) $uniqueTryouts->sum(fn ($to) => (int) ($to->user_attempts_count ?? 0));
+        $highestScore     = $completedTryouts->isNotEmpty() ? (int) $completedTryouts->max('best_score') : 0;
+        $avgScore         = $completedTryouts->isNotEmpty() ? (int) round($completedTryouts->avg('best_score')) : 0;
+        $passedCount      = $uniqueTryouts->where('is_passed', true)->count();
 
         $data['purchasedPackages']      = $purchasedPackages;
         $data['tryouts']                = $uniqueTryouts;
         $data['tryoutTypes']            = $uniqueTryouts->pluck('type')->filter()->unique()->values();
         $data['totalAccessibleTryouts'] = $uniqueTryouts->count();
+        $data['tryoutStats']            = [
+            'total_packages'  => $purchasedPackages->count(),
+            'total_tryouts'   => $uniqueTryouts->count(),
+            'completed'       => $completedTryouts->count(),
+            'completed_count' => $completedTryouts->count(),
+            'remaining'       => max(0, $uniqueTryouts->count() - $completedTryouts->count()),
+            'remaining_count' => max(0, $uniqueTryouts->count() - $completedTryouts->count()),
+            'total_attempts'  => $totalAttempts,
+            'best_score'      => $highestScore,
+            'highest_score'   => $highestScore,
+            'avg_score'       => $avgScore,
+            'passed_count'    => $passedCount,
+        ];
 
         return view('dashboard.pages.tryouts', $data);
     }
@@ -679,7 +774,7 @@ class DashboardController extends Controller
 
     /**
      * Endpoint JSON terproteksi untuk memuat sumber video/PDF saat tombol diklik
-     * (URL asli tidak pernah dicetak di HTML halaman katalog)
+     * (URL asli tidak pernah dicetak di HTML halaman katalog maupun halaman analisis)
      */
     public function materialAccess($id)
     {
@@ -691,6 +786,7 @@ class DashboardController extends Controller
         $material = DB::table('materials')
             ->leftJoin('topics', 'materials.topic_id', '=', 'topics.id')
             ->leftJoin('subjects', 'topics.subject_id', '=', 'subjects.id')
+            ->leftJoin('users as instructors', 'materials.instructor_id', '=', 'instructors.id')
             ->leftJoin('user_material_progress', function ($join) use ($user) {
                 $join->on('materials.id', '=', 'user_material_progress.material_id')
                     ->where('user_material_progress.user_id', '=', $user->id);
@@ -700,6 +796,8 @@ class DashboardController extends Controller
                 'materials.*',
                 'topics.name as topic_name',
                 'subjects.name as subject_name',
+                'subjects.code as subject_code',
+                'instructors.name as instructor_name',
                 'user_material_progress.last_watched_second',
                 'user_material_progress.is_completed'
             )
@@ -738,10 +836,19 @@ class DashboardController extends Controller
         $mode   = 'video_file';
         $src    = route('dashboard.materials.stream', $material->id);
 
-        if ($type === 'pdf' || str_ends_with(strtolower(parse_url($rawUrl, PHP_URL_PATH) ?? ''), '.pdf')) {
-            if (preg_match('/drive\.google\.com\/file\/d\/([^\/]+)/i', $rawUrl, $m)) {
+        // Deteksi ID Google Drive dari berbagai format link (/file/d/..., /d/..., ?id=...)
+        $driveFileId = null;
+        if (preg_match('/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=)([a-zA-Z0-9_-]+)/i', $rawUrl, $mDrive)) {
+            $driveFileId = $mDrive[1];
+        }
+
+        if (preg_match('/docs\.google\.com\/(document|presentation|spreadsheets)\/d\/([a-zA-Z0-9_-]+)/i', $rawUrl, $mDoc)) {
+            $mode = 'gdrive';
+            $src  = 'https://docs.google.com/' . $mDoc[1] . '/d/' . $mDoc[2] . '/preview';
+        } elseif ($type === 'pdf' || str_ends_with(strtolower(parse_url($rawUrl, PHP_URL_PATH) ?? ''), '.pdf')) {
+            if ($driveFileId) {
                 $mode = 'gdrive';
-                $src  = 'https://drive.google.com/file/d/' . $m[1] . '/preview';
+                $src  = 'https://drive.google.com/file/d/' . $driveFileId . '/preview';
             } else {
                 $mode = 'pdf';
                 $src  = route('dashboard.materials.stream', $material->id);
@@ -752,20 +859,24 @@ class DashboardController extends Controller
         } elseif (preg_match('/vimeo\.com\/(?:video\/)?(\d+)/i', $rawUrl, $m)) {
             $mode = 'vimeo';
             $src  = 'https://player.vimeo.com/video/' . $m[1] . '?dnt=1&title=0&byline=0&portrait=0';
-        } elseif (preg_match('/drive\.google\.com\/file\/d\/([^\/]+)/i', $rawUrl, $m)) {
+        } elseif ($driveFileId) {
             $mode = 'gdrive';
-            $src  = 'https://drive.google.com/file/d/' . $m[1] . '/preview';
+            $src  = 'https://drive.google.com/file/d/' . $driveFileId . '/preview';
         } elseif ($type === 'text') {
             $mode = 'text';
             $src  = $rawUrl;
         }
 
+        $category = strtoupper(trim((string) ($material->category ?: ($material->subject_code ?: ($material->subject_name ?: 'MATERI')))));
+
         return response()->json([
             'status'              => 'success',
             'id'                  => (int) $material->id,
             'title'               => $material->title,
+            'category'            => $category,
             'subject'             => $material->subject_name ?? 'Materi',
-            'topic'               => $material->topic_name ?? '',
+            'topic'               => $material->sub_chapter ?: ($material->topic_name ?? ''),
+            'instructor'          => $material->instructor_name ?? 'Mentor Forecasting Academy',
             'type'                => $type,
             'mode'                => $mode,
             'src'                 => $src,
@@ -810,8 +921,8 @@ class DashboardController extends Controller
         }
 
         // 1. Cek apakah file berada di server lokal (public/ atau storage/app/public/)
-        $localPath = null;
-        $urlPath   = ltrim((string) parse_url($rawUrl, PHP_URL_PATH), '/');
+        $localPath  = null;
+        $urlPath    = ltrim((string) parse_url($rawUrl, PHP_URL_PATH), '/');
         $candidates = [
             public_path($urlPath),
             storage_path('app/public/' . preg_replace('#^storage/#', '', $urlPath)),
@@ -1443,13 +1554,17 @@ class DashboardController extends Controller
                 ->get();
         }
 
-        // 6. Ambil Semua Opsi Jawaban (A-E)
+        // 6. Ambil Semua Opsi Jawaban (A-E) + Normalisasi URL Gambar Opsi (Google Drive / Lokal)
         $questionIds       = $rawAnswers->pluck('question_id')->unique()->filter()->values();
         $optionsByQuestion = $questionIds->isNotEmpty()
             ? DB::table('question_options')
                 ->whereIn('question_id', $questionIds)
                 ->orderBy('option_label')
                 ->get()
+                ->map(function ($opt) {
+                    $opt->option_image = $this->normalizeImageUrl($opt->option_image ?? null);
+                    return $opt;
+                })
                 ->groupBy('question_id')
             : collect();
 
@@ -1459,6 +1574,10 @@ class DashboardController extends Controller
             $maxWeight      = (int) ($options->max('score_weight') ?? 5);
             $correctOption  = $options->sortByDesc('score_weight')->first();
             $selectedOption = $options->firstWhere('id', $row->selected_option_id);
+
+            // Normalisasi URL gambar soal & gambar pembahasan (termasuk link Google Drive)
+            $row->question_image   = $this->normalizeImageUrl($row->question_image ?? null);
+            $row->discussion_image = $this->normalizeImageUrl($row->discussion_image ?? null);
 
             $category     = $row->ans_category ?: ($row->q_category ?: ($row->subject_code ?: 'TIU'));
             $idealSeconds = (int) ($row->ideal_time_seconds ?: 54);
@@ -1604,41 +1723,156 @@ class DashboardController extends Controller
             'lemah_count'        => $attemptTopics->where('status_label', 'Lemah')->count(),
         ];
 
-        // 11. Rekomendasi Video Materi
-        $weakTopicIds              = $attemptTopics->whereIn('status_label', ['Lemah', 'Cukup'])->pluck('topic_id')->filter();
-        $recommendedMaterialsQuery = DB::table('materials as m')
-            ->join('topics as top', 'top.id', '=', 'm.topic_id')
-            ->join('subjects as sub', 'sub.id', '=', 'top.subject_id')
-            ->leftJoin('users as u', 'u.id', '=', 'm.instructor_id')
-            ->select(
-                'm.*',
-                'top.name as topic_name',
-                'sub.name as subject_name',
-                'u.name as instructor_name'
-            );
+        // 11. Rekomendasi Video & Modul Penguatan (Terproteksi — Tanpa Mencetak content_url ke Blade)
+        $accessibleMaterialIds = $this->getAccessibleMaterialIds($user->id);
+        $weakTopicIds          = $attemptTopics
+            ->whereIn('status_label', ['Lemah', 'Cukup'])
+            ->pluck('topic_id')
+            ->filter()
+            ->unique()
+            ->values();
+        $weakCategories        = $attemptTopics
+            ->whereIn('status_label', ['Lemah', 'Cukup'])
+            ->pluck('category')
+            ->filter()
+            ->unique()
+            ->values();
 
+        $buildMaterialQuery = function () use ($user) {
+            return DB::table('materials as m')
+                ->join('topics as top', 'top.id', '=', 'm.topic_id')
+                ->join('subjects as sub', 'sub.id', '=', 'top.subject_id')
+                ->leftJoin('users as u', 'u.id', '=', 'm.instructor_id')
+                ->leftJoin('user_material_progress as ump', function ($join) use ($user) {
+                    $join->on('m.id', '=', 'ump.material_id')
+                        ->where('ump.user_id', '=', $user->id);
+                })
+                ->select(
+                    'm.id',
+                    'm.topic_id',
+                    'm.instructor_id',
+                    'm.category',
+                    'm.chapter',
+                    'm.sub_chapter',
+                    'm.title',
+                    'm.type',
+                    'm.duration',
+                    'm.is_free_preview',
+                    'top.name as topic_name',
+                    'sub.name as subject_name',
+                    'sub.code as subject_code',
+                    'u.name as instructor_name',
+                    'ump.is_completed',
+                    'ump.last_watched_second'
+                );
+        };
+
+        $applyAccessFilter = function ($query) use ($user, $accessibleMaterialIds) {
+            if (($user->role ?? null) === 'admin') {
+                return $query;
+            }
+            return $query->where(function ($q) use ($accessibleMaterialIds) {
+                $q->where('m.is_free_preview', 1);
+                if (!empty($accessibleMaterialIds)) {
+                    $q->orWhereIn('m.id', $accessibleMaterialIds);
+                }
+            });
+        };
+
+        // Prioritas 1: Materi (Video & Modul) yang dimiliki user sesuai sub-bab Lemah/Cukup
+        $recommendedRaw = collect();
         if ($weakTopicIds->isNotEmpty()) {
-            $recommendedMaterialsQuery->whereIn('m.topic_id', $weakTopicIds);
+            $recommendedRaw = $applyAccessFilter($buildMaterialQuery())
+                ->whereIn('m.topic_id', $weakTopicIds)
+                ->orderByRaw("FIELD(LOWER(COALESCE(m.type, 'video')), 'video', 'pdf', 'text')")
+                ->orderBy('m.id')
+                ->limit(8)
+                ->get();
         }
 
-        $recommendedMaterials = $recommendedMaterialsQuery->limit(4)->get();
+        // Prioritas 2: Fallback ke kategori Lemah/Cukup yang dapat diakses user
+        if ($recommendedRaw->isEmpty() && $weakCategories->isNotEmpty()) {
+            $recommendedRaw = $applyAccessFilter($buildMaterialQuery())
+                ->where(function ($q) use ($weakCategories) {
+                    $q->whereIn(DB::raw('UPPER(COALESCE(m.category, ""))'), $weakCategories->all())
+                        ->orWhereIn(DB::raw('UPPER(COALESCE(sub.code, ""))'), $weakCategories->all());
+                })
+                ->orderByRaw("FIELD(LOWER(COALESCE(m.type, 'video')), 'video', 'pdf', 'text')")
+                ->orderBy('m.id')
+                ->limit(8)
+                ->get();
+        }
 
-        return view('dashboard.pages.analysis', array_merge($frameData, compact(
-            'attempt',
-            'ownedTryoutGroups',
-            'ownedTryoutsCount',
-            'currentTryoutAttempts',
-            'attemptHistorySummary',
-            'switcherData',
-            'attemptMetrics',
-            'categoryBreakdown',
-            'attemptTopics',
-            'attemptTopicsByCategory',
-            'questionLogs',
-            'questionGroupsByCategory',
-            'questionCategories',
-            'recommendedMaterials'
-        )));
+        // Prioritas 3: Fallback ke materi yang dapat diakses user secara umum (Video & Modul)
+        if ($recommendedRaw->isEmpty()) {
+            $recommendedRaw = $applyAccessFilter($buildMaterialQuery())
+                ->orderByRaw("FIELD(LOWER(COALESCE(m.type, 'video')), 'video', 'pdf', 'text')")
+                ->orderBy('m.id')
+                ->limit(6)
+                ->get();
+        }
+
+        $recommendedMaterials = $recommendedRaw->unique('id')->values()->map(function ($mat) use ($user, $accessibleMaterialIds) {
+            $duration = max(1, (int) ($mat->duration ?? 60));
+            $watched  = (int) ($mat->last_watched_second ?? 0);
+            $type     = strtolower(trim((string) ($mat->type ?? 'video')));
+            if (!in_array($type, ['video', 'pdf', 'text'], true)) {
+                $type = 'video';
+            }
+
+            $category = strtoupper(trim((string) ($mat->category ?: ($mat->subject_code ?: ($mat->subject_name ?: 'UMUM')))));
+            $hasAccess = ($user->role ?? null) === 'admin'
+                || (bool) ($mat->is_free_preview ?? false)
+                || in_array((int) $mat->id, $accessibleMaterialIds, true);
+
+            $mat->type             = $type;
+            $mat->category         = $category;
+            $mat->category_slug    = strtolower(preg_replace('/[^a-z0-9]+/i', '', $category));
+            $mat->chapter          = $mat->chapter ?: ($mat->subject_name ?: $category);
+            $mat->sub_chapter      = $mat->sub_chapter ?: ($mat->topic_name ?: 'Sub-Bab Umum');
+            $mat->duration_minutes = (int) ceil($duration / 60);
+            $mat->is_completed     = (bool) ($mat->is_completed ?? false);
+            $mat->is_free_preview  = (bool) ($mat->is_free_preview ?? false);
+            $mat->progress_percent = $mat->is_completed ? 100 : min(99, (int) round(($watched / $duration) * 100));
+            $mat->has_access       = $hasAccess;
+            $mat->access_url       = route('dashboard.materials.access', $mat->id);
+            $mat->progress_url     = route('dashboard.materials.progress', $mat->id);
+
+            return $mat;
+        });
+
+        $recommendedSummary = [
+            'total'       => $recommendedMaterials->count(),
+            'video_count' => $recommendedMaterials->where('type', 'video')->count(),
+            'modul_count' => $recommendedMaterials->whereIn('type', ['pdf', 'text'])->count(),
+        ];
+
+        $viewerWatermark = [
+            'name'  => $user->name,
+            'email' => $user->email,
+            'uid'   => 'ID-' . str_pad((string) $user->id, 5, '0', STR_PAD_LEFT),
+        ];
+
+        return response()
+            ->view('dashboard.pages.analysis', array_merge($frameData, compact(
+                'attempt',
+                'ownedTryoutGroups',
+                'ownedTryoutsCount',
+                'currentTryoutAttempts',
+                'attemptHistorySummary',
+                'switcherData',
+                'attemptMetrics',
+                'categoryBreakdown',
+                'attemptTopics',
+                'attemptTopicsByCategory',
+                'questionLogs',
+                'questionGroupsByCategory',
+                'questionCategories',
+                'recommendedMaterials',
+                'recommendedSummary',
+                'viewerWatermark'
+            )))
+            ->withHeaders($this->materialSecurityHeaders());
     }
 
     /**

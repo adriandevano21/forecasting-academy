@@ -1,5 +1,5 @@
 /* ==========================================================================
-   HALAMAN BANK SOAL TERPUSAT + MATH FORMATTER + MODAL BULK IMPORT SPREADSHEET
+   HALAMAN BANK SOAL TERPUSAT + MATH FORMATTER + GDRIVE IMAGE PREVIEW + BULK IMPORT
    Lokasi: public/assets-dashboard/admin/css/features/questions.css
    ========================================================================== */
 
@@ -64,7 +64,7 @@
     margin-left: 1px;
 }
 
-/* Pratinjau Matematika Langsung di Modal Tambah/Edit */
+/* Pratinjau Matematika & Gambar Langsung di Modal Tambah/Edit */
 .q-live-math-box {
     margin-top: 6px;
     padding: 8px 11px;
@@ -80,13 +80,62 @@
     color: #0369a1;
     text-transform: uppercase;
     letter-spacing: 0.3px;
-    margin-bottom: 3px;
+    margin-bottom: 4px;
 }
 
 .q-lm-body {
     font-size: 13px;
     color: #0f172a;
     line-height: 1.65;
+}
+
+.q-live-img-box {
+    margin-top: 7px;
+    padding: 9px 11px;
+    border-radius: 9px;
+    background: #f8fafc;
+    border: 1px dashed #93c5fd;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+}
+
+.q-live-img-el {
+    max-width: 100%;
+    max-height: 145px;
+    border-radius: 7px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    object-fit: contain;
+}
+
+.q-live-img-err {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    color: #b45309;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    border-radius: 6px;
+    padding: 4px 8px;
+}
+
+.q-opt-live-preview {
+    padding: 4px;
+    border-radius: 6px;
+    background: #f8fafc;
+    border: 1px dashed #cbd5e1;
+    text-align: center;
+}
+
+.q-opt-live-preview img {
+    max-width: 100%;
+    max-height: 62px;
+    border-radius: 4px;
+    object-fit: contain;
+    display: block;
+    margin: 0 auto;
 }
 
 /* ==========================================================================
@@ -201,7 +250,7 @@
 }
 
 /* ==========================================================================
-   3. FILTER CARD & TOOLBAR KONTROL (ANTI-DEFAULT BROWSER BUTTON)
+   3. FILTER CARD & TOOLBAR KONTROL
    ========================================================================== */
 .q-filter-card {
     border-radius: 14px;
@@ -351,7 +400,6 @@
     transform: translateY(-1px);
 }
 
-/* Fallback jika .btn-outline-soft dipakai di luar toolbar */
 .btn-outline-soft {
     background: #ffffff;
     color: #334155;
@@ -507,7 +555,6 @@
     box-shadow: 0 6px 18px rgba(37, 99, 235, 0.08);
 }
 
-/* Aksen Warna Kategori di Sisi Kiri Kartu */
 .q-item-card.cat-edge-twk      { border-left-color: #2563eb; }
 .q-item-card.cat-edge-tiu      { border-left-color: #0ea5e9; }
 .q-item-card.cat-edge-tkp      { border-left-color: #10b981; }
@@ -693,7 +740,6 @@
     gap: 7px;
 }
 
-/* Jika semua opsi pendek (angka/pecahan/huruf), tampil 2 kolom rapi */
 .q-options-list.is-grid-2 {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -702,7 +748,7 @@
 
 .q-opt-row {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 9px;
     padding: 7px 10px;
     border-radius: 9px;
@@ -753,10 +799,41 @@
     color: #ffffff;
 }
 
-.q-opt-txt {
+.q-opt-content {
     flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.q-opt-txt {
     line-height: 1.45;
     word-break: break-word;
+}
+
+.q-opt-img-inline {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.adm-thumb-opt {
+    max-width: 110px;
+    max-height: 64px;
+    object-fit: contain;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    padding: 2px;
+    cursor: zoom-in;
+    transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.adm-thumb-opt:hover {
+    border-color: #2563eb;
+    transform: scale(1.03);
 }
 
 .q-opt-right {
@@ -900,20 +977,77 @@
     display: none;
 }
 
-/* Media & Modal Soal Satuan */
+/* Media, Thumbnail Gambar Soal/Pembahasan & Zoom Preview */
 .img-preview-row {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-top: 5px;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+    padding: 7px 9px;
+    border-radius: 9px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
 }
 
 .adm-thumb {
-    width: 44px;
-    height: 30px;
-    object-fit: cover;
-    border-radius: 5px;
+    max-width: 140px;
+    max-height: 82px;
+    min-width: 56px;
+    min-height: 40px;
+    object-fit: contain;
+    border-radius: 6px;
     border: 1px solid #cbd5e1;
+    background: #ffffff;
+    padding: 2px;
+    cursor: zoom-in;
+    transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.adm-thumb:hover {
+    border-color: #2563eb;
+    transform: scale(1.03);
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.14);
+}
+
+.img-preview-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.img-preview-hint {
+    font-size: 11px;
+    color: #64748b;
+    font-weight: 600;
+}
+
+.q-img-broken-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #92400e;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    border-radius: 6px;
+    padding: 3px 8px;
+}
+
+.q-zoom-stage {
+    text-align: center;
+    padding: 8px 4px;
+}
+
+.q-zoom-stage img {
+    max-width: 100%;
+    max-height: 68vh;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    object-fit: contain;
 }
 
 .link-mini {
@@ -921,6 +1055,10 @@
     color: var(--primary, #2563eb);
     text-decoration: none;
     font-weight: 700;
+}
+
+.link-mini:hover {
+    text-decoration: underline;
 }
 
 .options-builder {

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   BANK SOAL TERPUSAT + GDRIVE IMAGE LOADER + MATH FORMATTER + ACCORDION + IMPORT SPREADSHEET 15 KOLOM
+   BANK SOAL TERPUSAT + SELECT2 + HAPUS MASSAL + GDRIVE IMAGE + MATH + IMPORT 17 KOLOM
    Lokasi: public/assets-dashboard/admin/js/features/questions.js
    ========================================================================== */
 
@@ -9,8 +9,17 @@
     let expandedRowUid = null;
 
     /* ----------------------------------------------------------------------
-       0. HELPER ESCAPE HTML, GOOGLE DRIVE IMAGE LOADER & MATH FORMATTER
+       0. HELPER NULLABLE ("-" -> null), ESCAPE HTML, SELECT2, GDRIVE & MATH
        ---------------------------------------------------------------------- */
+    function normalizeNullable(val) {
+        if (val === null || val === undefined) return null;
+        const trimmed = String(val).trim();
+        if (trimmed === '' || trimmed === '-' || trimmed === '–' || trimmed === '—') {
+            return null;
+        }
+        return trimmed;
+    }
+
     function escBulk(str) {
         return String(str ?? '')
             .replace(/&/g, '&amp;')
@@ -21,11 +30,58 @@
     }
 
     /**
+     * Inisialisasi Select2 pada seluruh dropdown halaman filter maupun dalam modal SweetAlert2.
+     */
+    function initSelect2Fields(root = document, dropdownParentEl = null) {
+        if (typeof window.jQuery === 'undefined' || !window.jQuery.fn || !window.jQuery.fn.select2) {
+            return;
+        }
+
+        const $ = window.jQuery;
+        const selector = dropdownParentEl ? 'select.js-select2-modal' : 'select.js-select2';
+        const selects = root.querySelectorAll(selector);
+
+        selects.forEach((sel) => {
+            const $sel = $(sel);
+            if ($sel.hasClass('select2-hidden-accessible')) {
+                $sel.select2('destroy');
+            }
+
+            const minSearchAttr = sel.getAttribute('data-minimum-results-for-search');
+            const options = {
+                width: '100%',
+                placeholder: sel.getAttribute('data-placeholder') || '',
+                language: {
+                    noResults: () => 'Data tidak ditemukan'
+                }
+            };
+
+            if (minSearchAttr === 'Infinity') {
+                options.minimumResultsForSearch = Infinity;
+            }
+
+            if (dropdownParentEl) {
+                options.dropdownParent = $(dropdownParentEl);
+            }
+
+            $sel.select2(options);
+
+            // Auto-submit khusus dropdown filter halaman utama
+            if (!dropdownParentEl && sel.getAttribute('data-auto-submit') === '1') {
+                $sel.off('change.qFilter').on('change.qFilter', () => {
+                    const form = sel.closest('form');
+                    if (form) form.submit();
+                });
+            }
+        });
+    }
+
+    /**
      * Ekstrak File ID dari berbagai format URL Google Drive.
      */
     function extractGoogleDriveFileId(rawUrl) {
-        if (!rawUrl || typeof rawUrl !== 'string') return null;
-        const url = rawUrl.trim();
+        const url = normalizeNullable(rawUrl);
+        if (!url) return null;
         if (!/(drive\.google\.com|docs\.google\.com|lh3\.googleusercontent\.com)/i.test(url)) {
             return null;
         }
@@ -47,10 +103,10 @@
      * Daftar kandidat URL gambar dengan fallback berlapis khusus Google Drive.
      */
     function buildImageCandidates(rawUrl) {
-        if (!rawUrl) return [];
-        const cleanUrl = String(rawUrl).trim();
-        const driveId = extractGoogleDriveFileId(cleanUrl);
+        const cleanUrl = normalizeNullable(rawUrl);
+        if (!cleanUrl) return [];
 
+        const driveId = extractGoogleDriveFileId(cleanUrl);
         if (driveId) {
             return [
                 `https://drive.google.com/thumbnail?id=${driveId}&sz=w1600`,
@@ -119,8 +175,11 @@
             if (img.dataset.imgHydrated === '1') return;
             img.dataset.imgHydrated = '1';
 
-            const rawSrc = (img.getAttribute('data-raw-src') || img.getAttribute('src') || '').trim();
-            if (!rawSrc) return;
+            const rawSrc = normalizeNullable(img.getAttribute('data-raw-src') || img.getAttribute('src'));
+            if (!rawSrc) {
+                img.style.display = 'none';
+                return;
+            }
 
             img.dataset.rawSrc = rawSrc;
             const driveId = extractGoogleDriveFileId(rawSrc);
@@ -133,7 +192,7 @@
             if (img.complete && img.naturalWidth > 0) {
                 img.referrerPolicy = 'no-referrer';
                 img.dataset.imgFailed = '0';
-            } else if (driveId || (img.complete && img.naturalWidth === 0)) {
+            } else if (driveId || (img.complete && img.naturalWidth === 0) || !img.getAttribute('src')) {
                 loadImageWithFallback(img, rawSrc, {
                     onLoaded: removeBroken,
                     onAllFailed: () => markBrokenThumb(img)
@@ -186,7 +245,7 @@
     }
 
     /**
-     * Live preview gambar di dalam Modal Tambah/Edit Soal (mendukung link Google Drive).
+     * Live preview gambar di dalam Modal Tambah/Edit Soal (otomatis abaikan isian "-").
      */
     function bindLiveImagePreview(inputEl, previewBoxEl) {
         if (!inputEl || !previewBoxEl) return;
@@ -197,7 +256,7 @@
         let debounceTimer = null;
 
         const update = () => {
-            const val = (inputEl.value || '').trim();
+            const val = normalizeNullable(inputEl.value);
             if (!val) {
                 previewBoxEl.hidden = true;
                 imgEl.onerror = null;
@@ -247,30 +306,25 @@
             return key;
         };
 
-        // 1. Lindungi URL, tanggal (dd/mm/yyyy), & deret angka 3 bagian (1/2/3)
         html = html.replace(/https?:\/\/[^\s<]+/gi, protect);
         html = html.replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g, protect);
         html = html.replace(/\b\d+\/\d+\/\d+\b/g, protect);
 
-        // 2. Pecahan Campuran (contoh: 1 1/2, 12 3/4, 12 1/2%)
         html = html.replace(
             /(^|[\s(+\-−–*×÷=:,;\[])(\d{1,3})\s+(\d+)\/(\d+)(?=[\s)+\-−–*×÷=.,;:!?\]%]|$)/g,
             '$1<span class="mf-mixed"><span class="mf-whole">$2</span><span class="mf-frac"><span class="mf-num">$3</span><span class="mf-den">$4</span></span></span>'
         );
 
-        // 3. Pecahan Biasa (contoh: 3/4, 2/5, -1/5, (2/3))
         html = html.replace(
             /(^|[\s(+\-−–*×÷=:,;\[])(\d+)\/(\d+)(?=[\s)+\-−–*×÷=.,;:!?\]%]|$)/g,
             '$1<span class="mf-frac"><span class="mf-num">$2</span><span class="mf-den">$3</span></span>'
         );
 
-        // 4. Pangkat sederhana (contoh: 2^3, x^2, (a+b)^2)
         html = html.replace(
             /([a-zA-Z0-9)])\^(-?\d+)/g,
             '$1<sup class="mf-sup">$2</sup>'
         );
 
-        // 5. Kembalikan token yang dilindungi & ubah baris baru menjadi <br>
         html = html.replace(/__MF_TOKEN_(\d+)__/g, (_, i) => tokens[Number(i)] || '');
         html = html.replace(/\r\n|\r|\n/g, '<br>');
 
@@ -291,17 +345,16 @@
     }
 
     document.addEventListener('DOMContentLoaded', () => {
-        // Render seluruh pecahan matematis & hidrasi gambar Google Drive di Bank Soal
+        initSelect2Fields(document, null);
         renderMathElements(document);
         hydrateQuestionImages(document);
+        bindBulkSelectionEvents();
 
-        // Aktifkan pencarian instan
         const searchInput = document.getElementById('q-live-search');
         if (searchInput) {
             searchInput.addEventListener('input', filterQuestionsLive);
         }
 
-        // Pulihkan preferensi mode tampilan (Lengkap / Ringkas) dengan aman
         let savedDensity = 'full';
         try {
             savedDensity = localStorage.getItem('fa_questions_density') || 'full';
@@ -321,7 +374,7 @@
         if (container) {
             container.classList.toggle('is-compact', mode === 'compact');
         }
-        document.querySelectorAll('.q-dens-btn').forEach(b => {
+        document.querySelectorAll('.q-dens-btn').forEach((b) => {
             b.classList.toggle('is-active', b.dataset.density === mode);
         });
         if (btnEl) btnEl.classList.add('is-active');
@@ -336,7 +389,7 @@
     }
 
     function toggleAllQuestionGroups(open) {
-        document.querySelectorAll('.q-group-card').forEach(card => {
+        document.querySelectorAll('.q-group-card').forEach((card) => {
             card.classList.toggle('is-open', Boolean(open));
         });
     }
@@ -347,16 +400,16 @@
         const counter = document.getElementById('q-search-counter');
         let visibleCount = 0;
 
-        cards.forEach(card => {
+        cards.forEach((card) => {
             const hay = card.getAttribute('data-search') || '';
             const match = !query || hay.includes(query);
             card.style.display = match ? '' : 'none';
             if (match) visibleCount++;
         });
 
-        document.querySelectorAll('.q-group-card').forEach(group => {
+        document.querySelectorAll('.q-group-card').forEach((group) => {
             const hasVisible = Array.from(group.querySelectorAll('.q-item-card'))
-                .some(c => c.style.display !== 'none');
+                .some((c) => c.style.display !== 'none');
             group.style.display = hasVisible ? '' : 'none';
             if (query && hasVisible) group.classList.add('is-open');
         });
@@ -364,10 +417,159 @@
         if (counter) {
             counter.textContent = query ? `${visibleCount} cocok` : '';
         }
+
+        syncSelectionUI();
     }
 
     /* ----------------------------------------------------------------------
-       2. MODAL TAMBAH / EDIT SOAL SATUAN + LIVE MATH & LIVE IMAGE PREVIEW
+       2. PILIH BANYAK SOAL (PILIH SEMUA / PER GRUP) & HAPUS MASSAL
+       ---------------------------------------------------------------------- */
+    function getVisibleItemCheckboxes(root = document) {
+        return Array.from(root.querySelectorAll('.q-item-card'))
+            .filter((card) => card.style.display !== 'none')
+            .map((card) => card.querySelector('.q-item-chk'))
+            .filter(Boolean);
+    }
+
+    function getAllCheckedIds() {
+        return Array.from(document.querySelectorAll('.q-item-chk:checked'))
+            .map((chk) => parseInt(chk.value, 10))
+            .filter((id) => !isNaN(id) && id > 0);
+    }
+
+    function syncSelectionUI() {
+        const bulkBar = document.getElementById('q-bulk-bar');
+        const selectAllChk = document.getElementById('q-select-all-chk');
+        const clearBtn = document.getElementById('q-clear-selection-btn');
+        const countText = document.getElementById('q-bulk-count-text');
+        const delBtn = document.getElementById('q-bulk-delete-btn');
+        const delCnt = document.getElementById('q-bulk-delete-cnt');
+
+        // Highlight kartu yang dicentang
+        document.querySelectorAll('.q-item-card').forEach((card) => {
+            const chk = card.querySelector('.q-item-chk');
+            card.classList.toggle('is-selected', Boolean(chk && chk.checked));
+        });
+
+        // Sinkronisasi checkbox per grup accordion
+        document.querySelectorAll('.q-group-card').forEach((group) => {
+            const groupChk = group.querySelector('.q-group-select-chk');
+            if (!groupChk) return;
+            const visibleChks = getVisibleItemCheckboxes(group);
+            const checkedInGroup = visibleChks.filter((c) => c.checked).length;
+
+            groupChk.checked = visibleChks.length > 0 && checkedInGroup === visibleChks.length;
+            groupChk.indeterminate = checkedInGroup > 0 && checkedInGroup < visibleChks.length;
+        });
+
+        // Sinkronisasi tombol "Pilih Semua" terhadap item yang sedang tampil
+        const visibleAll = getVisibleItemCheckboxes(document);
+        const visibleChecked = visibleAll.filter((c) => c.checked).length;
+        if (selectAllChk) {
+            selectAllChk.checked = visibleAll.length > 0 && visibleChecked === visibleAll.length;
+            selectAllChk.indeterminate = visibleChecked > 0 && visibleChecked < visibleAll.length;
+        }
+
+        const totalSelected = getAllCheckedIds().length;
+        if (bulkBar) bulkBar.classList.toggle('has-selection', totalSelected > 0);
+        if (clearBtn) clearBtn.hidden = totalSelected === 0;
+        if (delCnt) delCnt.textContent = String(totalSelected);
+        if (delBtn) delBtn.disabled = totalSelected === 0;
+        if (countText) {
+            countText.textContent = totalSelected > 0
+                ? `${totalSelected} soal terpilih`
+                : 'Belum ada soal dipilih';
+        }
+    }
+
+    function bindBulkSelectionEvents() {
+        const listContainer = document.getElementById('q-list-container');
+        const selectAllChk = document.getElementById('q-select-all-chk');
+        const clearBtn = document.getElementById('q-clear-selection-btn');
+
+        if (!listContainer && !selectAllChk) return;
+
+        selectAllChk?.addEventListener('change', () => {
+            const shouldCheck = selectAllChk.checked;
+            getVisibleItemCheckboxes(document).forEach((chk) => {
+                chk.checked = shouldCheck;
+            });
+            syncSelectionUI();
+        });
+
+        clearBtn?.addEventListener('click', () => {
+            document.querySelectorAll('.q-item-chk').forEach((chk) => {
+                chk.checked = false;
+            });
+            syncSelectionUI();
+        });
+
+        listContainer?.addEventListener('change', (e) => {
+            const target = e.target;
+            if (!(target instanceof HTMLInputElement)) return;
+
+            if (target.classList.contains('q-group-select-chk')) {
+                const group = target.closest('.q-group-card');
+                if (group) {
+                    getVisibleItemCheckboxes(group).forEach((chk) => {
+                        chk.checked = target.checked;
+                    });
+                }
+                syncSelectionUI();
+            } else if (target.classList.contains('q-item-chk')) {
+                syncSelectionUI();
+            }
+        });
+
+        syncSelectionUI();
+    }
+
+    function confirmBulkDeleteQuestions() {
+        const selectedIds = getAllCheckedIds();
+        if (selectedIds.length === 0) return;
+
+        const form = document.getElementById('form-bulk-delete-questions');
+        const jsonInput = document.getElementById('bulk-delete-ids-json');
+        if (!form || !jsonInput) return;
+
+        const executeSubmit = () => {
+            jsonInput.value = JSON.stringify(selectedIds);
+            if (typeof submitNativeForm === 'function') {
+                submitNativeForm(form);
+            } else {
+                HTMLFormElement.prototype.submit.call(form);
+            }
+        };
+
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                icon: 'warning',
+                title: `Hapus ${selectedIds.length} Soal Terpilih?`,
+                html: `
+                    <p style="font-size:13.5px; color:#334155; margin:0;">
+                        Sebanyak <strong>${selectedIds.length} butir soal</strong> beserta seluruh opsi jawabannya akan dihapus permanen
+                        dan otomatis dilepas dari paket Tryout yang tertaut.
+                    </p>
+                `,
+                showCancelButton: true,
+                reverseButtons: true,
+                confirmButtonText: `🗑️ Ya, Hapus ${selectedIds.length} Soal`,
+                cancelButtonText: 'Batal',
+                confirmButtonColor: '#e11d48',
+                cancelButtonColor: '#64748b'
+            }).then((res) => {
+                if (res.isConfirmed) {
+                    Swal.showLoading();
+                    executeSubmit();
+                }
+            });
+        } else if (window.confirm(`Hapus permanen ${selectedIds.length} soal terpilih?`)) {
+            executeSubmit();
+        }
+    }
+
+    /* ----------------------------------------------------------------------
+       3. MODAL TAMBAH / EDIT SOAL SATUAN + SELECT2 + LIVE MATH & IMAGE PREVIEW
        ---------------------------------------------------------------------- */
     function bindLiveMathPreview(textareaEl, previewBoxEl) {
         if (!textareaEl || !previewBoxEl) return;
@@ -426,6 +628,27 @@
                 setVal('q_vid', data ? (data.discussion_video_url || '') : '');
 
                 const topicSel = byId('q_topic');
+                const catSel = byId('q_category');
+
+                const applyTopicMetadata = () => {
+                    if (!topicSel) return;
+                    const opt = topicSel.options[topicSel.selectedIndex];
+                    if (!opt) return;
+
+                    const cat = opt.getAttribute('data-category') || '';
+                    const chap = opt.getAttribute('data-chapter') || '';
+                    const sub = opt.getAttribute('data-subchapter') || '';
+
+                    if (cat && catSel) {
+                        catSel.value = cat;
+                        if (typeof window.jQuery !== 'undefined' && window.jQuery(catSel).hasClass('select2-hidden-accessible')) {
+                            window.jQuery(catSel).trigger('change.select2');
+                        }
+                    }
+                    if (chap) setVal('q_chapter', chap);
+                    if (sub) setVal('q_sub_chapter', sub);
+                };
+
                 if (data) {
                     if (topicSel && data.topic_id) topicSel.value = String(data.topic_id);
                     setVal('q_category', data.category || 'TIU');
@@ -433,19 +656,28 @@
                     setVal('q_sub_chapter', data.sub_chapter || '');
                 } else if (topicSel && topicSel.options.length > 0) {
                     topicSel.selectedIndex = 0;
-                    if (typeof syncTopicMetadata === 'function') {
-                        syncTopicMetadata(topicSel, 'q_category', 'q_chapter', 'q_sub_chapter');
+                    applyTopicMetadata();
+                }
+
+                // Inisialisasi Select2 di dalam modal setelah nilai awal terpasang
+                initSelect2Fields(popup, popup);
+
+                if (topicSel) {
+                    if (typeof window.jQuery !== 'undefined') {
+                        window.jQuery(topicSel).off('change.syncMeta').on('change.syncMeta', applyTopicMetadata);
+                    } else {
+                        topicSel.addEventListener('change', applyTopicMetadata);
                     }
                 }
 
-                ['A', 'B', 'C', 'D', 'E'].forEach(lbl => {
+                ['A', 'B', 'C', 'D', 'E'].forEach((lbl) => {
                     setVal(`opt_text_${lbl}`, '');
                     setVal(`opt_img_${lbl}`, '');
                     setVal(`opt_weight_${lbl}`, lbl === 'B' ? 5 : 0);
                 });
 
                 if (data && Array.isArray(data.options)) {
-                    data.options.forEach(op => {
+                    data.options.forEach((op) => {
                         const lbl = op.option_label;
                         if (byId(`opt_text_${lbl}`)) {
                             setVal(`opt_text_${lbl}`, op.option_text || '');
@@ -455,14 +687,12 @@
                     });
                 }
 
-                // Aktifkan Live Math Preview
                 bindLiveMathPreview(byId('q_text'), byId('q_text_math_preview'));
                 bindLiveMathPreview(byId('q_disc'), byId('q_disc_math_preview'));
 
-                // Aktifkan Live Image Preview (Google Drive & URL langsung)
                 bindLiveImagePreview(byId('q_img'), byId('q_img_live_preview'));
                 bindLiveImagePreview(byId('q_disc_img'), byId('q_disc_img_live_preview'));
-                ['A', 'B', 'C', 'D', 'E'].forEach(lbl => {
+                ['A', 'B', 'C', 'D', 'E'].forEach((lbl) => {
                     bindLiveImagePreview(byId(`opt_img_${lbl}`), byId(`opt_img_preview_${lbl}`));
                 });
             }
@@ -470,7 +700,7 @@
     }
 
     /* ----------------------------------------------------------------------
-       3. MODAL IMPORT MASSAL SPREADSHEET (15 KOLOM + MATH PREVIEW)
+       4. MODAL IMPORT MASSAL SPREADSHEET (17 KOLOM + "-" -> NULL + SELECT2)
        ---------------------------------------------------------------------- */
     const BI_SHEET_ICON = `
         <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
@@ -535,7 +765,7 @@
             rows.push(currentRow);
         }
 
-        return rows.filter(cols => cols.some(c => String(c).trim() !== ''));
+        return rows.filter((cols) => cols.some((c) => String(c).trim() !== ''));
     }
 
     function looksLikeHeaderRow(cols) {
@@ -543,7 +773,7 @@
         const c0 = String(cols[0] || '').trim().toLowerCase();
         const c6 = String(cols[6] || '').trim().toLowerCase();
         const headerFirst = ['question_text', 'pertanyaan', 'soal', 'question', 'teks soal'].includes(c0);
-        const scoreNonNumeric = c6 !== '' && isNaN(Number(c6));
+        const scoreNonNumeric = c6 !== '' && c6 !== '-' && isNaN(Number(c6));
         return headerFirst || (scoreNonNumeric && /score|bobot|nilai|skor/i.test(c6));
     }
 
@@ -555,12 +785,12 @@
         bulkFilterMode = 'all';
         expandedRowUid = null;
 
+        // Header disederhanakan tanpa subjudul panjang
         const headerHtml = `
             <div class="fa-mh-wrap">
                 <div class="fa-mh-icon ic-bulk">${BI_SHEET_ICON}</div>
                 <div class="fa-mh-text">
                     <div class="fa-mh-title">Import Massal Soal dari Spreadsheet</div>
-                    <div class="fa-mh-sub">Salin langsung banyak baris (15 kolom) dari Excel atau Google Sheets — sekali submit langsung tersimpan.</div>
                 </div>
             </div>
         `;
@@ -593,10 +823,10 @@
             },
             preConfirm: () => {
                 const popup = Swal.getPopup();
-                const validRows = parsedBulkRows.filter(r => r._valid);
+                const validRows = parsedBulkRows.filter((r) => r._valid);
 
                 if (validRows.length === 0) {
-                    Swal.showValidationMessage('Belum ada baris soal yang valid. Tempel data 15 kolom dari Spreadsheet terlebih dahulu.');
+                    Swal.showValidationMessage('Belum ada baris soal yang valid. Tempel data 17 kolom dari Spreadsheet terlebih dahulu.');
                     return false;
                 }
 
@@ -632,6 +862,9 @@
             tryoutSel.value = String(defaultTryoutId);
         }
 
+        // Aktifkan Select2 di dalam Modal Import Massal
+        initSelect2Fields(popup, popup);
+
         const runParse = (autoDetectHeader = false) => {
             parseAndRenderBulk(popup, autoDetectHeader);
         };
@@ -648,12 +881,13 @@
                 'question_text',
                 'option_A', 'option_B', 'option_C', 'option_D', 'option_E',
                 'score_A', 'score_B', 'score_C', 'score_D', 'score_E',
-                'discussion_text', 'category', 'chapter', 'sub_chapter'
+                'discussion_text', 'category', 'chapter', 'sub_chapter',
+                'question_image', 'discussion_image'
             ].join('\t');
 
             const markCopied = () => {
                 const old = btn.textContent;
-                btn.textContent = '✅ Header Tersalin!';
+                btn.textContent = '✅ Header 17 Kolom Tersalin!';
                 setTimeout(() => { btn.textContent = old; }, 2000);
             };
 
@@ -697,14 +931,16 @@
                     '1 3/5', '1 4/5', '2 1/5', '1 2/5', '2 2/5',
                     '0', '5', '0', '0', '0',
                     '3/4 ÷ 1/2 = 3/2 = 1,5. Kemudian 2/3 × 3/4 = 1/2 = 0,5. Maka 1,5 + 0,5 - 0,2 = 1,8 = 1 4/5.',
-                    'TIU', 'Kemampuan Numerik', 'Hitung Cepat Pecahan'
+                    'TIU', 'Kemampuan Numerik', 'Hitung Cepat Pecahan',
+                    '-', '-'
                 ].join('\t'),
                 [
                     'Lambang negara Indonesia adalah Garuda Pancasila. Berapakah jumlah bulu pada masing-masing sayap Garuda?',
                     '8 helai', '17 helai', '19 helai', '45 helai', '20 helai',
                     '0', '5', '0', '0', '0',
                     '17 helai bulu pada masing-masing sayap melambangkan tanggal 17 Proklamasi Kemerdekaan RI.',
-                    'TWK', 'Pilar Negara', 'Pancasila & Lambang Negara'
+                    'TWK', 'Pilar Negara', 'Pancasila & Lambang Negara',
+                    'https://drive.google.com/file/d/1ExampleSoalImageId/view', '-'
                 ].join('\t'),
                 [
                     'Saat antrean layanan membeludak menjelang jam tutup loket, sikap terbaik Anda sebagai petugas pelayanan publik adalah...',
@@ -714,8 +950,9 @@
                     'Mempercepat pelayanan tanpa mengecek kelengkapan berkas',
                     'Mengalihkan seluruh antrean ke rekan kerja lain',
                     '2', '1', '5', '3', '4',
-                    'Berorientasi pelayanan publik menuntut penyelesaian antrean yang sudah terdaftar dengan tetap ramah dan teliti.',
-                    'TKP', 'Pelayanan Publik', 'Responsivitas Layanan'
+                    '-',
+                    'TKP', 'Pelayanan Publik', 'Responsivitas Layanan',
+                    '-', '-'
                 ].join('\t')
             ].join('\n');
 
@@ -734,7 +971,7 @@
             Swal.resetValidationMessage();
         });
 
-        popup.querySelectorAll('[data-bulk-filter]').forEach(btn => {
+        popup.querySelectorAll('[data-bulk-filter]').forEach((btn) => {
             btn.addEventListener('click', () => {
                 bulkFilterMode = btn.getAttribute('data-bulk-filter') || 'all';
                 setActiveTabUI(popup, bulkFilterMode);
@@ -743,11 +980,13 @@
         });
 
         tbody?.addEventListener('click', (e) => {
+            if (e.target.closest('a')) return;
+
             const delBtn = e.target.closest('[data-bulk-del]');
             if (delBtn) {
                 e.stopPropagation();
                 const uid = delBtn.getAttribute('data-bulk-del');
-                parsedBulkRows = parsedBulkRows.filter(r => r._uid !== uid);
+                parsedBulkRows = parsedBulkRows.filter((r) => r._uid !== uid);
                 if (expandedRowUid === uid) expandedRowUid = null;
                 renderBulkPreview(popup);
                 return;
@@ -766,7 +1005,7 @@
     }
 
     function setActiveTabUI(popup, mode) {
-        popup.querySelectorAll('[data-bulk-filter]').forEach(b => {
+        popup.querySelectorAll('[data-bulk-filter]').forEach((b) => {
             b.classList.toggle('is-active', b.getAttribute('data-bulk-filter') === mode);
         });
     }
@@ -795,10 +1034,12 @@
         }
 
         parsedBulkRows = matrix.map((cols, idx) => {
-            const get = (i) => (cols[i] !== undefined ? String(cols[i]).trim() : '');
+            const getNull = (i) => (cols[i] !== undefined ? normalizeNullable(cols[i]) : null);
             const parseScore = (val) => {
-                const cleaned = String(val ?? '').replace(/[^0-9\-]/g, '');
-                if (cleaned === '') return 0;
+                const nullable = normalizeNullable(val);
+                if (!nullable) return 0;
+                const cleaned = nullable.replace(/[^0-9\-]/g, '');
+                if (cleaned === '' || cleaned === '-') return 0;
                 const n = parseInt(cleaned, 10);
                 return isNaN(n) ? 0 : Math.max(0, Math.min(5, n));
             };
@@ -807,30 +1048,32 @@
                 _uid: `row_${idx}_${Date.now()}`,
                 _rowNum: idx + 1,
                 _colCount: cols.length,
-                question_text: get(0),
-                option_A: get(1),
-                option_B: get(2),
-                option_C: get(3),
-                option_D: get(4),
-                option_E: get(5),
-                weight_A: parseScore(get(6)),
-                weight_B: parseScore(get(7)),
-                weight_C: parseScore(get(8)),
-                weight_D: parseScore(get(9)),
-                weight_E: parseScore(get(10)),
-                discussion_text: get(11),
-                category: get(12).toUpperCase(),
-                chapter: get(13),
-                sub_chapter: get(14),
+                question_text: getNull(0) ?? '',
+                option_A: getNull(1) ?? '',
+                option_B: getNull(2) ?? '',
+                option_C: getNull(3) ?? '',
+                option_D: getNull(4) ?? '',
+                option_E: getNull(5) ?? '',
+                weight_A: parseScore(cols[6]),
+                weight_B: parseScore(cols[7]),
+                weight_C: parseScore(cols[8]),
+                weight_D: parseScore(cols[9]),
+                weight_E: parseScore(cols[10]),
+                discussion_text: getNull(11),
+                category: (getNull(12) ?? '').toUpperCase(),
+                chapter: getNull(13),
+                sub_chapter: getNull(14),
+                question_image: getNull(15),
+                discussion_image: getNull(16),
                 _valid: true,
                 _error: ''
             };
 
-            const filledOptions = ['A', 'B', 'C', 'D', 'E'].filter(l => rowObj[`option_${l}`] !== '').length;
+            const filledOptions = ['A', 'B', 'C', 'D', 'E'].filter((l) => rowObj[`option_${l}`] !== '').length;
 
             if (cols.length < 13) {
                 rowObj._valid = false;
-                rowObj._error = `Kurang kolom (${cols.length}/15)`;
+                rowObj._error = `Kurang kolom (${cols.length}/17)`;
             } else if (!rowObj.question_text) {
                 rowObj._valid = false;
                 rowObj._error = 'Pertanyaan kosong';
@@ -866,7 +1109,7 @@
         const confirmLbl = confirmBtn?.querySelector('.bulk-submit-label');
 
         const total = parsedBulkRows.length;
-        const validRows = parsedBulkRows.filter(r => r._valid);
+        const validRows = parsedBulkRows.filter((r) => r._valid);
         const validCount = validRows.length;
         const errCount = total - validCount;
 
@@ -908,7 +1151,7 @@
         const catsWrap = popup.querySelector('[data-kpi-cats]');
         if (catsWrap) {
             const counts = {};
-            validRows.forEach(r => {
+            validRows.forEach((r) => {
                 const c = r.category || 'LAINNYA';
                 counts[c] = (counts[c] || 0) + 1;
             });
@@ -933,7 +1176,7 @@
         if (tableShell) tableShell.hidden = false;
         if (!tbody) return;
 
-        const filtered = parsedBulkRows.filter(r => {
+        const filtered = parsedBulkRows.filter((r) => {
             if (bulkFilterMode === 'valid') return r._valid;
             if (bulkFilterMode === 'error') return !r._valid;
             return true;
@@ -952,14 +1195,16 @@
 
         const labels = ['A', 'B', 'C', 'D', 'E'];
 
-        tbody.innerHTML = filtered.map(r => {
-            const maxW = Math.max(...labels.map(l => r[`weight_${l}`]));
+        tbody.innerHTML = filtered.map((r) => {
+            const maxW = Math.max(...labels.map((l) => r[`weight_${l}`]));
             const isExpanded = expandedRowUid === r._uid;
 
             const qSnippetHtml = formatMathHtml(limitText(r.question_text || '(Pertanyaan kosong)', 92));
-            const discSnippetHtml = formatMathHtml(limitText(r.discussion_text || '—', 70));
+            const discSnippetHtml = r.discussion_text
+                ? formatMathHtml(limitText(r.discussion_text, 66))
+                : '<span class="bi-muted-dash">NULL</span>';
 
-            const optsMini = labels.map(l => {
+            const optsMini = labels.map((l) => {
                 const w = r[`weight_${l}`];
                 const isKey = w === maxW && w > 0;
                 const optHtml = formatMathHtml(limitText(r[`option_${l}`] || '—', 16));
@@ -968,11 +1213,22 @@
                 </span>`;
             }).join('');
 
-            const scoresHtml = labels.map(l => {
+            const scoresHtml = labels.map((l) => {
                 const w = r[`weight_${l}`];
                 const cls = (w === maxW && w > 0) ? 'sc-max' : (w > 0 ? 'sc-mid' : '');
                 return `<span class="bi-sc ${cls}">${l}:${w}</span>`;
             }).join('');
+
+            const mediaChips = [];
+            if (r.question_image) {
+                mediaChips.push('<span class="bi-media-chip" title="Kol 16: question_image">🖼️ Soal</span>');
+            }
+            if (r.discussion_image) {
+                mediaChips.push('<span class="bi-media-chip is-disc" title="Kol 17: discussion_image">🖼️ Bahasan</span>');
+            }
+            const mediaBadgesHtml = mediaChips.length > 0
+                ? `<div class="bi-media-badges">${mediaChips.join('')}</div>`
+                : '';
 
             let html = `
                 <tr class="bi-main-row ${r._valid ? '' : 'is-row-err'} ${isExpanded ? 'is-expanded' : ''}" data-row-uid="${escBulk(r._uid)}">
@@ -982,7 +1238,10 @@
                         <div class="bi-opt-chips">${optsMini}</div>
                     </td>
                     <td><div class="bi-score-pills">${scoresHtml}</div></td>
-                    <td><div class="bi-disc-snippet ${discSnippetHtml.includes('mf-frac') ? 'mf-has-math' : ''}">${discSnippetHtml}</div></td>
+                    <td>
+                        <div class="bi-disc-snippet ${discSnippetHtml.includes('mf-frac') ? 'mf-has-math' : ''}">${discSnippetHtml}</div>
+                        ${mediaBadgesHtml}
+                    </td>
                     <td>
                         <span class="badge-cat cat-${escBulk((r.category || 'tiu').toLowerCase())}">${escBulk(r.category || '?')}</span>
                         <span class="bi-meta-path">${escBulk(r.chapter || 'Umum')} › <strong>${escBulk(r.sub_chapter || 'Sub-Bab Umum')}</strong></span>
@@ -1000,9 +1259,11 @@
 
             if (isExpanded) {
                 const fullQHtml = formatMathHtml(r.question_text || '(Pertanyaan kosong)');
-                const fullDiscHtml = formatMathHtml(r.discussion_text || 'Tidak ada pembahasan.');
+                const fullDiscHtml = r.discussion_text
+                    ? formatMathHtml(r.discussion_text)
+                    : '<span class="bi-muted-dash">NULL (Tidak ada pembahasan)</span>';
 
-                const fullOpts = labels.map(l => {
+                const fullOpts = labels.map((l) => {
                     const w = r[`weight_${l}`];
                     const isKey = w === maxW && w > 0;
                     const optFullHtml = formatMathHtml(r[`option_${l}`] || '(Kosong)');
@@ -1014,17 +1275,43 @@
                     `;
                 }).join('');
 
+                const qImgBlock = r.question_image
+                    ? `
+                        <div class="bi-detail-img-wrap">
+                            <img src="" data-raw-src="${escBulk(r.question_image)}" alt="Gambar Soal" class="bi-detail-thumb js-gdrive-img" referrerpolicy="no-referrer">
+                            <div>
+                                <div style="font-size:11px; font-weight:700; color:#0369a1;">🖼️ Gambar Soal (Kol 16)</div>
+                                <a href="${escBulk(r.question_image)}" target="_blank" rel="noopener noreferrer" class="link-mini">🔗 Buka Link Gambar</a>
+                            </div>
+                        </div>
+                    `
+                    : '';
+
+                const dImgBlock = r.discussion_image
+                    ? `
+                        <div class="bi-detail-img-wrap">
+                            <img src="" data-raw-src="${escBulk(r.discussion_image)}" alt="Gambar Pembahasan" class="bi-detail-thumb js-gdrive-img" referrerpolicy="no-referrer">
+                            <div>
+                                <div style="font-size:11px; font-weight:700; color:#92400e;">🖼️ Gambar Pembahasan (Kol 17)</div>
+                                <a href="${escBulk(r.discussion_image)}" target="_blank" rel="noopener noreferrer" class="link-mini">🔗 Buka Link Gambar</a>
+                            </div>
+                        </div>
+                    `
+                    : '';
+
                 html += `
                     <tr class="bi-detail-row">
                         <td colspan="7">
                             <div class="bi-detail-grid">
                                 <div>
                                     <div class="bi-detail-q ${fullQHtml.includes('mf-frac') ? 'mf-has-math' : ''}">${fullQHtml}</div>
-                                    <div class="bi-detail-opts">${fullOpts}</div>
+                                    ${qImgBlock}
+                                    <div class="bi-detail-opts mt-8">${fullOpts}</div>
                                 </div>
                                 <div class="bi-detail-disc">
                                     <div class="bi-detail-disc-lbl">💡 Pembahasan Lengkap (Kolom 12)</div>
                                     <div class="${fullDiscHtml.includes('mf-frac') ? 'mf-has-math' : ''}">${fullDiscHtml}</div>
+                                    ${dImgBlock}
                                 </div>
                             </div>
                         </td>
@@ -1034,6 +1321,9 @@
 
             return html;
         }).join('');
+
+        // Hidrasi thumbnail Google Drive pada detail baris yang dibuka
+        hydrateQuestionImages(tbody);
     }
 
     function fallbackCopyText(text, onSuccess) {
@@ -1058,6 +1348,7 @@
     window.setQuestionDensity = setQuestionDensity;
     window.toggleQuestionGroup = toggleQuestionGroup;
     window.toggleAllQuestionGroups = toggleAllQuestionGroups;
+    window.confirmBulkDeleteQuestions = confirmBulkDeleteQuestions;
     window.openQuestionModalById = openQuestionModalById;
     window.openQuestionModal = openQuestionModal;
     window.openBulkImportModal = openBulkImportModal;

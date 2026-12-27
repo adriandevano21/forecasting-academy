@@ -1,7 +1,774 @@
-.usr-role-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
-.usr-filter-btn { padding: 5px 11px; border-radius: 99px; border: 1px solid var(--border); background: #fff; font-family: inherit; font-size: 11.8px; font-weight: 700; cursor: pointer; color: var(--text-sub); }
-.usr-filter-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
-.role-badge { display: inline-block; padding: 2px 9px; border-radius: 6px; font-size: 11px; font-weight: 800; }
-.role-admin { background: var(--rose-light); color: #9f1239; }
-.role-instructor { background: var(--amber-light); color: #92400e; }
-.role-student { background: var(--primary-light); color: var(--primary); }
+/* ==========================================================================
+   MANAJEMEN PENGGUNA (USERS) — CLEAN LAYOUT & SELECT2 THEME
+   ========================================================================== */
+
+.usr-page {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.usr-btn-add {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+/* 1. KPI Summary Grid */
+.usr-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.usr-stat-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 15px;
+    background: #ffffff;
+    border: 1px solid var(--border, #e2e8f0);
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.usr-stat-card:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.06);
+}
+
+.usr-stat-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+    flex-shrink: 0;
+    background: #f1f5f9;
+}
+
+.usr-stat-card.is-all .usr-stat-icon        { background: #eff6ff; }
+.usr-stat-card.is-student .usr-stat-icon    { background: var(--primary-light, #e0f2fe); }
+.usr-stat-card.is-instructor .usr-stat-icon { background: var(--amber-light, #fef3c7); }
+.usr-stat-card.is-admin .usr-stat-icon      { background: var(--rose-light, #ffe4e6); }
+.usr-stat-card.is-oauth .usr-stat-icon      { background: #dcfce7; }
+
+.usr-stat-body {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.usr-stat-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-sub, #64748b);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.usr-stat-value {
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1.25;
+    color: var(--text-main, #0f172a);
+}
+
+/* 2. Card Header & Role Tabs */
+.usr-card {
+    overflow: hidden;
+}
+
+.usr-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 16px 18px 14px;
+    border-bottom: 1px solid var(--border, #e2e8f0);
+}
+
+.usr-card-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.usr-card-title {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 800;
+    color: var(--text-main, #0f172a);
+}
+
+.usr-count-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 99px;
+    background: #f1f5f9;
+    color: var(--text-sub, #475569);
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+.usr-role-tabs {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.usr-filter-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 99px;
+    border: 1px solid var(--border, #e2e8f0);
+    background: #ffffff;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    color: var(--text-sub, #475569);
+    transition: all 0.16s ease;
+}
+
+.usr-filter-btn:hover {
+    border-color: var(--primary, #2563eb);
+    color: var(--primary, #2563eb);
+    background: #f8fafc;
+}
+
+.usr-filter-btn.active {
+    background: var(--primary, #2563eb);
+    color: #ffffff;
+    border-color: var(--primary, #2563eb);
+    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.22);
+}
+
+.usr-tab-cnt {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 99px;
+    font-size: 10.5px;
+    font-weight: 800;
+    background: rgba(15, 23, 42, 0.07);
+    color: inherit;
+}
+
+.usr-filter-btn.active .usr-tab-cnt {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+}
+
+/* 3. Toolbar Search & Select2 Filters */
+.usr-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 12px 18px;
+    background: #f8fafc;
+    border-bottom: 1px solid var(--border, #e2e8f0);
+}
+
+.usr-search-box {
+    position: relative;
+    flex: 1 1 260px;
+    max-width: 380px;
+}
+
+.usr-search-ic {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #94a3b8;
+    pointer-events: none;
+}
+
+.usr-search-input {
+    width: 100%;
+    height: 38px;
+    padding: 0 34px 0 34px;
+    border: 1px solid var(--border, #cbd5e1);
+    border-radius: 9px;
+    background: #ffffff;
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--text-main, #0f172a);
+    box-sizing: border-box;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.usr-search-input:focus {
+    outline: none;
+    border-color: var(--primary, #2563eb);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.usr-search-clear {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: 50%;
+    background: #e2e8f0;
+    color: #475569;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.usr-search-clear:hover {
+    background: #cbd5e1;
+    color: #0f172a;
+}
+
+.usr-toolbar-filters {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.usr-select-wrap {
+    min-width: 205px;
+}
+
+.usr-btn-reset {
+    height: 38px;
+    padding: 0 13px;
+    border-radius: 9px;
+    border: 1px solid #fecdd3;
+    background: #fff1f2;
+    color: #be123c;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.usr-btn-reset:hover {
+    background: #ffe4e6;
+}
+
+/* 4. Table & User Cells */
+.usr-table-wrap {
+    padding: 0;
+}
+
+.usr-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.usr-table thead th {
+    background: #ffffff;
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-sub, #64748b);
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border, #e2e8f0);
+}
+
+.usr-table tbody td {
+    padding: 12px 16px;
+    vertical-align: middle;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.usr-table tbody tr:hover {
+    background: #f8fafc;
+}
+
+.usr-th-actions,
+.usr-td-actions {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.usr-identity {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+}
+
+.usr-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12.5px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    flex-shrink: 0;
+}
+
+.role-av-admin      { background: var(--rose-light, #ffe4e6); color: #9f1239; }
+.role-av-instructor { background: var(--amber-light, #fef3c7); color: #92400e; }
+.role-av-student    { background: var(--primary-light, #dbeafe); color: var(--primary, #1d4ed8); }
+
+.usr-identity-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.usr-name-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.usr-name {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text-main, #0f172a);
+}
+
+.usr-self-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: 99px;
+    font-size: 10px;
+    font-weight: 800;
+    background: #ecfeff;
+    color: #0369a1;
+    border: 1px solid #bae6fd;
+}
+
+.usr-id-sub {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #94a3b8;
+}
+
+.usr-email-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+}
+
+.usr-email-text {
+    font-size: 13px;
+    color: #334155;
+    word-break: break-word;
+}
+
+.usr-copy-btn {
+    width: 24px;
+    height: 24px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: #94a3b8;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: all 0.15s ease;
+}
+
+.usr-copy-btn:hover {
+    background: #f1f5f9;
+    border-color: #e2e8f0;
+    color: var(--primary, #2563eb);
+}
+
+.usr-copy-btn.is-copied {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+/* Badges */
+.role-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 99px;
+    font-size: 11.5px;
+    font-weight: 800;
+}
+
+.role-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.role-admin      { background: var(--rose-light, #ffe4e6); color: #9f1239; }
+.role-instructor { background: var(--amber-light, #fef3c7); color: #92400e; }
+.role-student    { background: var(--primary-light, #dbeafe); color: var(--primary, #1d4ed8); }
+
+.usr-oauth-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+.usr-oauth-badge.is-connected {
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+}
+
+.usr-oauth-badge.is-manual {
+    background: #f8fafc;
+    color: #64748b;
+    border: 1px solid #e2e8f0;
+}
+
+/* Action Group */
+.usr-action-group {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+}
+
+.usr-act-btn {
+    padding: 5px 10px;
+    border-radius: 7px;
+    font-weight: 700;
+}
+
+.usr-protected-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 9px;
+    border-radius: 7px;
+    background: #f1f5f9;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+/* Empty State */
+.usr-empty-state {
+    text-align: center;
+    padding: 36px 20px;
+}
+
+.usr-empty-ic {
+    font-size: 30px;
+    margin-bottom: 8px;
+}
+
+.usr-empty-state h4 {
+    margin: 0 0 4px;
+    font-size: 15px;
+    font-weight: 800;
+    color: var(--text-main, #0f172a);
+}
+
+.usr-empty-state p {
+    margin: 0 0 14px;
+    font-size: 13px;
+    color: var(--text-sub, #64748b);
+}
+
+.usr-btn-reset-empty {
+    padding: 8px 16px;
+    border-radius: 9px;
+    border: none;
+    background: var(--primary, #2563eb);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+/* 5. Modal Form Styling */
+.usr-modal-form {
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+    text-align: left;
+}
+
+.usr-modal-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 11px 13px;
+    border-radius: 10px;
+    background: #f0f9ff;
+    border: 1px solid #bae6fd;
+}
+
+.usr-modal-banner.is-edit {
+    background: #fffbeb;
+    border-color: #fde68a;
+}
+
+.usr-modal-banner-ic {
+    font-size: 17px;
+    line-height: 1.2;
+    flex-shrink: 0;
+}
+
+.usr-modal-banner-txt {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.usr-modal-banner-txt strong {
+    font-size: 12.8px;
+    color: #0f172a;
+}
+
+.usr-modal-banner-txt small {
+    font-size: 11.6px;
+    color: #475569;
+    line-height: 1.4;
+}
+
+.usr-modal-banner-txt code {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(15, 23, 42, 0.08);
+    font-weight: 700;
+}
+
+.usr-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.usr-field-row {
+    gap: 12px;
+}
+
+.usr-req {
+    color: #e11d48;
+}
+
+.usr-opt {
+    font-weight: 500;
+    color: #64748b;
+    font-size: 11px;
+}
+
+.usr-pw-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.usr-pw-input {
+    width: 100%;
+    padding-right: 40px !important;
+}
+
+.usr-pw-toggle {
+    position: absolute;
+    right: 6px;
+    width: 30px;
+    height: 30px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    cursor: pointer;
+    font-size: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.usr-pw-toggle:hover {
+    background: #f1f5f9;
+}
+
+.usr-field-hint {
+    font-size: 11.3px;
+    color: #64748b;
+}
+
+/* 6. Custom Select2 Theme (Toolbar & Inside SweetAlert2 Modal) */
+.usr-select-wrap .select2-container,
+.usr-modal-form .select2-container {
+    width: 100% !important;
+}
+
+.select2-container--default .select2-selection--single {
+    height: 38px !important;
+    border: 1px solid var(--border, #cbd5e1) !important;
+    border-radius: 9px !important;
+    background: #ffffff !important;
+    display: flex !important;
+    align-items: center !important;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.select2-container--default.select2-container--focus .select2-selection--single,
+.select2-container--default.select2-container--open .select2-selection--single {
+    border-color: var(--primary, #2563eb) !important;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+}
+
+.select2-container--default .select2-selection--single .select2-selection__rendered {
+    line-height: 36px !important;
+    padding-left: 11px !important;
+    padding-right: 30px !important;
+    font-size: 12.8px !important;
+    font-weight: 600 !important;
+    color: var(--text-main, #0f172a) !important;
+}
+
+.select2-container--default .select2-selection--single .select2-selection__arrow {
+    height: 36px !important;
+    right: 6px !important;
+}
+
+.select2-dropdown {
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 10px !important;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14) !important;
+    overflow: hidden;
+    z-index: 100050 !important;
+}
+
+.select2-search--dropdown {
+    padding: 8px !important;
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.select2-search--dropdown .select2-search__field {
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 7px !important;
+    padding: 6px 10px !important;
+    font-family: inherit !important;
+    font-size: 12.5px !important;
+    outline: none !important;
+}
+
+.select2-search--dropdown .select2-search__field:focus {
+    border-color: var(--primary, #2563eb) !important;
+}
+
+.select2-results__option {
+    padding: 8px 11px !important;
+    font-size: 12.8px !important;
+}
+
+.select2-container--default .select2-results__option--highlighted.select2-results__option--selectable {
+    background: #eff6ff !important;
+    color: #1d4ed8 !important;
+}
+
+.select2-container--default .select2-results__option--selected {
+    background: #dbeafe !important;
+    color: #1e40af !important;
+    font-weight: 700;
+}
+
+/* Custom Option Template untuk Dropdown Role di Modal */
+.usr-s2-role-opt {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    line-height: 1.3;
+}
+
+.usr-s2-role-top {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 700;
+    font-size: 12.8px;
+}
+
+.usr-s2-role-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.usr-s2-role-dot.is-student    { background: #2563eb; }
+.usr-s2-role-dot.is-instructor { background: #d97706; }
+.usr-s2-role-dot.is-admin      { background: #e11d48; }
+
+.usr-s2-role-desc {
+    font-size: 11px;
+    color: #64748b;
+    padding-left: 15px;
+}
+
+.usr-s2-role-selected {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+/* Responsive */
+@media (max-width: 1120px) {
+    .usr-stats-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 768px) {
+    .usr-stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .usr-search-box {
+        max-width: 100%;
+    }
+
+    .usr-toolbar-filters {
+        width: 100%;
+    }
+
+    .usr-select-wrap {
+        flex: 1 1 160px;
+        min-width: 0;
+    }
+}
+
+@media (max-width: 480px) {
+    .usr-stats-grid {
+        grid-template-columns: 1fr;
+    }
+}

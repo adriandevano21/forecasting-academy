@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminAcademicController;
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AdminTryoutMonitorController;
 use App\Http\Controllers\BerandaController;
 use App\Http\Controllers\CatExamController;
 use App\Http\Controllers\DashboardController;
@@ -54,6 +55,7 @@ Route::middleware(['auth'])->group(function () {
         // =====================================================================
         // A1. AKSES BERSAMA: ADMIN & INSTRUKTUR
         //     - AKADEMIK & SMART CBT -> AdminAcademicController
+        //     - MONITORING HASIL & PERINGKAT TO -> AdminTryoutMonitorController
         //     - Universal Toggle & Delete -> AdminController (dibatasi per role)
         // =====================================================================
         Route::middleware(['role:admin,instructor'])->group(function () {
@@ -71,6 +73,7 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/questions', [AdminAcademicController::class, 'questions'])->name('questions.index');
             Route::post('/questions/save', [AdminAcademicController::class, 'saveQuestion'])->name('questions.save');
             Route::post('/questions/bulk-import', [AdminAcademicController::class, 'bulkImportQuestions'])->name('questions.bulk-import');
+            Route::post('/questions/bulk-delete', [AdminAcademicController::class, 'bulkDeleteQuestions'])->name('questions.bulk-delete');
 
             // 3) Video Materi & Modul PDF
             Route::get('/materials', [AdminAcademicController::class, 'materials'])->name('materials.index');
@@ -82,7 +85,18 @@ Route::middleware(['auth'])->group(function () {
             Route::post('/subjects/save', [AdminAcademicController::class, 'saveSubject'])->name('subjects.save');
             Route::post('/topics/save', [AdminAcademicController::class, 'saveTopic'])->name('topics.save');
 
-            // 5) Universal Toggle On/Off & Hapus Data
+            // 5) Monitoring Hasil Tryout, Peringkat & Rapor Peserta
+            //    (Admin: semua TO | Instruktur: hanya TO pada paket bimbingannya)
+            Route::get('/tryout-monitoring', [AdminTryoutMonitorController::class, 'index'])
+                ->name('tryout-monitoring.index');
+            Route::get('/tryout-monitoring/attempt/{attemptId}', [AdminTryoutMonitorController::class, 'attemptDetail'])
+                ->whereNumber('attemptId')
+                ->name('tryout-monitoring.attempt-detail');
+            Route::get('/tryout-monitoring/{tryoutId}/export', [AdminTryoutMonitorController::class, 'exportCsv'])
+                ->whereNumber('tryoutId')
+                ->name('tryout-monitoring.export');
+
+            // 6) Universal Toggle On/Off & Hapus Data
             //    (AdminController membatasi tabel non-akademik agar hanya bisa diakses Admin)
             Route::post('/toggle/{table}/{id}/{column}', [AdminController::class, 'toggleStatus'])
                 ->whereNumber('id')
@@ -96,6 +110,7 @@ Route::middleware(['auth'])->group(function () {
         // A2. AKSES KHUSUS: HANYA ADMIN
         //     - UTAMA, PRODUK & BERANDA, PENGGUNA, MONITORING -> AdminController
         //     - VERIFIKASI PEMBAYARAN QRIS -> PaymentController
+        //     - HAPUS PERCOBAAN TRYOUT -> AdminTryoutMonitorController
         // =====================================================================
         Route::middleware(['role:admin'])->group(function () {
             // --- UTAMA ---
@@ -144,6 +159,13 @@ Route::middleware(['auth'])->group(function () {
             // Hasil & Rapor Competency Diagnostics
             Route::get('/results', [AdminController::class, 'results'])->name('results.index');
             Route::post('/diagnostics/save', [AdminController::class, 'saveDiagnostic'])->name('diagnostics.save');
+
+            // Hapus Percobaan Tryout Peserta (Satuan & Massal - Khusus Admin)
+            Route::delete('/tryout-monitoring/attempt/{attemptId}', [AdminTryoutMonitorController::class, 'deleteAttempt'])
+                ->whereNumber('attemptId')
+                ->name('tryout-monitoring.attempt.delete');
+            Route::post('/tryout-monitoring/attempts/bulk-delete', [AdminTryoutMonitorController::class, 'bulkDeleteAttempts'])
+                ->name('tryout-monitoring.attempt.bulk-delete');
 
             // --- MONITORING & AUDIT ---
             Route::get('/logs', [AdminController::class, 'activityLogs'])->name('logs.index');

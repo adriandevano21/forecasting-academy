@@ -10,16 +10,32 @@ use Illuminate\Support\Str;
 class AdminAcademicController extends AdminController
 {
     /**
+     * Ubah isian kosong atau tanda strip ("-", "–", "—") menjadi NULL.
+     */
+    private function nullableValue(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $trimmed = trim((string) $value);
+        if ($trimmed === '' || in_array($trimmed, ['-', '–', '—'], true)) {
+            return null;
+        }
+
+        return $trimmed;
+    }
+
+    /**
      * Normalisasi URL gambar (soal, opsi A-E, pembahasan) agar link Google Drive
      * (/file/d/.../view) maupun path lokal bisa langsung tampil di tag <img>.
      */
     private function normalizeImageUrl(?string $url): ?string
     {
-        if (empty($url)) {
+        $url = $this->nullableValue($url);
+        if ($url === null) {
             return null;
         }
-
-        $url = trim($url);
 
         // Konversi berbagai format link Google Drive ke endpoint thumbnail resolusi tinggi
         if (preg_match('/(?:drive\.google\.com|docs\.google\.com|lh3\.googleusercontent\.com)/i', $url)) {
@@ -127,13 +143,17 @@ class AdminAcademicController extends AdminController
             $q->category             = strtoupper(trim((string) ($q->category ?: 'TIU')));
             $q->chapter              = trim((string) ($q->chapter ?: 'Tanpa Bab'));
             $q->sub_chapter          = trim((string) ($q->sub_chapter ?: ($q->topic_name ?: 'Sub-Bab Umum')));
-            $q->question_image_url   = $this->normalizeImageUrl($q->question_image ?? null);
-            $q->discussion_image_url = $this->normalizeImageUrl($q->discussion_image ?? null);
+            $q->question_image       = $this->nullableValue($q->question_image ?? null);
+            $q->discussion_image     = $this->nullableValue($q->discussion_image ?? null);
+            $q->discussion_text      = $this->nullableValue($q->discussion_text ?? null);
+            $q->discussion_video_url = $this->nullableValue($q->discussion_video_url ?? null);
+            $q->question_image_url   = $this->normalizeImageUrl($q->question_image);
+            $q->discussion_image_url = $this->normalizeImageUrl($q->discussion_image);
             $q->options              = $opts->map(fn ($op) => [
                 'label'        => $op->option_label,
                 'text'         => $op->option_text,
                 'image'        => $this->normalizeImageUrl($op->option_image ?? null),
-                'raw_image'    => $op->option_image,
+                'raw_image'    => $this->nullableValue($op->option_image ?? null),
                 'score_weight' => (int) $op->score_weight,
             ])->values()->all();
             $q->max_weight        = $maxWeight;
@@ -723,7 +743,7 @@ class AdminAcademicController extends AdminController
     }
 
     // =========================================================================
-    // 2. BANK SOAL TERPUSAT & IMPORT MASSAL SPREADSHEET
+    // 2. BANK SOAL TERPUSAT, IMPORT MASSAL 17 KOLOM & HAPUS MASSAL
     // =========================================================================
     public function questions(Request $request)
     {
@@ -810,7 +830,8 @@ class AdminAcademicController extends AdminController
                 ->orderBy('option_label')
                 ->get()
                 ->map(function ($op) {
-                    $op->option_image_url = $this->normalizeImageUrl($op->option_image ?? null);
+                    $op->option_image     = $this->nullableValue($op->option_image ?? null);
+                    $op->option_image_url = $this->normalizeImageUrl($op->option_image);
                     return $op;
                 })
                 ->groupBy('question_id')
@@ -823,8 +844,12 @@ class AdminAcademicController extends AdminController
             $q->category             = strtoupper(trim($q->category ?: 'TIU'));
             $q->chapter              = trim($q->chapter ?: 'Tanpa Bab');
             $q->sub_chapter          = trim($q->sub_chapter ?: ($q->topic_name ?: 'Sub-Bab Umum'));
-            $q->question_image_url   = $this->normalizeImageUrl($q->question_image ?? null);
-            $q->discussion_image_url = $this->normalizeImageUrl($q->discussion_image ?? null);
+            $q->question_image       = $this->nullableValue($q->question_image ?? null);
+            $q->discussion_text      = $this->nullableValue($q->discussion_text ?? null);
+            $q->discussion_image     = $this->nullableValue($q->discussion_image ?? null);
+            $q->discussion_video_url = $this->nullableValue($q->discussion_video_url ?? null);
+            $q->question_image_url   = $this->normalizeImageUrl($q->question_image);
+            $q->discussion_image_url = $this->normalizeImageUrl($q->discussion_image);
 
             $usedTryouts = [];
             $seenIds     = [];
@@ -961,14 +986,15 @@ class AdminAcademicController extends AdminController
         try {
             $id         = $request->input('id');
             $topic      = DB::table('topics')->where('id', $request->input('topic_id'))->first();
-            $category   = strtoupper(trim($request->input('category') ?: ($topic->category ?? 'TIU')));
-            $chapter    = trim($request->input('chapter') ?: ($topic->chapter ?? 'Kemampuan Umum'));
-            $subChapter = trim($request->input('sub_chapter') ?: ($topic->name ?? 'Sub Bab Umum'));
+            $category   = strtoupper(trim((string) ($this->nullableValue($request->input('category')) ?: ($topic->category ?? 'TIU'))));
+            $chapter    = $this->nullableValue($request->input('chapter')) ?: ($topic->chapter ?? 'Kemampuan Umum');
+            $subChapter = $this->nullableValue($request->input('sub_chapter')) ?: ($topic->name ?? 'Sub Bab Umum');
             $tryoutId   = $request->filled('tryout_id') ? (int) $request->input('tryout_id') : null;
 
-            $qImage = trim((string) $request->input('question_image', ''));
-            $dImage = trim((string) $request->input('discussion_image', ''));
-            $dVideo = trim((string) $request->input('discussion_video_url', ''));
+            $qImage = $this->nullableValue($request->input('question_image'));
+            $dText  = $this->nullableValue($request->input('discussion_text'));
+            $dImage = $this->nullableValue($request->input('discussion_image'));
+            $dVideo = $this->nullableValue($request->input('discussion_video_url'));
 
             $qData = [
                 'tryout_id'            => $tryoutId,
@@ -977,12 +1003,12 @@ class AdminAcademicController extends AdminController
                 'chapter'              => $chapter,
                 'sub_chapter'          => $subChapter,
                 'question_number'      => (int) $request->input('question_number', 1),
-                'question_text'        => $request->input('question_text'),
-                'question_image'       => $qImage !== '' ? $qImage : null,
+                'question_text'        => trim((string) $request->input('question_text')),
+                'question_image'       => $qImage,
                 'ideal_time_seconds'   => (int) $request->input('ideal_time_seconds', 50),
-                'discussion_text'      => $request->input('discussion_text') ?: null,
-                'discussion_image'     => $dImage !== '' ? $dImage : null,
-                'discussion_video_url' => $dVideo !== '' ? $dVideo : null,
+                'discussion_text'      => $dText,
+                'discussion_image'     => $dImage,
+                'discussion_video_url' => $dVideo,
                 'updated_at'           => now(),
             ];
 
@@ -995,11 +1021,16 @@ class AdminAcademicController extends AdminController
             }
 
             foreach (['A', 'B', 'C', 'D', 'E'] as $lbl) {
-                $existingOpt = DB::table('question_options')->where('question_id', $questionId)->where('option_label', $lbl)->first();
-                $optImg      = trim((string) $request->input("option_image_{$lbl}", ''));
-                $optPayload  = [
-                    'option_text'  => $request->input("option_text_{$lbl}") ?? 'Opsi ' . $lbl,
-                    'option_image' => $optImg !== '' ? $optImg : null,
+                $existingOpt = DB::table('question_options')
+                    ->where('question_id', $questionId)
+                    ->where('option_label', $lbl)
+                    ->first();
+
+                $optText    = $this->nullableValue($request->input("option_text_{$lbl}"));
+                $optImg     = $this->nullableValue($request->input("option_image_{$lbl}"));
+                $optPayload = [
+                    'option_text'  => $optText ?? '',
+                    'option_image' => $optImg,
                     'score_weight' => max(0, min(5, (int) $request->input("score_weight_{$lbl}", 0))),
                     'updated_at'   => now(),
                 ];
@@ -1137,19 +1168,21 @@ class AdminAcademicController extends AdminController
             $affectedCats  = [];
 
             foreach ($rows as $row) {
-                $questionText = trim((string) ($row['question_text'] ?? ''));
-                if ($questionText === '') {
+                $questionText = $this->nullableValue($row['question_text'] ?? null);
+                if ($questionText === null) {
                     $skippedCount++;
                     continue;
                 }
 
-                $category = strtoupper(trim((string) ($row['category'] ?? 'TIU')));
-                if ($category === '') {
-                    $category = 'TIU';
-                }
-                $chapter    = trim((string) ($row['chapter'] ?? 'Kemampuan Umum')) ?: 'Kemampuan Umum';
-                $subChapter = trim((string) ($row['sub_chapter'] ?? 'Sub-Bab Umum')) ?: 'Sub-Bab Umum';
-                $discussion = trim((string) ($row['discussion_text'] ?? ''));
+                $rawCategory = $this->nullableValue($row['category'] ?? null);
+                $category    = strtoupper($rawCategory ?? 'TIU');
+                $chapter     = $this->nullableValue($row['chapter'] ?? null) ?? 'Kemampuan Umum';
+                $subChapter  = $this->nullableValue($row['sub_chapter'] ?? null) ?? 'Sub-Bab Umum';
+
+                // Isian "-" atau kosong otomatis di-NULL-kan
+                $discussion      = $this->nullableValue($row['discussion_text'] ?? null);
+                $questionImage   = $this->nullableValue($row['question_image'] ?? null);
+                $discussionImage = $this->nullableValue($row['discussion_image'] ?? null);
 
                 $kFull    = strtolower($category . '|' . $chapter . '|' . $subChapter);
                 $kCatName = strtolower($category . '|' . $subChapter);
@@ -1195,10 +1228,10 @@ class AdminAcademicController extends AdminController
                     'sub_chapter'          => $subChapter,
                     'question_number'      => $currentNumber,
                     'question_text'        => $questionText,
-                    'question_image'       => null,
+                    'question_image'       => $questionImage,
                     'ideal_time_seconds'   => $defaultIdealSec,
-                    'discussion_text'      => $discussion !== '' ? $discussion : null,
-                    'discussion_image'     => null,
+                    'discussion_text'      => $discussion,
+                    'discussion_image'     => $discussionImage,
                     'discussion_video_url' => null,
                     'created_at'           => $now,
                     'updated_at'           => $now,
@@ -1206,14 +1239,15 @@ class AdminAcademicController extends AdminController
 
                 $optionsBatch = [];
                 foreach (['A', 'B', 'C', 'D', 'E'] as $lbl) {
-                    $optText   = trim((string) ($row["option_{$lbl}"] ?? ''));
+                    $optText   = $this->nullableValue($row["option_{$lbl}"] ?? null);
                     $rawWeight = $row["weight_{$lbl}"] ?? 0;
-                    $weight    = max(0, min(5, (int) preg_replace('/[^0-9\-]/', '', (string) $rawWeight)));
+                    $cleanW    = preg_replace('/[^0-9\-]/', '', (string) $rawWeight);
+                    $weight    = ($cleanW === '' || $cleanW === '-') ? 0 : max(0, min(5, (int) $cleanW));
 
                     $optionsBatch[] = [
                         'question_id'  => $questionId,
                         'option_label' => $lbl,
-                        'option_text'  => $optText !== '' ? $optText : "Opsi {$lbl}",
+                        'option_text'  => $optText ?? '',
                         'option_image' => null,
                         'score_weight' => $weight,
                         'created_at'   => $now,
@@ -1272,7 +1306,7 @@ class AdminAcademicController extends AdminController
             ActivityLogger::log(
                 module: 'admin',
                 action: 'bulk_import_questions',
-                description: "{$this->actorLabel($actor)} mengimpor massal {$insertedCount} soal dari spreadsheet" . ($targetTryoutId ? " ke Tryout #{$targetTryoutId}" : ' ke Bank Soal Umum') . '.',
+                description: "{$this->actorLabel($actor)} mengimpor massal {$insertedCount} soal dari spreadsheet (17 kolom)" . ($targetTryoutId ? " ke Tryout #{$targetTryoutId}" : ' ke Bank Soal Umum') . '.',
                 subjectType: 'questions',
                 metadata: [
                     'inserted'       => $insertedCount,
@@ -1282,7 +1316,7 @@ class AdminAcademicController extends AdminController
                 ]
             );
 
-            $msg = "Berhasil mengimpor {$insertedCount} soal sekaligus beserta opsi A–E!";
+            $msg = "Berhasil mengimpor {$insertedCount} soal sekaligus beserta opsi A–E & lampiran gambar!";
             if ($createdTopics > 0) {
                 $msg .= " ({$createdTopics} sub-bab baru otomatis dibuat di kurikulum).";
             }
@@ -1303,6 +1337,118 @@ class AdminAcademicController extends AdminController
                 exception: $e
             );
             return back()->with('error', 'Gagal mengimpor soal dari spreadsheet: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Hapus beberapa soal terpilih sekaligus dan sinkronkan ulang kolam soal tryout terdampak.
+     */
+    public function bulkDeleteQuestions(Request $request)
+    {
+        $actor = $this->checkAdmin();
+
+        $rawJson = $request->input('question_ids_json');
+        if (is_string($rawJson) && trim($rawJson) !== '') {
+            $decoded = json_decode($rawJson, true);
+            $rawIds  = is_array($decoded) ? $decoded : [];
+        } else {
+            $rawIds = $request->input('question_ids', []);
+        }
+
+        $questionIds = array_values(array_unique(array_filter(array_map('intval', (array) $rawIds), fn ($v) => $v > 0)));
+
+        if (empty($questionIds)) {
+            return back()->with('error', 'Pilih minimal satu soal yang ingin dihapus.');
+        }
+
+        DB::beginTransaction();
+        try {
+            $now = now();
+
+            // Kumpulkan seluruh tryout yang terdampak agar jumlah kolam soal & penomoran tetap sinkron
+            $affectedTryoutIds = array_values(array_unique(array_merge(
+                DB::table('tryout_questions')
+                    ->whereIn('question_id', $questionIds)
+                    ->pluck('tryout_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all(),
+                DB::table('questions')
+                    ->whereIn('id', $questionIds)
+                    ->whereNotNull('tryout_id')
+                    ->pluck('tryout_id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all()
+            )));
+
+            DB::table('question_options')->whereIn('question_id', $questionIds)->delete();
+            DB::table('tryout_questions')->whereIn('question_id', $questionIds)->delete();
+            $deletedCount = DB::table('questions')->whereIn('id', $questionIds)->delete();
+
+            // Sinkronkan ulang setiap tryout yang terdampak
+            foreach ($affectedTryoutIds as $tid) {
+                $remaining = DB::table('tryout_questions')
+                    ->where('tryout_id', $tid)
+                    ->orderBy('category_sort_order')
+                    ->orderBy('question_number')
+                    ->orderBy('id')
+                    ->get();
+
+                $catCounts = [];
+                $num       = 1;
+                foreach ($remaining as $row) {
+                    $catKey             = strtoupper(trim((string) $row->category));
+                    $catCounts[$catKey] = ($catCounts[$catKey] ?? 0) + 1;
+                    if ((int) $row->question_number !== $num) {
+                        DB::table('tryout_questions')
+                            ->where('id', $row->id)
+                            ->update(['question_number' => $num, 'updated_at' => $now]);
+                    }
+                    $num++;
+                }
+
+                $rules = DB::table('tryout_category_rules')->where('tryout_id', $tid)->get();
+                foreach ($rules as $rl) {
+                    $catKey = strtoupper(trim((string) $rl->category));
+                    DB::table('tryout_category_rules')
+                        ->where('id', $rl->id)
+                        ->update([
+                            'available_pool_count' => (int) ($catCounts[$catKey] ?? 0),
+                            'updated_at'           => $now,
+                        ]);
+                }
+
+                DB::table('tryouts')->where('id', $tid)->update([
+                    'total_pool_questions' => $remaining->count(),
+                    'updated_at'           => $now,
+                ]);
+            }
+
+            DB::commit();
+
+            ActivityLogger::log(
+                module: 'admin',
+                action: 'bulk_delete_questions',
+                description: "{$this->actorLabel($actor)} menghapus massal {$deletedCount} butir soal dari Bank Soal.",
+                subjectType: 'questions',
+                metadata: [
+                    'deleted_count'       => $deletedCount,
+                    'question_ids'        => $questionIds,
+                    'affected_tryout_ids' => $affectedTryoutIds,
+                ]
+            );
+
+            return back()->with('success', "Berhasil menghapus {$deletedCount} soal terpilih dari Bank Soal!");
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            ActivityLogger::logError(
+                errorType: 'server_exception',
+                message: 'Gagal menghapus massal soal di Bank Soal: ' . $e->getMessage(),
+                httpStatus: 500,
+                featureModule: 'admin',
+                errorCode: 'ADMIN_BULK_DELETE_QUESTIONS_FAILED',
+                exception: $e
+            );
+            return back()->with('error', 'Gagal menghapus soal terpilih: ' . $e->getMessage());
         }
     }
 

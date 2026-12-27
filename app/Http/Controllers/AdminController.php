@@ -24,6 +24,15 @@ class AdminController extends Controller
     protected const INSTRUCTOR_DELETE_TABLES = ['tryouts', 'questions', 'materials', 'programs', 'subjects', 'topics'];
 
     /**
+     * Daftar email internal/testing yang dikecualikan dari rekap & daftar Activity Logs.
+     */
+    protected const EXCLUDED_LOG_EMAILS = [
+        'adrian2106ok@gmail.com',
+        'siswa@gmail.com',
+        'pengajar@gmail.com',
+    ];
+
+    /**
      * Validasi otorisasi role Admin & Pengajar.
      */
     protected function checkAdmin()
@@ -51,11 +60,89 @@ class AdminController extends Controller
     }
 
     /**
+     * Ambil daftar user_id yang dikecualikan dari rekap & tabel Activity Logs.
+     */
+    protected function getExcludedLogUserIds(): array
+    {
+        static $cachedIds = null;
+
+        if ($cachedIds === null) {
+            $emails = array_map('strtolower', self::EXCLUDED_LOG_EMAILS);
+            $cachedIds = DB::table('users')
+                ->whereIn(DB::raw('LOWER(email)'), $emails)
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->toArray();
+        }
+
+        return $cachedIds;
+    }
+
+    /**
+     * Terapkan filter pengecualian user_id pada query log (tetap mempertahankan Guest / user_id NULL).
+     */
+    protected function applyLogExclusion($query, string $tableAlias, array $excludedUserIds)
+    {
+        if (empty($excludedUserIds)) {
+            return $query;
+        }
+
+        return $query->where(function ($q) use ($tableAlias, $excludedUserIds) {
+            $q->whereNull("{$tableAlias}.user_id")
+                ->orWhereNotIn("{$tableAlias}.user_id", $excludedUserIds);
+        });
+    }
+
+    /**
+     * Ringkas User-Agent menjadi label Browser + OS agar mudah dibaca di tabel log.
+     */
+    protected function summarizeUserAgent(?string $ua): string
+    {
+        if (!$ua) {
+            return 'Tidak diketahui';
+        }
+
+        $browser = 'Browser Lain';
+        if (stripos($ua, 'Edg/') !== false || stripos($ua, 'Edge') !== false) {
+            $browser = 'Edge';
+        } elseif (stripos($ua, 'OPR/') !== false || stripos($ua, 'Opera') !== false) {
+            $browser = 'Opera';
+        } elseif (stripos($ua, 'Chrome') !== false && stripos($ua, 'Chromium') === false) {
+            $browser = 'Chrome';
+        } elseif (stripos($ua, 'Firefox') !== false) {
+            $browser = 'Firefox';
+        } elseif (stripos($ua, 'Safari') !== false && stripos($ua, 'Chrome') === false) {
+            $browser = 'Safari';
+        } elseif (stripos($ua, 'Postman') !== false || stripos($ua, 'curl') !== false) {
+            $browser = 'API/Bot';
+        }
+
+        $os = 'Desktop';
+        if (stripos($ua, 'Android') !== false) {
+            $os = 'Android';
+        } elseif (stripos($ua, 'iPhone') !== false || stripos($ua, 'iPad') !== false) {
+            $os = 'iOS';
+        } elseif (stripos($ua, 'Windows') !== false) {
+            $os = 'Windows';
+        } elseif (stripos($ua, 'Mac OS') !== false || stripos($ua, 'Macintosh') !== false) {
+            $os = 'macOS';
+        } elseif (stripos($ua, 'Linux') !== false) {
+            $os = 'Linux';
+        }
+
+        return "{$browser} · {$os}";
+    }
+
+    /**
      * Data bersama untuk Template Frame (Navbar, Header, Footer).
      */
     protected function getFrameData(): array
     {
-        $user = $this->checkAdmin();
+        $user        = $this->checkAdmin();
+        $excludedIds = $this->getExcludedLogUserIds();
+
+        $unresolvedErrorsQuery = DB::table('access_error_logs')->where('is_resolved', 0);
+        $this->applyLogExclusion($unresolvedErrorsQuery, 'access_error_logs', $excludedIds);
 
         return [
             'admin'      => $user,
@@ -68,7 +155,7 @@ class AdminController extends Controller
                 'packages'         => DB::table('packages')->count(),
                 'users'            => DB::table('users')->count(),
                 'pendingTrx'       => DB::table('transactions')->where('payment_status', 'pending')->count(),
-                'unresolvedErrors' => DB::table('access_error_logs')->where('is_resolved', 0)->count(),
+                'unresolvedErrors' => $unresolvedErrorsQuery->count(),
             ],
         ];
     }
@@ -103,9 +190,10 @@ class AdminController extends Controller
     // =========================================================================
     public function overview()
     {
-        $frame   = $this->getFrameData();
-        $tryouts = $this->getEnrichedTryouts();
-        $today   = Carbon::today();
+        $frame       = $this->getFrameData();
+        $tryouts     = $this->getEnrichedTryouts();
+        $today       = Carbon::today();
+        $excludedIds = $this->getExcludedLogUserIds();
 
         $paidTrx = DB::table('transactions')->where('payment_status', 'paid');
         $summary = [
@@ -117,15 +205,18 @@ class AdminController extends Controller
             'students'       => DB::table('users')->where('role', 'student')->count(),
         ];
 
+        $baseAct = $this->applyLogExclusion(DB::table('user_activity_logs'), 'user_activity_logs', $excludedIds);
+        $baseErr = $this->applyLogExclusion(DB::table('access_error_logs'), 'access_error_logs', $excludedIds);
+
         $activitySummary = [
-            'total_activities'  => DB::table('user_activity_logs')->count(),
-            'today_activities'  => DB::table('user_activity_logs')->whereDate('created_at', $today)->count(),
-            'today_logins'      => DB::table('user_activity_logs')->whereIn('action', ['login_google', 'login_manual'])->whereDate('created_at', $today)->count(),
-            'today_tryouts'     => DB::table('user_activity_logs')->whereIn('action', ['tryout_started', 'tryout_submitted'])->whereDate('created_at', $today)->count(),
-            'today_checkouts'   => DB::table('user_activity_logs')->whereIn('action', ['checkout_package', 'payment_verified', 'payment_manual_activated'])->whereDate('created_at', $today)->count(),
-            'total_errors'      => DB::table('access_error_logs')->count(),
+            'total_activities'  => (clone $baseAct)->count(),
+            'today_activities'  => (clone $baseAct)->whereDate('created_at', $today)->count(),
+            'today_logins'      => (clone $baseAct)->whereIn('action', ['login_google', 'login_manual'])->whereDate('created_at', $today)->count(),
+            'today_tryouts'     => (clone $baseAct)->whereIn('action', ['tryout_started', 'tryout_submitted'])->whereDate('created_at', $today)->count(),
+            'today_checkouts'   => (clone $baseAct)->whereIn('action', ['checkout_package', 'payment_verified', 'payment_manual_activated'])->whereDate('created_at', $today)->count(),
+            'total_errors'      => (clone $baseErr)->count(),
             'unresolved_errors' => $frame['navCounts']['unresolvedErrors'],
-            'today_errors'      => DB::table('access_error_logs')->whereDate('created_at', $today)->count(),
+            'today_errors'      => (clone $baseErr)->whereDate('created_at', $today)->count(),
         ];
 
         return view('admin.pages.overview', array_merge($frame, [
@@ -599,108 +690,300 @@ class AdminController extends Controller
     // =========================================================================
     public function activityLogs(Request $request)
     {
-        $frame = $this->getFrameData();
+        $frame       = $this->getFrameData();
+        $excludedIds = $this->getExcludedLogUserIds();
 
+        // Parameter Filter
         $activeSubtab = $request->query('log_subtab', 'activities');
         $logModule    = $request->query('log_module', 'all');
+        $logAction    = $request->query('log_action', 'all');
+        $logRole      = $request->query('log_role', 'all');
         $logUserId    = $request->query('log_user_id', 'all');
+        $logHttpGroup = $request->query('log_http_group', 'all');
         $logDateFrom  = $request->query('log_date_from', '');
         $logDateTo    = $request->query('log_date_to', '');
-        $errFeature   = $request->query('err_feature', 'all');
-        $errType      = $request->query('err_type', 'all');
-        $errStatus    = $request->query('err_status', 'all');
+        $logLimit     = (int) $request->query('log_limit', 200);
+        if (!in_array($logLimit, [50, 100, 200, 500], true)) {
+            $logLimit = 200;
+        }
 
-        $actQuery = DB::table('user_activity_logs')
-            ->leftJoin('users', 'user_activity_logs.user_id', '=', 'users.id')
+        $errFeature = $request->query('err_feature', 'all');
+        $errType    = $request->query('err_type', 'all');
+        $errStatus  = $request->query('err_status', 'all');
+        $errHttp    = $request->query('err_http', 'all');
+        $errUserId  = $request->query('err_user_id', 'all');
+
+        // 1. Query Daftar Log Aktivitas (mengecualikan 3 email internal/testing)
+        $actQuery = DB::table('user_activity_logs as ual')
+            ->leftJoin('users as u', 'ual.user_id', '=', 'u.id')
             ->select(
-                'user_activity_logs.*',
-                'users.name as user_name',
-                'users.email as user_email'
+                'ual.*',
+                'u.name as user_name',
+                'u.email as user_email'
             );
 
+        $this->applyLogExclusion($actQuery, 'ual', $excludedIds);
+
         if ($logModule !== 'all' && $logModule !== '') {
-            $actQuery->where('user_activity_logs.module', $logModule);
+            $actQuery->where('ual.module', $logModule);
         }
-        if ($logUserId !== 'all' && is_numeric($logUserId)) {
-            $actQuery->where('user_activity_logs.user_id', (int) $logUserId);
+        if ($logAction !== 'all' && $logAction !== '') {
+            $actQuery->where('ual.action', $logAction);
+        }
+        if ($logRole !== 'all' && $logRole !== '') {
+            $actQuery->where('ual.user_role', $logRole);
+        }
+        if ($logUserId === 'guest') {
+            $actQuery->whereNull('ual.user_id');
+        } elseif ($logUserId !== 'all' && is_numeric($logUserId)) {
+            $actQuery->where('ual.user_id', (int) $logUserId);
+        }
+        if ($logHttpGroup === '2xx') {
+            $actQuery->whereBetween('ual.status_code', [200, 299]);
+        } elseif ($logHttpGroup === '3xx') {
+            $actQuery->whereBetween('ual.status_code', [300, 399]);
+        } elseif ($logHttpGroup === '4xx') {
+            $actQuery->whereBetween('ual.status_code', [400, 499]);
+        } elseif ($logHttpGroup === '5xx') {
+            $actQuery->where('ual.status_code', '>=', 500);
         }
         if ($logDateFrom !== '') {
-            $actQuery->whereDate('user_activity_logs.created_at', '>=', $logDateFrom);
+            $actQuery->whereDate('ual.created_at', '>=', $logDateFrom);
         }
         if ($logDateTo !== '') {
-            $actQuery->whereDate('user_activity_logs.created_at', '<=', $logDateTo);
+            $actQuery->whereDate('ual.created_at', '<=', $logDateTo);
         }
 
-        $activityLogs = $actQuery->orderByDesc('user_activity_logs.id')->limit(200)->get();
+        $activityLogs = $actQuery->orderByDesc('ual.id')->limit($logLimit)->get()->map(function ($row) {
+            $row->device_summary = $this->summarizeUserAgent($row->user_agent ?? null);
+            return $row;
+        });
 
-        $errQuery = DB::table('access_error_logs')
-            ->leftJoin('users', 'access_error_logs.user_id', '=', 'users.id')
-            ->leftJoin('users as resolvers', 'access_error_logs.resolved_by', '=', 'resolvers.id')
+        // 2. Query Daftar Log Error Akses (mengecualikan 3 email internal/testing)
+        $errQuery = DB::table('access_error_logs as ael')
+            ->leftJoin('users as u', 'ael.user_id', '=', 'u.id')
+            ->leftJoin('users as resolvers', 'ael.resolved_by', '=', 'resolvers.id')
             ->select(
-                'access_error_logs.*',
-                'users.name as user_name',
-                'users.email as user_email',
+                'ael.*',
+                'u.name as user_name',
+                'u.email as user_email',
                 'resolvers.name as resolver_name'
             );
 
+        $this->applyLogExclusion($errQuery, 'ael', $excludedIds);
+
         if ($errFeature !== 'all' && $errFeature !== '') {
-            $errQuery->where('access_error_logs.feature_module', $errFeature);
+            $errQuery->where('ael.feature_module', $errFeature);
         }
         if ($errType !== 'all' && $errType !== '') {
-            $errQuery->where('access_error_logs.error_type', $errType);
+            $errQuery->where('ael.error_type', $errType);
         }
         if ($errStatus === 'open') {
-            $errQuery->where('access_error_logs.is_resolved', 0);
+            $errQuery->where('ael.is_resolved', 0);
         } elseif ($errStatus === 'resolved') {
-            $errQuery->where('access_error_logs.is_resolved', 1);
+            $errQuery->where('ael.is_resolved', 1);
+        }
+        if ($errHttp === '500+') {
+            $errQuery->where('ael.http_status', '>=', 500);
+        } elseif ($errHttp !== 'all' && is_numeric($errHttp)) {
+            $errQuery->where('ael.http_status', (int) $errHttp);
+        }
+        if ($errUserId === 'guest') {
+            $errQuery->whereNull('ael.user_id');
+        } elseif ($errUserId !== 'all' && is_numeric($errUserId)) {
+            $errQuery->where('ael.user_id', (int) $errUserId);
         }
         if ($logDateFrom !== '') {
-            $errQuery->whereDate('access_error_logs.created_at', '>=', $logDateFrom);
+            $errQuery->whereDate('ael.created_at', '>=', $logDateFrom);
         }
         if ($logDateTo !== '') {
-            $errQuery->whereDate('access_error_logs.created_at', '<=', $logDateTo);
+            $errQuery->whereDate('ael.created_at', '<=', $logDateTo);
         }
 
-        $errorLogs = $errQuery->orderByDesc('access_error_logs.id')->limit(200)->get();
+        $errorLogs = $errQuery->orderByDesc('ael.id')->limit($logLimit)->get()->map(function ($row) {
+            $row->device_summary = $this->summarizeUserAgent($row->user_agent ?? null);
+            return $row;
+        });
 
-        $today           = Carbon::today();
+        // 3. KPI Ringkasan & Performa (semua mengecualikan 3 email internal/testing)
+        $today        = Carbon::today();
+        $yesterday    = Carbon::yesterday();
+        $todayStr     = $today->toDateString();
+        $weekStart    = Carbon::today()->subDays(6)->startOfDay();
+
+        $baseAct = $this->applyLogExclusion(DB::table('user_activity_logs as ual'), 'ual', $excludedIds);
+        $baseErr = $this->applyLogExclusion(DB::table('access_error_logs as ael'), 'ael', $excludedIds);
+
+        $totalActivities     = (clone $baseAct)->count();
+        $todayActivities     = (clone $baseAct)->whereDate('ual.created_at', $today)->count();
+        $yesterdayActivities = (clone $baseAct)->whereDate('ual.created_at', $yesterday)->count();
+        $weekActivities      = (clone $baseAct)->where('ual.created_at', '>=', $weekStart)->count();
+
+        $totalErrors      = (clone $baseErr)->count();
+        $unresolvedErrors = (clone $baseErr)->where('ael.is_resolved', 0)->count();
+        $resolvedErrors   = max(0, $totalErrors - $unresolvedErrors);
+        $todayErrors      = (clone $baseErr)->whereDate('ael.created_at', $today)->count();
+        $critical500Open  = (clone $baseErr)->where('ael.is_resolved', 0)->where('ael.http_status', '>=', 500)->count();
+
+        $todayTotalEvents = $todayActivities + $todayErrors;
+        $errorRateToday   = $todayTotalEvents > 0 ? round(($todayErrors / $todayTotalEvents) * 100, 1) : 0.0;
+        $todayGrowthDiff  = $todayActivities - $yesterdayActivities;
+
+        $avgDurationMs     = round((float) ((clone $baseAct)->whereNotNull('ual.duration_ms')->avg('ual.duration_ms') ?? 0));
+        $slowRequestsCount = (clone $baseAct)->where('ual.duration_ms', '>=', 1000)->count();
+
         $activitySummary = [
-            'total_activities'  => DB::table('user_activity_logs')->count(),
-            'today_activities'  => DB::table('user_activity_logs')->whereDate('created_at', $today)->count(),
-            'today_logins'      => DB::table('user_activity_logs')->whereIn('action', ['login_google', 'login_manual'])->whereDate('created_at', $today)->count(),
-            'today_tryouts'     => DB::table('user_activity_logs')->whereIn('action', ['tryout_started', 'tryout_submitted'])->whereDate('created_at', $today)->count(),
-            'today_checkouts'   => DB::table('user_activity_logs')->whereIn('action', ['checkout_package', 'payment_verified', 'payment_manual_activated'])->whereDate('created_at', $today)->count(),
-            'total_errors'      => DB::table('access_error_logs')->count(),
-            'unresolved_errors' => DB::table('access_error_logs')->where('is_resolved', 0)->count(),
-            'today_errors'      => DB::table('access_error_logs')->whereDate('created_at', $today)->count(),
+            'total_activities'     => $totalActivities,
+            'today_activities'     => $todayActivities,
+            'yesterday_activities' => $yesterdayActivities,
+            'today_growth_diff'    => $todayGrowthDiff,
+            'week_activities'      => $weekActivities,
+            'active_users_today'   => (clone $baseAct)->whereDate('ual.created_at', $today)->whereNotNull('ual.user_id')->distinct()->count('ual.user_id'),
+            'unique_ips_today'     => (clone $baseAct)->whereDate('ual.created_at', $today)->whereNotNull('ual.ip_address')->distinct()->count('ual.ip_address'),
+            'today_logins'         => (clone $baseAct)->whereIn('ual.action', ['login_google', 'login_manual'])->whereDate('ual.created_at', $today)->count(),
+            'today_tryouts'        => (clone $baseAct)->whereIn('ual.action', ['tryout_started', 'tryout_submitted'])->whereDate('ual.created_at', $today)->count(),
+            'today_checkouts'      => (clone $baseAct)->whereIn('ual.action', ['checkout_package', 'payment_verified', 'payment_manual_activated'])->whereDate('ual.created_at', $today)->count(),
+            'avg_duration_ms'      => $avgDurationMs,
+            'slow_requests_count'  => $slowRequestsCount,
+            'total_errors'         => $totalErrors,
+            'unresolved_errors'    => $unresolvedErrors,
+            'resolved_errors'      => $resolvedErrors,
+            'today_errors'         => $todayErrors,
+            'critical_500_open'    => $critical500Open,
+            'error_rate_today'     => $errorRateToday,
         ];
 
-        $activityRecapByModule = DB::table('user_activity_logs')
+        // 4. Rekap Aktivitas per Modul (strict-mode safe, mengecualikan 3 email)
+        $activityRecapByModule = (clone $baseAct)
             ->select(
-                'module',
+                'ual.module',
                 DB::raw('COUNT(*) as total'),
-                DB::raw('SUM(CASE WHEN DATE(created_at) = CURDATE() THEN 1 ELSE 0 END) as today_total')
+                DB::raw('COUNT(DISTINCT ual.user_id) as unique_users'),
+                DB::raw('ROUND(AVG(ual.duration_ms)) as avg_duration_ms'),
+                DB::raw('MAX(ual.created_at) as last_activity_at')
             )
-            ->groupBy('module')
+            ->selectRaw('SUM(CASE WHEN DATE(ual.created_at) = ? THEN 1 ELSE 0 END) as today_total', [$todayStr])
+            ->groupBy('ual.module')
             ->orderByDesc('total')
-            ->get();
+            ->get()
+            ->map(function ($row) use ($totalActivities) {
+                $row->share_pct = $totalActivities > 0 ? round(($row->total / $totalActivities) * 100, 1) : 0;
+                return $row;
+            });
 
-        $errorRecapByFeature = DB::table('access_error_logs')
+        // 5. Rekap Error Akses per Fitur (strict-mode safe, mengecualikan 3 email)
+        $errorRecapByFeature = (clone $baseErr)
             ->select(
-                'feature_module',
+                'ael.feature_module',
                 DB::raw('COUNT(*) as total_errors'),
-                DB::raw('SUM(CASE WHEN is_resolved = 0 THEN 1 ELSE 0 END) as open_errors'),
-                DB::raw('SUM(CASE WHEN http_status = 403 THEN 1 ELSE 0 END) as count_403'),
-                DB::raw('SUM(CASE WHEN http_status = 404 THEN 1 ELSE 0 END) as count_404'),
-                DB::raw('SUM(CASE WHEN http_status >= 500 THEN 1 ELSE 0 END) as count_500'),
-                DB::raw('MAX(created_at) as last_error_at')
+                DB::raw('SUM(CASE WHEN ael.is_resolved = 0 THEN 1 ELSE 0 END) as open_errors'),
+                DB::raw('SUM(CASE WHEN ael.is_resolved = 1 THEN 1 ELSE 0 END) as resolved_errors'),
+                DB::raw('SUM(CASE WHEN ael.http_status = 403 THEN 1 ELSE 0 END) as count_403'),
+                DB::raw('SUM(CASE WHEN ael.http_status = 404 THEN 1 ELSE 0 END) as count_404'),
+                DB::raw('SUM(CASE WHEN ael.http_status >= 500 THEN 1 ELSE 0 END) as count_500'),
+                DB::raw('MAX(ael.created_at) as last_error_at')
             )
-            ->groupBy('feature_module')
+            ->groupBy('ael.feature_module')
             ->orderByDesc('open_errors')
             ->orderByDesc('total_errors')
             ->get();
 
-        $users = DB::table('users')->orderBy('name')->get(['id', 'name', 'email', 'role']);
+        // 6. Rekap Top 8 Pengguna Paling Aktif (mengecualikan 3 email internal/testing & Guest)
+        $topActiveUsersQuery = DB::table('user_activity_logs as ual')
+            ->join('users as u', 'ual.user_id', '=', 'u.id')
+            ->select(
+                'ual.user_id',
+                'u.name as user_name',
+                'u.email as user_email',
+                'u.role as user_role',
+                DB::raw('COUNT(*) as total_actions'),
+                DB::raw("SUM(CASE WHEN ual.action IN ('tryout_started', 'tryout_submitted') THEN 1 ELSE 0 END) as tryout_actions"),
+                DB::raw('MAX(ual.created_at) as last_seen_at')
+            )
+            ->selectRaw('SUM(CASE WHEN DATE(ual.created_at) = ? THEN 1 ELSE 0 END) as today_actions', [$todayStr]);
+
+        if (!empty($excludedIds)) {
+            $topActiveUsersQuery->whereNotIn('ual.user_id', $excludedIds);
+        }
+
+        $topActiveUsers = $topActiveUsersQuery
+            ->groupBy('ual.user_id', 'u.name', 'u.email', 'u.role')
+            ->orderByDesc('total_actions')
+            ->limit(8)
+            ->get();
+
+        // 7. Rekap Top 8 Aksi Terpopuler (mengecualikan 3 email)
+        $topActions = (clone $baseAct)
+            ->select(
+                'ual.module',
+                'ual.action',
+                DB::raw('COUNT(*) as total'),
+                DB::raw('ROUND(AVG(ual.duration_ms)) as avg_duration_ms')
+            )
+            ->selectRaw('SUM(CASE WHEN DATE(ual.created_at) = ? THEN 1 ELSE 0 END) as today_total', [$todayStr])
+            ->groupBy('ual.module', 'ual.action')
+            ->orderByDesc('total')
+            ->limit(8)
+            ->get();
+
+        // 8. Tren 7 Hari Terakhir (Aktivitas vs Error)
+        $actTrendMap = (clone $baseAct)
+            ->where('ual.created_at', '>=', $weekStart)
+            ->selectRaw('DATE(ual.created_at) as log_date, COUNT(*) as total')
+            ->groupBy(DB::raw('DATE(ual.created_at)'))
+            ->pluck('total', 'log_date');
+
+        $errTrendMap = (clone $baseErr)
+            ->where('ael.created_at', '>=', $weekStart)
+            ->selectRaw('DATE(ael.created_at) as log_date, COUNT(*) as total')
+            ->groupBy(DB::raw('DATE(ael.created_at)'))
+            ->pluck('total', 'log_date');
+
+        $dailyTrend  = [];
+        $maxTrendVal = 1;
+        for ($i = 6; $i >= 0; $i--) {
+            $d        = Carbon::today()->subDays($i);
+            $key      = $d->toDateString();
+            $actCount = (int) ($actTrendMap[$key] ?? 0);
+            $errCount = (int) ($errTrendMap[$key] ?? 0);
+            $maxTrendVal = max($maxTrendVal, $actCount, $errCount);
+
+            $dailyTrend[] = [
+                'date'       => $key,
+                'label'      => $d->format('d M'),
+                'day_short'  => $d->locale('id')->isoFormat('ddd'),
+                'is_today'   => $i === 0,
+                'activities' => $actCount,
+                'errors'     => $errCount,
+            ];
+        }
+
+        // 9. Opsi Dropdown Select2 (Users tanpa 3 email internal/testing)
+        $usersQuery = DB::table('users')->orderBy('name');
+        if (!empty($excludedIds)) {
+            $usersQuery->whereNotIn('id', $excludedIds);
+        }
+        $users = $usersQuery->get(['id', 'name', 'email', 'role']);
+
+        $defaultModules = ['auth', 'beranda', 'dashboard', 'tryout', 'tryout_cat', 'material', 'psikotes', 'package', 'package_payment', 'transaction', 'diagnostic', 'settings', 'admin', 'system'];
+        $dbModules      = (clone $baseAct)->distinct()->pluck('ual.module')->filter()->toArray();
+        $availableModules = array_values(array_unique(array_merge($defaultModules, $dbModules)));
+        sort($availableModules);
+
+        $availableActions = (clone $baseAct)
+            ->distinct()
+            ->orderBy('ual.action')
+            ->pluck('ual.action')
+            ->filter()
+            ->values()
+            ->toArray();
+
+        $defaultFeatures   = ['auth', 'beranda', 'dashboard', 'tryout_cat', 'material', 'psikotes', 'package_payment', 'diagnostic', 'settings', 'admin', 'system'];
+        $dbFeatures        = (clone $baseErr)->distinct()->pluck('ael.feature_module')->filter()->toArray();
+        $availableFeatures = array_values(array_unique(array_merge($defaultFeatures, $dbFeatures)));
+        sort($availableFeatures);
+
+        $availableErrorTypes = ['auth_error', 'access_denied', 'not_found', 'validation_error', 'csrf_expired', 'rate_limit', 'server_exception', 'client_ajax_error'];
 
         return view('admin.pages.activity-logs', array_merge($frame, [
             'activeSubtab'          => $activeSubtab,
@@ -709,15 +992,31 @@ class AdminController extends Controller
             'errorLogs'             => $errorLogs,
             'activityRecapByModule' => $activityRecapByModule,
             'errorRecapByFeature'   => $errorRecapByFeature,
+            'topActiveUsers'        => $topActiveUsers,
+            'topActions'            => $topActions,
+            'dailyTrend'            => $dailyTrend,
+            'maxTrendVal'           => $maxTrendVal,
             'users'                 => $users,
+            'excludedEmails'        => self::EXCLUDED_LOG_EMAILS,
+            'excludedUsersCount'    => count($excludedIds),
+            'availableModules'      => $availableModules,
+            'availableActions'      => $availableActions,
+            'availableFeatures'     => $availableFeatures,
+            'availableErrorTypes'   => $availableErrorTypes,
             'logFilters'            => [
-                'log_module'    => $logModule,
-                'log_user_id'   => $logUserId,
-                'log_date_from' => $logDateFrom,
-                'log_date_to'   => $logDateTo,
-                'err_feature'   => $errFeature,
-                'err_type'      => $errType,
-                'err_status'    => $errStatus,
+                'log_module'     => $logModule,
+                'log_action'     => $logAction,
+                'log_role'       => $logRole,
+                'log_user_id'    => $logUserId,
+                'log_http_group' => $logHttpGroup,
+                'log_date_from'  => $logDateFrom,
+                'log_date_to'    => $logDateTo,
+                'log_limit'      => $logLimit,
+                'err_feature'    => $errFeature,
+                'err_type'       => $errType,
+                'err_status'     => $errStatus,
+                'err_http'       => $errHttp,
+                'err_user_id'    => $errUserId,
             ],
         ]));
     }
@@ -752,7 +1051,8 @@ class AdminController extends Controller
 
     public function exportLogs(string $type)
     {
-        $actor = $this->checkAdmin();
+        $actor       = $this->checkAdmin();
+        $excludedIds = $this->getExcludedLogUserIds();
 
         $filename = $type === 'errors'
             ? 'rekap-error-akses-' . date('Ymd-His') . '.csv'
@@ -770,39 +1070,39 @@ class AdminController extends Controller
             'Content-Disposition' => "attachment; filename=\"{$filename}\"",
         ];
 
-        $callback = function () use ($type) {
+        $callback = function () use ($type, $excludedIds) {
             $out = fopen('php://output', 'w');
             fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
 
             if ($type === 'errors') {
-                fputcsv($out, ['ID', 'Waktu', 'User', 'Role', 'Fitur', 'Tipe Error', 'HTTP', 'Kode', 'Pesan Error', 'URL', 'IP', 'Status']);
-                $rows = DB::table('access_error_logs')
-                    ->leftJoin('users', 'access_error_logs.user_id', '=', 'users.id')
-                    ->select('access_error_logs.*', 'users.name as user_name')
-                    ->orderByDesc('access_error_logs.id')
-                    ->limit(2000)
-                    ->get();
+                fputcsv($out, ['ID', 'Waktu', 'User', 'Email', 'Role', 'Fitur', 'Tipe Error', 'HTTP', 'Kode', 'Pesan Error', 'URL', 'IP', 'Status']);
+                $query = DB::table('access_error_logs as ael')
+                    ->leftJoin('users as u', 'ael.user_id', '=', 'u.id')
+                    ->select('ael.*', 'u.name as user_name', 'u.email as user_email');
+                $this->applyLogExclusion($query, 'ael', $excludedIds);
+
+                $rows = $query->orderByDesc('ael.id')->limit(2000)->get();
 
                 foreach ($rows as $r) {
                     fputcsv($out, [
-                        $r->id, $r->created_at, $r->user_name ?? 'Guest', $r->user_role,
+                        $r->id, $r->created_at, $r->user_name ?? 'Guest', $r->user_email ?? '-', $r->user_role,
                         $r->feature_module, $r->error_type, $r->http_status, $r->error_code,
                         $r->error_message, $r->url, $r->ip_address,
                         $r->is_resolved ? 'Resolved' : 'Open',
                     ]);
                 }
             } else {
-                fputcsv($out, ['ID', 'Waktu', 'User', 'Role', 'Modul', 'Aksi', 'Deskripsi', 'Method', 'HTTP', 'Durasi (ms)', 'URL', 'IP']);
-                $rows = DB::table('user_activity_logs')
-                    ->leftJoin('users', 'user_activity_logs.user_id', '=', 'users.id')
-                    ->select('user_activity_logs.*', 'users.name as user_name')
-                    ->orderByDesc('user_activity_logs.id')
-                    ->limit(2000)
-                    ->get();
+                fputcsv($out, ['ID', 'Waktu', 'User', 'Email', 'Role', 'Modul', 'Aksi', 'Deskripsi', 'Method', 'HTTP', 'Durasi (ms)', 'URL', 'IP']);
+                $query = DB::table('user_activity_logs as ual')
+                    ->leftJoin('users as u', 'ual.user_id', '=', 'u.id')
+                    ->select('ual.*', 'u.name as user_name', 'u.email as user_email');
+                $this->applyLogExclusion($query, 'ual', $excludedIds);
+
+                $rows = $query->orderByDesc('ual.id')->limit(2000)->get();
 
                 foreach ($rows as $r) {
                     fputcsv($out, [
-                        $r->id, $r->created_at, $r->user_name ?? 'Guest', $r->user_role,
+                        $r->id, $r->created_at, $r->user_name ?? 'Guest', $r->user_email ?? '-', $r->user_role,
                         $r->module, $r->action, $r->description, $r->http_method,
                         $r->status_code, $r->duration_ms, $r->url, $r->ip_address,
                     ]);
@@ -814,24 +1114,145 @@ class AdminController extends Controller
         return response()->stream($callback, 200, $headers);
     }
 
+    /**
+     * Hapus log berdasarkan pilihan:
+     * 1) delete_mode = 'selected' : hapus baris yang dicentang checkbox (activities / errors)
+     * 2) delete_mode = 'criteria' : hapus massal berdasarkan pilihan target, rentang waktu, modul, & user
+     */
     public function pruneLogs(Request $request)
     {
-        $actor  = $this->checkAdmin();
-        $days   = max(7, (int) $request->input('days', 30));
-        $cutoff = now()->subDays($days);
+        $actor       = $this->checkAdmin();
+        $excludedIds = $this->getExcludedLogUserIds();
+        $deleteMode  = $request->input('delete_mode', 'criteria');
+        $returnTab   = $request->input('return_subtab', 'activities');
 
-        $deletedAct = DB::table('user_activity_logs')->where('created_at', '<', $cutoff)->delete();
-        $deletedErr = DB::table('access_error_logs')->where('is_resolved', 1)->where('created_at', '<', $cutoff)->delete();
+        // MODE 1: HAPUS BARIS TERPILIH (CHECKBOX)
+        if ($deleteMode === 'selected') {
+            $target = $request->input('selected_target', 'activities');
+            $ids    = collect((array) $request->input('selected_ids', []))
+                ->map(fn ($id) => (int) $id)
+                ->filter(fn ($id) => $id > 0)
+                ->unique()
+                ->values()
+                ->toArray();
+
+            if (empty($ids)) {
+                return redirect()->route('admin.logs.index', ['log_subtab' => $target === 'errors' ? 'errors' : 'activities'])
+                    ->with('error', 'Pilih minimal satu baris log terlebih dahulu sebelum menghapus.');
+            }
+
+            $table   = $target === 'errors' ? 'access_error_logs' : 'user_activity_logs';
+            $deleted = DB::table($table)->whereIn('id', $ids)->delete();
+
+            ActivityLogger::log(
+                module: 'admin',
+                action: 'bulk_delete_selected_logs',
+                description: "{$this->actorLabel($actor)} menghapus {$deleted} baris terpilih pada tabel {$table}.",
+                metadata: ['table' => $table, 'deleted_count' => $deleted, 'selected_count' => count($ids)]
+            );
+
+            $label = $target === 'errors' ? 'log error akses' : 'log aktivitas user';
+            return redirect()->route('admin.logs.index', ['log_subtab' => $target === 'errors' ? 'errors' : 'activities'])
+                ->with('success', "Berhasil menghapus {$deleted} {$label} yang dipilih.");
+        }
+
+        // MODE 2: HAPUS SEMUA BERDASARKAN PILIHAN KRITERIA
+        $deleteTarget    = $request->input('delete_target', 'both_resolved');
+        $deleteRange     = $request->input('delete_range', '');
+        $deleteModule    = $request->input('delete_module', 'all');
+        $deleteUserScope = $request->input('delete_user_scope', 'all');
+
+        // Kompatibilitas jika hanya parameter `days` dikirim
+        if ($deleteRange === '' && $request->filled('days')) {
+            $days        = max(1, (int) $request->input('days', 30));
+            $deleteRange = 'older_' . $days;
+        }
+        if ($deleteRange === '') {
+            $deleteRange = 'older_30';
+        }
+
+        $applyRangeAndScope = function ($query, string $moduleCol) use ($deleteRange, $deleteModule, $deleteUserScope, $excludedIds) {
+            if ($deleteRange === 'today') {
+                $query->whereDate('created_at', Carbon::today());
+            } elseif (str_starts_with($deleteRange, 'older_')) {
+                $days = max(1, (int) str_replace('older_', '', $deleteRange));
+                $query->where('created_at', '<', now()->subDays($days));
+            }
+            // Jika $deleteRange === 'all', tidak ada filter tanggal (hapus semua sesuai kriteria lain)
+
+            if ($deleteModule !== 'all' && $deleteModule !== '') {
+                $query->where($moduleCol, $deleteModule);
+            }
+
+            if ($deleteUserScope === 'excluded_only') {
+                if (empty($excludedIds)) {
+                    $query->whereRaw('1 = 0');
+                } else {
+                    $query->whereIn('user_id', $excludedIds);
+                }
+            } elseif ($deleteUserScope === 'guest') {
+                $query->whereNull('user_id');
+            } elseif ($deleteUserScope !== 'all' && is_numeric($deleteUserScope)) {
+                $query->where('user_id', (int) $deleteUserScope);
+            }
+        };
+
+        $deletedAct = 0;
+        $deletedErr = 0;
+
+        DB::beginTransaction();
+        try {
+            if (in_array($deleteTarget, ['activities', 'both_resolved', 'all_logs'], true)) {
+                $qAct = DB::table('user_activity_logs');
+                $applyRangeAndScope($qAct, 'module');
+                $deletedAct = $qAct->delete();
+            }
+
+            if (in_array($deleteTarget, ['errors_resolved', 'errors_open', 'errors_all', 'both_resolved', 'all_logs'], true)) {
+                $qErr = DB::table('access_error_logs');
+                if (in_array($deleteTarget, ['errors_resolved', 'both_resolved'], true)) {
+                    $qErr->where('is_resolved', 1);
+                } elseif ($deleteTarget === 'errors_open') {
+                    $qErr->where('is_resolved', 0);
+                }
+                $applyRangeAndScope($qErr, 'feature_module');
+                $deletedErr = $qErr->delete();
+            }
+
+            DB::commit();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            ActivityLogger::logError(
+                errorType: 'server_exception',
+                message: 'Gagal membersihkan log berdasarkan pilihan: ' . $e->getMessage(),
+                httpStatus: 500,
+                featureModule: 'admin',
+                errorCode: 'ADMIN_PRUNE_LOGS_FAILED',
+                exception: $e
+            );
+            return back()->with('error', 'Gagal menghapus log: ' . $e->getMessage());
+        }
 
         ActivityLogger::log(
             module: 'admin',
-            action: 'prune_logs',
-            description: "{$this->actorLabel($actor)} membersihkan log lama (>{$days} hari): {$deletedAct} log aktivitas & {$deletedErr} log error resolved dihapus.",
-            metadata: ['days' => $days, 'deleted_activities' => $deletedAct, 'deleted_errors' => $deletedErr]
+            action: 'prune_logs_by_choice',
+            description: "{$this->actorLabel($actor)} menghapus log berdasarkan pilihan (target: {$deleteTarget}, rentang: {$deleteRange}, modul: {$deleteModule}, user: {$deleteUserScope}): {$deletedAct} aktivitas & {$deletedErr} error dihapus.",
+            metadata: [
+                'delete_target'      => $deleteTarget,
+                'delete_range'       => $deleteRange,
+                'delete_module'      => $deleteModule,
+                'delete_user_scope'  => $deleteUserScope,
+                'deleted_activities' => $deletedAct,
+                'deleted_errors'     => $deletedErr,
+            ]
         );
 
-        return redirect()->route('admin.logs.index')
-            ->with('success', "Berhasil membersihkan {$deletedAct} log aktivitas dan {$deletedErr} error terselesaikan (> {$days} hari).");
+        $targetTab = in_array($deleteTarget, ['errors_resolved', 'errors_open', 'errors_all'], true)
+            ? 'errors'
+            : $returnTab;
+
+        return redirect()->route('admin.logs.index', ['log_subtab' => $targetTab])
+            ->with('success', "Pembersihan selesai: {$deletedAct} log aktivitas dan {$deletedErr} log error berhasil dihapus sesuai pilihan.");
     }
 
     // =========================================================================

@@ -88,6 +88,12 @@
                             <span class="fa-nav-txt">Master Tryout & Kuota</span>
                             <span class="fa-nav-badge">{{ $navCounts['tryouts'] ?? 0 }}</span>
                         </a>
+                        <a href="{{ route('admin.tryout-monitoring.index') }}"
+                            class="fa-nav-link {{ request()->routeIs('admin.tryout-monitoring.*') ? 'active' : '' }}"
+                            title="Monitoring Hasil & Peringkat Tryout">
+                            <span class="fa-nav-ico">🏆</span>
+                            <span class="fa-nav-txt">Hasil & Peringkat TO</span>
+                        </a>
                         <a href="{{ route('admin.questions.index') }}"
                             class="fa-nav-link {{ request()->routeIs('admin.questions.*') ? 'active' : '' }}"
                             title="Bank Soal Terpusat">

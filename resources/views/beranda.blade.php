@@ -4,11 +4,21 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+
     <title>{{ ($settings['brand_name'] ?? 'Forecasting') . ' ' . ($settings['brand_subname'] ?? 'Academy') }} - Platform
         Persiapan SKD, STIS & Psikologi</title>
 
+    @php
+        $berandaLogoUrl = $assetUrls['logo'] ?? '/assets/Logo_FAC.png?v=' . time();
+        $berandaCssUrl  = $assetUrls['css']  ?? '/assets-beranda/beranda.css?v=' . time();
+        $berandaJsUrl   = $assetUrls['js']   ?? '/assets-beranda/beranda.js?v=' . time();
+    @endphp
+
     <!-- Favicon dari Logo FAC -->
-    <link rel="icon" type="image/png" href="{{ asset('assets/Logo_FAC.png') }}">
+    <link rel="icon" type="image/png" href="{{ $berandaLogoUrl }}">
 
     <!-- Google Fonts: Plus Jakarta Sans -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,8 +26,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
         rel="stylesheet">
 
-    <!-- Pemanggilan CSS Terpisah -->
-    <link rel="stylesheet" href="{{ asset('assets-beranda/beranda.css') }}">
+    <!-- Pemanggilan CSS Terpisah dengan Cache-Busting Otomatis -->
+    <link rel="stylesheet" href="{{ $berandaCssUrl }}">
 </head>
 
 <body>
@@ -91,7 +101,7 @@
     <header class="navbar" id="navbar">
         <div class="container nav-container">
             <a href="{{ route('beranda') }}" class="brand-logo">
-                <img src="{{ asset('assets/Logo_FAC.png') }}"
+                <img src="{{ $berandaLogoUrl }}"
                     alt="Logo {{ $settings['brand_name'] ?? 'Forecasting Academy' }}" class="brand-logo-img">
                 <div class="brand-text">
                     <span class="brand-title">{{ $settings['brand_name'] ?? 'Forecasting' }}</span>
@@ -204,7 +214,7 @@
                 <div class="mockup-card">
                     <div class="mockup-header">
                         <div class="mockup-head-left">
-                            <img src="{{ asset('assets/Logo_FAC.png') }}" alt="FAC" class="mockup-mini-logo">
+                            <img src="{{ $berandaLogoUrl }}" alt="FAC" class="mockup-mini-logo">
                             <span class="mockup-title">Competency Diagnostic</span>
                         </div>
                         <span class="badge-live">Contoh Rapor CBT</span>
@@ -454,8 +464,6 @@
                                         <span class="amount">{{ number_format($pkg->price, 0, ',', '.') }}</span>
                                     </div>
                                 @endif
-                                <span class="pkg-period">Masa aktif {{ $pkg->active_period_days }} hari · Akses
-                                    24/7</span>
                             </div>
 
                             <ul class="pkg-features">
@@ -502,10 +510,14 @@
         </div>
     </section>
 
-    <!-- Popup Modal Login Simpel & Modern -->
+    <!-- Popup Modal Login Interaktif & Beranimasi -->
     <div class="modal-overlay {{ $errors->any() || session('error') || session('open_login_modal') ? 'active' : '' }}"
-        id="login-modal">
+        id="login-modal" role="dialog" aria-modal="true" aria-labelledby="login-modal-title">
         <div class="modal-box">
+            <!-- Dekorasi Garis Gradasi & Ambient Glow -->
+            <div class="modal-accent-bar" aria-hidden="true"></div>
+            <div class="modal-ambient-glow" aria-hidden="true"></div>
+
             <button type="button" class="modal-close" id="modal-close" aria-label="Tutup Modal">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                     stroke-width="2.2">
@@ -513,16 +525,18 @@
                 </svg>
             </button>
 
-            <div class="modal-brand-head">
-                <img src="{{ asset('assets/Logo_FAC.png') }}" alt="Logo FAC" class="modal-logo-img">
-                <h3 class="modal-title">Masuk ke Akun Anda</h3>
+            <div class="modal-brand-head modal-anim-item" style="--anim-order: 1;">
+                <div class="modal-logo-ring">
+                    <img src="{{ $berandaLogoUrl }}" alt="Logo FAC" class="modal-logo-img">
+                </div>
+                <h3 class="modal-title" id="login-modal-title">Selamat Datang</h3>
                 <p class="modal-subtitle" id="modal-selected-pkg">
-                    Akses materi pembelajaran, simulasi CBT, control center, dan laporan kompetensi Anda.
+                    Akses materi pembelajaran, simulasi CBT, dan laporan kompetensi Anda.
                 </p>
             </div>
 
             @if ($errors->any())
-                <div class="modal-alert-error">
+                <div class="modal-alert-error modal-anim-item" style="--anim-order: 1.5;">
                     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                         stroke-width="2">
                         <circle cx="12" cy="12" r="10" />
@@ -533,7 +547,7 @@
                 </div>
             @endif
             @if (session('error'))
-                <div class="modal-alert-error">
+                <div class="modal-alert-error modal-anim-item" style="--anim-order: 1.5;">
                     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                         stroke-width="2">
                         <circle cx="12" cy="12" r="10" />
@@ -544,27 +558,47 @@
                 </div>
             @endif
 
-            <!-- Opsi 1: Login Google -->
-            <a href="{{ route('login.google') }}" class="btn-google-modern">
-                <svg class="google-icon" viewBox="0 0 24 24">
-                    <path fill="#4285F4"
-                        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
-                    <path fill="#34A853"
-                        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z" />
-                    <path fill="#FBBC05"
-                        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z" />
-                    <path fill="#EA4335"
-                        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z" />
-                </svg>
-                <span>Lanjutkan dengan Google</span>
-            </a>
+            <!-- Opsi Utama (Highlight): Daftar/Masuk dengan Google -->
+            <div class="google-highlight-block modal-anim-item" style="--anim-order: 2;">
+                <div class="google-rec-pill">
+                    <span class="rec-live-dot"></span>
+                    <span>Direkomendasikan · 1 Klik Langsung Masuk</span>
+                </div>
 
-            <div class="modal-divider">
+                <a href="{{ route('login.google') }}" class="btn-google-highlight">
+                    <span class="google-shimmer" aria-hidden="true"></span>
+                    <span class="google-icon-badge">
+                        <svg class="google-icon" viewBox="0 0 24 24">
+                            <path fill="#4285F4"
+                                d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
+                            <path fill="#34A853"
+                                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z" />
+                            <path fill="#FBBC05"
+                                d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z" />
+                            <path fill="#EA4335"
+                                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z" />
+                        </svg>
+                    </span>
+                    <span class="google-btn-copy">
+                        <strong>Daftar/Masuk dengan Google</strong>
+                        <small>Cepat, aman &amp; otomatis daftar bagi pengguna baru</small>
+                    </span>
+                    <span class="google-btn-arrow" aria-hidden="true">
+                        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+                        </svg>
+                    </span>
+                </a>
+            </div>
+
+            <div class="modal-divider modal-anim-item" style="--anim-order: 3;">
                 <span>atau masuk dengan email</span>
             </div>
 
             <!-- Opsi 2: Email & Password -->
-            <form action="{{ route('login.post') }}" method="POST" class="modal-login-form">
+            <form action="{{ route('login.post') }}" method="POST" class="modal-login-form modal-anim-item"
+                style="--anim-order: 4;">
                 @csrf
                 <div class="form-group-modal">
                     <label for="login-email">Email</label>
@@ -591,10 +625,16 @@
                             required autocomplete="current-password">
                         <button type="button" class="toggle-pass-btn" id="toggle-pass-btn"
                             aria-label="Lihat Password">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+                            <svg class="eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none"
                                 stroke="currentColor" stroke-width="2">
                                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                                 <circle cx="12" cy="12" r="3" />
+                            </svg>
+                            <svg class="eye-closed" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2" style="display:none;">
+                                <path stroke-linecap="round" stroke-linejoin="round"
+                                    d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24" />
+                                <line x1="1" y1="1" x2="23" y2="23" />
                             </svg>
                         </button>
                     </div>
@@ -605,12 +645,11 @@
                         <input type="checkbox" name="remember" checked>
                         <span>Ingat saya</span>
                     </label>
-                    <span class="role-hint-pill">Admin, Pengajar &amp; Peserta</span>
                 </div>
 
-                <button type="submit" class="btn-primary btn-submit-login">
-                    <span>Masuk Sekarang</span>
-                    <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"
+                <button type="submit" class="btn-submit-email">
+                    <span>Masuk dengan Email</span>
+                    <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2"
                         viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
                     </svg>
@@ -625,7 +664,7 @@
             <div class="footer-grid">
                 <div class="footer-col">
                     <a href="{{ route('beranda') }}" class="brand-logo footer-logo">
-                        <img src="{{ asset('assets/Logo_FAC.png') }}"
+                        <img src="{{ $berandaLogoUrl }}"
                             alt="Logo {{ $settings['brand_name'] ?? 'Forecasting Academy' }}" class="brand-logo-img">
                         <div class="brand-text">
                             <span class="brand-title">{{ $settings['brand_name'] ?? 'Forecasting' }}</span>
@@ -682,8 +721,8 @@
         </div>
     </footer>
 
-    <!-- Pemanggilan JavaScript Terpisah -->
-    <script src="{{ asset('assets-beranda/beranda.js') }}"></script>
+    <!-- Pemanggilan JavaScript Terpisah dengan Cache-Busting Otomatis -->
+    <script src="{{ $berandaJsUrl }}"></script>
 </body>
 
 </html>

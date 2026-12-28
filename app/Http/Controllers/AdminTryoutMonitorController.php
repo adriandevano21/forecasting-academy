@@ -11,25 +11,62 @@ use Illuminate\Support\Facades\Schema;
 class AdminTryoutMonitorController extends AdminController
 {
     /**
+     * Normalisasi URL gambar soal agar link Google Drive maupun path lokal bisa tampil langsung.
+     */
+    private function normalizeImageUrl(?string $url): ?string
+    {
+        if (empty($url)) {
+            return null;
+        }
+
+        $url = trim($url);
+
+        if (preg_match('/(?:drive\.google\.com|docs\.google\.com|lh3\.googleusercontent\.com)/i', $url)) {
+            $fileId = null;
+
+            if (preg_match('/\/file\/d\/([a-zA-Z0-9_-]+)/', $url, $m)) {
+                $fileId = $m[1];
+            } elseif (preg_match('/\/d\/([a-zA-Z0-9_-]+)/', $url, $m)) {
+                $fileId = $m[1];
+            } elseif (preg_match('/[?&]id=([a-zA-Z0-9_-]+)/', $url, $m)) {
+                $fileId = $m[1];
+            }
+
+            if ($fileId) {
+                return "https://drive.google.com/thumbnail?id={$fileId}&sz=w1600";
+            }
+        }
+
+        if (preg_match('/^(https?:\/\/|data:image\/)/i', $url)) {
+            return $url;
+        }
+
+        return asset(ltrim($url, '/'));
+    }
+
+    /**
      * Ambil daftar paket & ID Tryout yang boleh diakses oleh user saat ini.
-     * - Admin: seluruh Tryout.
-     * - Instruktur: hanya Tryout pada paket (packages) tempat akunnya terdaftar sebagai mentor (private_1on1).
+     * - Admin: seluruh Tryout (dikelompokkan sesuai paket + grup non-paket bila ada).
+     * - Instruktur/Mentor: hanya Tryout pada paket (packages) tempat akunnya terdaftar sebagai mentor (private_1on1).
      */
     private function resolveAccessibleScope($actor): array
     {
         $isAdmin = ($actor->role ?? '') === 'admin';
 
-        // Map package_id => daftar tryout_id dan daftar mentor_id
+        $tryoutItemTypes = ['tryout', 'App\\Models\\Tryout'];
+
         $pkgItems = DB::table('package_items')
-            ->whereIn('item_type', ['tryout', 'private_1on1'])
+            ->whereIn('item_type', array_merge($tryoutItemTypes, ['private_1on1']))
             ->get();
 
         $packagesMap = DB::table('packages')
             ->orderBy('sort_order')
+            ->orderBy('id')
             ->get(['id', 'name', 'badge_text', 'type'])
             ->keyBy('id');
 
         $tryoutPackagesMap = [];
+        $packageTryoutMap  = [];
         $mentorPackageIds  = [];
 
         foreach ($pkgItems as $item) {
@@ -39,13 +76,10 @@ class AdminTryoutMonitorController extends AdminController
         }
         $mentorPackageIds = array_values(array_unique($mentorPackageIds));
 
-        $allowedTryoutIds = null; // null = akses penuh (Admin)
-        if (!$isAdmin) {
-            $allowedTryoutIds = [];
-        }
+        $allowedTryoutIds = $isAdmin ? null : [];
 
         foreach ($pkgItems as $item) {
-            if ($item->item_type !== 'tryout') {
+            if (!in_array($item->item_type, $tryoutItemTypes, true)) {
                 continue;
             }
 
@@ -53,15 +87,19 @@ class AdminTryoutMonitorController extends AdminController
             $pid = (int) $item->package_id;
 
             if (isset($packagesMap[$pid])) {
-                // Untuk instruktur, hanya tampilkan paket tempat dia menjadi mentor
                 if ($isAdmin || in_array($pid, $mentorPackageIds, true)) {
                     $tryoutPackagesMap[$tid][$pid] = $packagesMap[$pid]->name;
+                    $packageTryoutMap[$pid][]      = $tid;
                 }
             }
 
             if (!$isAdmin && in_array($pid, $mentorPackageIds, true)) {
                 $allowedTryoutIds[] = $tid;
             }
+        }
+
+        foreach ($packageTryoutMap as $pid => $tids) {
+            $packageTryoutMap[$pid] = array_values(array_unique($tids));
         }
 
         if (!$isAdmin) {
@@ -78,6 +116,8 @@ class AdminTryoutMonitorController extends AdminController
             'allowed_tryout_ids'  => $allowedTryoutIds,
             'mentor_package_ids'  => $mentorPackageIds,
             'mentor_packages'     => $mentorPackages,
+            'packages_map'        => $packagesMap,
+            'package_tryout_map'  => $packageTryoutMap,
             'tryout_packages_map' => $tryoutPackagesMap,
         ];
     }
@@ -96,7 +136,7 @@ class AdminTryoutMonitorController extends AdminController
     }
 
     /**
-     * Format durasi detik menjadi teks mudah dibaca (misal: "42m 15d").
+     * Format durasi detik menjadi teks mudah dibaca (misal: "42m 15d" atau "1j 12m").
      */
     private function formatDuration(int $seconds): string
     {
@@ -108,13 +148,29 @@ class AdminTryoutMonitorController extends AdminController
         $sec = $seconds % 60;
 
         if ($hrs > 0) {
-            return "{$hrs}j {$min}m";
+            return $sec > 0 ? "{$hrs}j {$min}m {$sec}d" : "{$hrs}j {$min}m";
         }
         if ($min > 0) {
             return "{$min}m {$sec}d";
         }
 
         return "{$sec}d";
+    }
+
+    /**
+     * Bersihkan teks soal tanpa memotong isi soalnya agar dapat dibaca penuh.
+     */
+    private function formatFullQuestionText(?string $raw): string
+    {
+        $text = (string) ($raw ?? '');
+        $text = preg_replace('/<\s*br\s*\/?>/i', "\n", $text);
+        $text = preg_replace('/<\/(p|div|li|tr)>/i', "\n", $text);
+        $text = strip_tags($text);
+        $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = preg_replace("/\r\n|\r/", "\n", $text);
+        $text = preg_replace("/\n{3,}/", "\n\n", $text);
+
+        return trim($text);
     }
 
     /**
@@ -146,11 +202,13 @@ class AdminTryoutMonitorController extends AdminController
         if (!$scope['is_admin']) {
             if (empty($scope['allowed_tryout_ids'])) {
                 return view('admin.pages.tryout-monitoring', array_merge($frame, [
-                    'scope'              => $scope,
-                    'tryoutCards'        => collect(),
-                    'selectedTryout'     => null,
-                    'categoryRules'      => collect(),
-                    'globalStats'        => [
+                    'scope'                => $scope,
+                    'tryoutCards'          => collect(),
+                    'groupedTryoutOptions' => collect(),
+                    'selectedPackageId'    => null,
+                    'selectedTryout'       => null,
+                    'categoryRules'        => collect(),
+                    'globalStats'          => [
                         'total_tryouts'      => 0,
                         'total_participants' => 0,
                         'total_attempts'     => 0,
@@ -159,11 +217,11 @@ class AdminTryoutMonitorController extends AdminController
                         'avg_score'          => 0,
                         'highest_score'      => 0,
                     ],
-                    'tryoutSummary'      => null,
-                    'categoryAnalytics'  => collect(),
-                    'leaderboard'        => collect(),
-                    'attemptsList'       => collect(),
-                    'activeTab'          => 'leaderboard',
+                    'tryoutSummary'        => null,
+                    'categoryAnalytics'    => collect(),
+                    'leaderboard'          => collect(),
+                    'attemptsList'         => collect(),
+                    'activeTab'            => 'leaderboard',
                 ]));
             }
             $tryoutsQuery->whereIn('tryouts.id', $scope['allowed_tryout_ids']);
@@ -189,18 +247,68 @@ class AdminTryoutMonitorController extends AdminController
             $passedCount   = $finishedRows->where('is_passed', 1)->count();
             $finishedCount = $finishedRows->count();
 
-            $to->packages_list   = array_values($scope['tryout_packages_map'][$to->id] ?? []);
-            $to->attempts_count  = $rows->count();
-            $to->finished_count  = $finishedCount;
-            $to->ongoing_count   = $rows->count() - $finishedCount;
-            $to->unique_users    = $uniqueUsers;
-            $to->passed_count    = $passedCount;
-            $to->pass_rate       = $finishedCount > 0 ? round(($passedCount / $finishedCount) * 100, 1) : 0;
-            $to->avg_score       = $finishedCount > 0 ? round($finishedRows->avg('total_score'), 1) : 0;
-            $to->highest_score   = $finishedCount > 0 ? (int) $finishedRows->max('total_score') : 0;
+            $to->packages_list  = array_values($scope['tryout_packages_map'][$to->id] ?? []);
+            $to->package_ids    = array_map('intval', array_keys($scope['tryout_packages_map'][$to->id] ?? []));
+            $to->attempts_count = $rows->count();
+            $to->finished_count = $finishedCount;
+            $to->ongoing_count  = $rows->count() - $finishedCount;
+            $to->unique_users   = $uniqueUsers;
+            $to->passed_count   = $passedCount;
+            $to->pass_rate      = $finishedCount > 0 ? round(($passedCount / $finishedCount) * 100, 1) : 0;
+            $to->avg_score      = $finishedCount > 0 ? round($finishedRows->avg('total_score'), 1) : 0;
+            $to->highest_score  = $finishedCount > 0 ? (int) $finishedRows->max('total_score') : 0;
 
             return $to;
         });
+
+        $tryoutCardsById = $tryoutCards->keyBy('id');
+
+        // 2B. Kelompokkan pilihan Tryout sesuai Paket (untuk Dropdown Select2 <optgroup> paling atas)
+        $groupedTryoutOptions = collect();
+        $assignedTryoutIds    = [];
+
+        $orderedPackages = $scope['is_admin']
+            ? $scope['packages_map']->values()
+            : $scope['mentor_packages'];
+
+        foreach ($orderedPackages as $pkg) {
+            $tids       = $scope['package_tryout_map'][$pkg->id] ?? [];
+            $pkgTryouts = collect($tids)
+                ->map(fn($tid) => $tryoutCardsById->get($tid))
+                ->filter()
+                ->values();
+
+            if ($pkgTryouts->isNotEmpty()) {
+                foreach ($pkgTryouts as $pt) {
+                    $assignedTryoutIds[] = (int) $pt->id;
+                }
+                $groupedTryoutOptions->push((object) [
+                    'package_id'   => (int) $pkg->id,
+                    'package_name' => $pkg->name,
+                    'badge_text'   => $pkg->badge_text ?? null,
+                    'type'         => $pkg->type ?? null,
+                    'tryouts'      => $pkgTryouts,
+                ]);
+            }
+        }
+
+        // Khusus Admin: sertakan Tryout yang belum masuk ke paket manapun agar seluruh TO tetap bisa dipantau
+        if ($scope['is_admin']) {
+            $assignedTryoutIds = array_values(array_unique($assignedTryoutIds));
+            $unassignedTryouts = $tryoutCards
+                ->filter(fn($to) => !in_array((int) $to->id, $assignedTryoutIds, true))
+                ->values();
+
+            if ($unassignedTryouts->isNotEmpty()) {
+                $groupedTryoutOptions->push((object) [
+                    'package_id'   => 0,
+                    'package_name' => 'Tryout Mandiri / Belum Masuk Paket',
+                    'badge_text'   => null,
+                    'type'         => 'unassigned',
+                    'tryouts'      => $unassignedTryouts,
+                ]);
+            }
+        }
 
         // Statistik Global Scope
         $allFinishedGlobal = $allAttemptsSummary->filter(fn($r) => !is_null($r->finished_at));
@@ -220,9 +328,11 @@ class AdminTryoutMonitorController extends AdminController
                 : 0,
         ];
 
-        // 3. Tentukan Tryout yang dipilih
-        $requestedTryoutId = $request->query('tryout_id');
-        $selectedTryout    = null;
+        // 3. Tentukan Tryout & Paket yang dipilih
+        $requestedTryoutId  = $request->query('tryout_id');
+        $requestedPackageId = $request->query('package_id');
+        $selectedTryout     = null;
+        $selectedPackageId  = is_numeric($requestedPackageId) ? (int) $requestedPackageId : null;
 
         if ($requestedTryoutId !== null && is_numeric($requestedTryoutId)) {
             $reqId = (int) $requestedTryoutId;
@@ -245,22 +355,40 @@ class AdminTryoutMonitorController extends AdminController
             $selectedTryout = $tryoutCards->sortByDesc('finished_count')->first() ?? $tryoutCards->first();
         }
 
+        // Cocokkan selectedPackageId dengan grup yang memuat selectedTryout
+        if ($selectedTryout) {
+            $matchingGroup = null;
+            if ($selectedPackageId !== null) {
+                $matchingGroup = $groupedTryoutOptions->first(
+                    fn($g) => (int) $g->package_id === $selectedPackageId && $g->tryouts->contains('id', $selectedTryout->id)
+                );
+            }
+            if (!$matchingGroup) {
+                $matchingGroup = $groupedTryoutOptions->first(
+                    fn($g) => $g->tryouts->contains('id', $selectedTryout->id)
+                );
+            }
+            $selectedPackageId = $matchingGroup ? (int) $matchingGroup->package_id : null;
+        }
+
         $activeTab = in_array($request->query('tab'), ['leaderboard', 'attempts'], true)
             ? $request->query('tab')
             : 'leaderboard';
 
         if (!$selectedTryout) {
             return view('admin.pages.tryout-monitoring', array_merge($frame, [
-                'scope'             => $scope,
-                'tryoutCards'       => $tryoutCards,
-                'selectedTryout'    => null,
-                'categoryRules'     => collect(),
-                'globalStats'       => $globalStats,
-                'tryoutSummary'     => null,
-                'categoryAnalytics' => collect(),
-                'leaderboard'       => collect(),
-                'attemptsList'      => collect(),
-                'activeTab'         => $activeTab,
+                'scope'                => $scope,
+                'tryoutCards'          => $tryoutCards,
+                'groupedTryoutOptions' => $groupedTryoutOptions,
+                'selectedPackageId'    => $selectedPackageId,
+                'selectedTryout'       => null,
+                'categoryRules'        => collect(),
+                'globalStats'          => $globalStats,
+                'tryoutSummary'        => null,
+                'categoryAnalytics'    => collect(),
+                'leaderboard'          => collect(),
+                'attemptsList'         => collect(),
+                'activeTab'            => $activeTab,
             ]));
         }
 
@@ -297,33 +425,65 @@ class AdminTryoutMonitorController extends AdminController
 
         $attemptIds = $rawAttempts->pluck('id')->all();
 
-        // 6. Hitung agregasi jawaban per attempt & per kategori dalam 1 query batch
+        // 6. Hitung agregasi jawaban & waktu per attempt & per kategori (100% aman ONLY_FULL_GROUP_BY)
         $hasAnsCatCol = Schema::hasColumn('tryout_answers', 'category');
-        $catExpr      = $hasAnsCatCol
-            ? "UPPER(COALESCE(NULLIF(ans.category, ''), NULLIF(q.category, ''), 'UMUM'))"
-            : "UPPER(COALESCE(NULLIF(q.category, ''), 'UMUM'))";
+        $hasTimeCol   = Schema::hasColumn('tryout_answers', 'time_spent_seconds');
+        $catStatsRows = collect();
 
-        $catStatsRows = !empty($attemptIds)
-            ? DB::table('tryout_answers as ans')
-            ->join('questions as q', 'q.id', '=', 'ans.question_id')
-            ->whereIn('ans.tryout_attempt_id', $attemptIds)
-            ->select(
-                'ans.tryout_attempt_id',
-                DB::raw("{$catExpr} as cat_name"),
-                DB::raw('SUM(ans.score_earned) as cat_score'),
-                DB::raw('COUNT(*) as total_rows'),
-                DB::raw('SUM(CASE WHEN ans.question_option_id IS NOT NULL THEN 1 ELSE 0 END) as answered_count'),
-                DB::raw('SUM(CASE WHEN ans.score_earned >= 5 THEN 1 ELSE 0 END) as full_correct_count'),
-                DB::raw('SUM(COALESCE(ans.time_spent_seconds, 0)) as total_time_sec')
-            )
-            ->groupBy('ans.tryout_attempt_id', DB::raw($catExpr))
-            ->get()
-            ->groupBy('tryout_attempt_id')
-            : collect();
+        if (!empty($attemptIds)) {
+            $statsQuery = DB::table('tryout_answers as ans')
+                ->join('questions as q', 'q.id', '=', 'ans.question_id')
+                ->whereIn('ans.tryout_attempt_id', $attemptIds)
+                ->select(
+                    'ans.tryout_attempt_id',
+                    'q.category as q_category',
+                    DB::raw('SUM(ans.score_earned) as cat_score'),
+                    DB::raw('COUNT(*) as total_rows'),
+                    DB::raw('SUM(CASE WHEN ans.question_option_id IS NOT NULL THEN 1 ELSE 0 END) as answered_count'),
+                    DB::raw('SUM(CASE WHEN ans.score_earned >= 5 THEN 1 ELSE 0 END) as full_correct_count'),
+                    DB::raw($hasTimeCol ? 'SUM(COALESCE(ans.time_spent_seconds, 0)) as total_time_sec' : '0 as total_time_sec')
+                );
+
+            if ($hasAnsCatCol) {
+                $statsQuery->addSelect('ans.category as ans_category')
+                    ->groupBy('ans.tryout_attempt_id', 'ans.category', 'q.category');
+            } else {
+                $statsQuery->groupBy('ans.tryout_attempt_id', 'q.category');
+            }
+
+            $mergedByAttempt = [];
+            foreach ($statsQuery->get() as $row) {
+                $aid    = (int) $row->tryout_attempt_id;
+                $ansCat = $hasAnsCatCol ? trim((string) ($row->ans_category ?? '')) : '';
+                $qCat   = trim((string) ($row->q_category ?? ''));
+                $catKey = strtoupper($ansCat !== '' ? $ansCat : ($qCat !== '' ? $qCat : 'UMUM'));
+
+                if (!isset($mergedByAttempt[$aid][$catKey])) {
+                    $mergedByAttempt[$aid][$catKey] = (object) [
+                        'tryout_attempt_id'  => $aid,
+                        'cat_name'           => $catKey,
+                        'cat_score'          => 0,
+                        'total_rows'         => 0,
+                        'answered_count'     => 0,
+                        'full_correct_count' => 0,
+                        'total_time_sec'     => 0,
+                    ];
+                }
+
+                $bucket = $mergedByAttempt[$aid][$catKey];
+                $bucket->cat_score          += (int) $row->cat_score;
+                $bucket->total_rows         += (int) $row->total_rows;
+                $bucket->answered_count     += (int) $row->answered_count;
+                $bucket->full_correct_count += (int) $row->full_correct_count;
+                $bucket->total_time_sec     += (int) $row->total_time_sec;
+            }
+
+            $catStatsRows = collect($mergedByAttempt)->map(fn($cats) => collect(array_values($cats)));
+        }
 
         // Lengkapi daftar kategori aktif jika tryout_category_rules kosong
         if ($categoryRules->isEmpty() && $catStatsRows->isNotEmpty()) {
-            $detectedCats = $catStatsRows->flatten(1)->pluck('cat_name')->unique()->values();
+            $detectedCats  = $catStatsRows->flatten(1)->pluck('cat_name')->unique()->values();
             $categoryRules = $detectedCats->map(function ($cat, $idx) {
                 $defaultPg = match ($cat) {
                     'TWK' => 65,
@@ -345,37 +505,44 @@ class AdminTryoutMonitorController extends AdminController
         $userAttemptCounter = [];
 
         $enrichedAttempts = $rawAttempts->map(function ($att) use (&$userAttemptCounter, $catStatsRows, $rulesByCat, $selectedTryout) {
-            $uid                        = (int) $att->user_id;
-            $userAttemptCounter[$uid]   = ($userAttemptCounter[$uid] ?? 0) + 1;
-            $att->attempt_number        = $userAttemptCounter[$uid];
-            $att->is_finished           = !is_null($att->finished_at);
+            $uid                      = (int) $att->user_id;
+            $userAttemptCounter[$uid] = ($userAttemptCounter[$uid] ?? 0) + 1;
+            $att->attempt_number      = $userAttemptCounter[$uid];
+            $att->attempt_color_index = (($att->attempt_number - 1) % 5) + 1;
+            $att->is_finished         = !is_null($att->finished_at);
 
-            $startCarbon                = $att->started_at ? Carbon::parse($att->started_at) : null;
-            $endCarbon                  = $att->finished_at ? Carbon::parse($att->finished_at) : null;
-            $durationSec                = ($startCarbon && $endCarbon)
+            $startCarbon = $att->started_at ? Carbon::parse($att->started_at) : null;
+            $endCarbon   = $att->finished_at ? Carbon::parse($att->finished_at) : null;
+            $durationSec = ($startCarbon && $endCarbon)
                 ? max(0, (int) $startCarbon->diffInSeconds($endCarbon, false))
                 : 0;
 
-            $catRows        = $catStatsRows->get($att->id, collect());
-            $catScores      = [];
-            $totalAnswered  = 0;
-            $totalRows      = 0;
-            $totalCorrect   = 0;
-            $sumAnswerTime  = 0;
-            $allCatPassed   = $rulesByCat->isNotEmpty();
+            $catRows       = $catStatsRows->get((int) $att->id, collect());
+            $catScores     = [];
+            $totalAnswered = 0;
+            $totalRows     = 0;
+            $totalCorrect  = 0;
+            $sumAnswerTime = 0;
+            $allCatPassed  = $rulesByCat->isNotEmpty();
 
             foreach ($rulesByCat as $catKey => $rule) {
                 $matched = $catRows->firstWhere('cat_name', $catKey);
                 $sc      = $matched ? (int) $matched->cat_score : 0;
                 $pg      = (int) ($rule->passing_grade ?? 0);
                 $passed  = $pg > 0 ? ($sc >= $pg) : true;
+                $cTime   = $matched ? (int) $matched->total_time_sec : 0;
+                $cRows   = $matched ? (int) $matched->total_rows : 0;
+
                 if (!$passed) {
                     $allCatPassed = false;
                 }
+
                 $catScores[$catKey] = [
-                    'score'         => $sc,
-                    'passing_grade' => $pg,
-                    'is_passed'     => $passed,
+                    'score'          => $sc,
+                    'passing_grade'  => $pg,
+                    'is_passed'      => $passed,
+                    'time_sec'       => $cTime,
+                    'question_count' => $cRows,
                 ];
             }
 
@@ -383,9 +550,11 @@ class AdminTryoutMonitorController extends AdminController
                 $cKey = strtoupper((string) $cr->cat_name);
                 if (!isset($catScores[$cKey])) {
                     $catScores[$cKey] = [
-                        'score'         => (int) $cr->cat_score,
-                        'passing_grade' => 0,
-                        'is_passed'     => true,
+                        'score'          => (int) $cr->cat_score,
+                        'passing_grade'  => 0,
+                        'is_passed'      => true,
+                        'time_sec'       => (int) $cr->total_time_sec,
+                        'question_count' => (int) $cr->total_rows,
                     ];
                 }
                 $totalAnswered += (int) $cr->answered_count;
@@ -398,19 +567,22 @@ class AdminTryoutMonitorController extends AdminController
                 $durationSec = $sumAnswerTime;
             }
 
-            $qDenominator            = max($totalRows, (int) $selectedTryout->total_questions, 1);
-            $att->category_scores    = $catScores;
-            $att->answered_count     = $totalAnswered;
-            $att->total_questions    = $qDenominator;
-            $att->correct_count      = $totalCorrect;
-            $att->accuracy_pct       = $totalRows > 0 ? round(($totalCorrect / $totalRows) * 100, 1) : 0;
-            $att->duration_seconds   = $durationSec;
-            $att->duration_label     = $att->is_finished ? $this->formatDuration($durationSec) : 'Berlangsung';
-            $att->avg_speed_sec      = $totalAnswered > 0 ? round($sumAnswerTime / $totalAnswered, 1) : 0;
+            $qDenominator             = max($totalRows, (int) $selectedTryout->total_questions, 1);
+            $att->category_scores     = $catScores;
+            $att->answered_count      = $totalAnswered;
+            $att->total_questions     = $qDenominator;
+            $att->correct_count       = $totalCorrect;
+            $att->accuracy_pct        = $totalRows > 0 ? round(($totalCorrect / $totalRows) * 100, 1) : 0;
+            $att->duration_seconds    = $durationSec;
+            $att->duration_label      = $att->is_finished ? $this->formatDuration($durationSec) : 'Berlangsung';
+            $att->avg_speed_sec       = $totalAnswered > 0 ? round($sumAnswerTime / $totalAnswered, 1) : 0;
             $att->is_passed_effective = $att->is_finished && ((bool) $att->is_passed || ($rulesByCat->isNotEmpty() && $allCatPassed && $att->total_score > 0));
-            $att->started_label      = $startCarbon ? $startCarbon->format('d M Y, H:i') : '-';
-            $att->finished_label     = $endCarbon ? $endCarbon->format('d M Y, H:i') : 'Sedang dikerjakan';
-            $att->initials           = strtoupper(mb_substr(trim((string) $att->user_name), 0, 2));
+            $att->started_label       = $startCarbon ? $startCarbon->format('d M Y, H:i') : '-';
+            $att->finished_label      = $endCarbon ? $endCarbon->format('d M Y, H:i') : 'Sedang dikerjakan';
+            $att->started_timestamp   = $startCarbon ? $startCarbon->timestamp : 0;
+            $att->finished_timestamp  = $endCarbon ? $endCarbon->timestamp : 0;
+            $att->status_order        = !$att->is_finished ? 0 : ($att->is_passed ? 2 : 1);
+            $att->initials            = strtoupper(mb_substr(trim((string) $att->user_name), 0, 2));
 
             return $att;
         });
@@ -421,7 +593,6 @@ class AdminTryoutMonitorController extends AdminController
         $leaderboard = $finishedAttempts
             ->groupBy('user_id')
             ->map(function ($userAttempts) {
-                // Pilih percobaan terbaik user (Lulus PG > Skor Tertinggi > Durasi Tercepat > Selesai Lebih Awal)
                 $sorted = $userAttempts->sort(function ($a, $b) {
                     return [
                         (int) $b->is_passed,
@@ -436,9 +607,9 @@ class AdminTryoutMonitorController extends AdminController
                     ];
                 })->values();
 
-                $best    = clone $sorted->first();
-                $first   = $userAttempts->sortBy('attempt_number')->first();
-                $latest  = $userAttempts->sortByDesc('attempt_number')->first();
+                $best   = clone $sorted->first();
+                $first  = $userAttempts->sortBy('attempt_number')->first();
+                $latest = $userAttempts->sortByDesc('attempt_number')->first();
 
                 $best->user_attempts_count = $userAttempts->count();
                 $best->first_score         = (int) ($first->total_score ?? 0);
@@ -466,8 +637,7 @@ class AdminTryoutMonitorController extends AdminController
                 return $row;
             });
 
-        // Map rank user ke attemptsList agar badge peringkat juga terlihat di tabel semua percobaan
-        $rankByUserId = $leaderboard->pluck('rank', 'user_id');
+        $rankByUserId   = $leaderboard->pluck('rank', 'user_id');
         $bestAttemptIds = $leaderboard->pluck('id')->all();
 
         $attemptsList = $enrichedAttempts
@@ -479,32 +649,42 @@ class AdminTryoutMonitorController extends AdminController
                 return $att;
             });
 
-        // 8. Analitik per Kategori pada Tryout Terpilih
+        // 8. Analitik per Kategori pada Tryout Terpilih (termasuk rata-rata waktu habis per kategori)
         $categoryAnalytics = $categoryRules->map(function ($rule) use ($finishedAttempts) {
-            $catKey   = strtoupper(trim((string) $rule->category));
-            $pg       = (int) ($rule->passing_grade ?? 0);
-            $scores   = $finishedAttempts->map(fn($a) => (int) ($a->category_scores[$catKey]['score'] ?? 0));
-            $cnt      = $scores->count();
-            $passCnt  = $finishedAttempts->filter(fn($a) => (bool) ($a->category_scores[$catKey]['is_passed'] ?? false))->count();
+            $catKey  = strtoupper(trim((string) $rule->category));
+            $pg      = (int) ($rule->passing_grade ?? 0);
+            $scores  = $finishedAttempts->map(fn($a) => (int) ($a->category_scores[$catKey]['score'] ?? 0));
+            $times   = $finishedAttempts->map(fn($a) => (int) ($a->category_scores[$catKey]['time_sec'] ?? 0));
+            $qCounts = $finishedAttempts->map(fn($a) => (int) ($a->category_scores[$catKey]['question_count'] ?? 0));
+
+            $cnt          = $scores->count();
+            $passCnt      = $finishedAttempts->filter(fn($a) => (bool) ($a->category_scores[$catKey]['is_passed'] ?? false))->count();
+            $avgTimeSec   = $cnt > 0 ? (int) round($times->avg()) : 0;
+            $totalTimeAll = (int) $times->sum();
+            $totalQAll    = (int) $qCounts->sum();
+            $avgTimePerQ  = $totalQAll > 0 ? round($totalTimeAll / $totalQAll, 1) : 0;
 
             return (object) [
-                'category'      => $catKey,
-                'passing_grade' => $pg,
-                'display_quota' => (int) ($rule->display_quota ?? 0),
-                'avg_score'     => $cnt > 0 ? round($scores->avg(), 1) : 0,
-                'max_score'     => $cnt > 0 ? (int) $scores->max() : 0,
-                'min_score'     => $cnt > 0 ? (int) $scores->min() : 0,
-                'passed_count'  => $passCnt,
-                'total_count'   => $cnt,
-                'pass_rate'     => $cnt > 0 ? round(($passCnt / $cnt) * 100, 1) : 0,
+                'category'           => $catKey,
+                'passing_grade'      => $pg,
+                'display_quota'      => (int) ($rule->display_quota ?? 0),
+                'avg_score'          => $cnt > 0 ? round($scores->avg(), 1) : 0,
+                'max_score'          => $cnt > 0 ? (int) $scores->max() : 0,
+                'min_score'          => $cnt > 0 ? (int) $scores->min() : 0,
+                'passed_count'       => $passCnt,
+                'total_count'        => $cnt,
+                'pass_rate'          => $cnt > 0 ? round(($passCnt / $cnt) * 100, 1) : 0,
+                'avg_time_sec'       => $avgTimeSec,
+                'avg_time_label'     => $this->formatDuration($avgTimeSec),
+                'avg_time_per_q_sec' => $avgTimePerQ,
             ];
         });
 
         // 9. Ringkasan Spesifik Tryout Terpilih
-        $finishedCnt   = $finishedAttempts->count();
-        $passedCnt     = $finishedAttempts->where('is_passed', 1)->count();
-        $ongoingCnt    = $enrichedAttempts->where('is_finished', false)->count();
-        $failedCnt     = max(0, $finishedCnt - $passedCnt);
+        $finishedCnt = $finishedAttempts->count();
+        $passedCnt   = $finishedAttempts->where('is_passed', 1)->count();
+        $ongoingCnt  = $enrichedAttempts->where('is_finished', false)->count();
+        $failedCnt   = max(0, $finishedCnt - $passedCnt);
 
         $tryoutSummary = [
             'unique_participants' => $leaderboard->count(),
@@ -523,22 +703,24 @@ class AdminTryoutMonitorController extends AdminController
         ];
 
         return view('admin.pages.tryout-monitoring', array_merge($frame, [
-            'scope'             => $scope,
-            'tryoutCards'       => $tryoutCards,
-            'selectedTryout'    => $selectedTryout,
-            'categoryRules'     => $categoryRules,
-            'globalStats'       => $globalStats,
-            'tryoutSummary'     => $tryoutSummary,
-            'categoryAnalytics' => $categoryAnalytics,
-            'leaderboard'       => $leaderboard,
-            'attemptsList'      => $attemptsList,
-            'activeTab'         => $activeTab,
+            'scope'                => $scope,
+            'tryoutCards'          => $tryoutCards,
+            'groupedTryoutOptions' => $groupedTryoutOptions,
+            'selectedPackageId'    => $selectedPackageId,
+            'selectedTryout'       => $selectedTryout,
+            'categoryRules'        => $categoryRules,
+            'globalStats'          => $globalStats,
+            'tryoutSummary'        => $tryoutSummary,
+            'categoryAnalytics'    => $categoryAnalytics,
+            'leaderboard'          => $leaderboard,
+            'attemptsList'         => $attemptsList,
+            'activeTab'            => $activeTab,
         ]));
     }
 
     /**
      * =========================================================================
-     * AJAX DETAIL RAPOR PERCOBAAN PESERTA (MODAL DETAIL UNTUK ADMIN & INSTRUKTUR)
+     * AJAX DETAIL RAPOR PERCOBAAN PESERTA (MODAL DETAIL XL UNTUK ADMIN & INSTRUKTUR)
      * =========================================================================
      */
     public function attemptDetail($attemptId)
@@ -576,11 +758,29 @@ class AdminTryoutMonitorController extends AdminController
             return response()->json(['message' => 'Anda tidak memiliki izin melihat detail percobaan tryout ini.'], 403);
         }
 
-        // Ambil jawaban peserta + metadata soal & topik
+        // Hitung nomor percobaan ke-berapa untuk user ini pada tryout terkait
+        $attemptNumber = DB::table('tryout_attempts')
+            ->where('user_id', $attempt->user_id)
+            ->where('tryout_id', $attempt->tryout_id)
+            ->where(function ($q) use ($attempt) {
+                if ($attempt->started_at) {
+                    $q->where('started_at', '<', $attempt->started_at)
+                        ->orWhere(function ($q2) use ($attempt) {
+                            $q2->where('started_at', $attempt->started_at)
+                                ->where('id', '<=', $attempt->id);
+                        });
+                } else {
+                    $q->where('id', '<=', $attempt->id);
+                }
+            })
+            ->count();
+
+        // Ambil jawaban peserta + metadata soal (lengkap tanpa dipotong) & topik
         $hasAnsCat   = Schema::hasColumn('tryout_answers', 'category');
         $hasAssigned = Schema::hasColumn('tryout_answers', 'assigned_number');
         $hasTime     = Schema::hasColumn('tryout_answers', 'time_spent_seconds');
         $hasDoubt    = Schema::hasColumn('tryout_answers', 'is_doubtful');
+        $hasQImg     = Schema::hasColumn('questions', 'question_image');
 
         $answers = DB::table('tryout_answers as ans')
             ->join('questions as q', 'q.id', '=', 'ans.question_id')
@@ -600,6 +800,7 @@ class AdminTryoutMonitorController extends AdminController
                 'q.chapter',
                 'q.sub_chapter',
                 'q.question_text',
+                $hasQImg ? 'q.question_image' : DB::raw('NULL as question_image'),
                 'q.ideal_time_seconds',
                 'tp.name as topic_name'
             )
@@ -638,16 +839,27 @@ class AdminTryoutMonitorController extends AdminController
             $isCorrect  = $isAnswered && $maxWeight > 0 && $score >= $maxWeight;
             $isPartial  = $isAnswered && !$isCorrect && $score > 0;
 
-            $status = !$isAnswered ? 'empty' : ($isCorrect ? 'correct' : ($isPartial ? 'partial' : 'wrong'));
+            $status      = !$isAnswered ? 'empty' : ($isCorrect ? 'correct' : ($isPartial ? 'partial' : 'wrong'));
+            $statusOrder = match ($status) {
+                'correct' => 3,
+                'partial' => 2,
+                'wrong'   => 1,
+                default   => 0,
+            };
+
+            $fullText = $this->formatFullQuestionText($row->question_text);
 
             return [
                 'number'         => (int) ($row->assigned_number ?: ($row->question_number ?: ($idx + 1))),
                 'category'       => $category,
                 'chapter'        => trim((string) ($row->chapter ?: 'Umum')),
                 'sub_chapter'    => trim((string) ($row->sub_chapter ?: ($row->topic_name ?: 'Sub-Bab Umum'))),
-                'snippet'        => mb_strimwidth(strip_tags((string) $row->question_text), 0, 110, '...'),
+                'question_text'  => $fullText,
+                'question_image' => $this->normalizeImageUrl($row->question_image ?? null),
                 'selected_label' => $selectedOpt->option_label ?? '-',
+                'selected_text'  => $selectedOpt ? $this->formatFullQuestionText($selectedOpt->option_text ?? '') : '',
                 'correct_label'  => $bestOpt->option_label ?? '-',
+                'correct_text'   => $bestOpt ? $this->formatFullQuestionText($bestOpt->option_text ?? '') : '',
                 'score_earned'   => $score,
                 'max_weight'     => $maxWeight,
                 'time_spent'     => $spentSec,
@@ -655,31 +867,37 @@ class AdminTryoutMonitorController extends AdminController
                 'is_overtime'    => $spentSec > $idealSec,
                 'is_doubtful'    => (bool) $row->is_doubtful,
                 'status'         => $status,
+                'status_order'   => $statusOrder,
             ];
         });
 
-        // Rincian per kategori
+        // Rincian per kategori: Skor + PG + Total Waktu Habis + Rata-rata Waktu per Soal
         $catBreakdown = $questionItems->groupBy('category')->map(function ($items, $cat) use ($rulesByCat) {
-            $rule      = $rulesByCat->get($cat);
-            $pg        = $rule ? (int) $rule->passing_grade : 0;
-            $scoreSum  = (int) $items->sum('score_earned');
-            $maxSum    = max(1, (int) $items->sum('max_weight'));
-            $correct   = $items->where('status', 'correct')->count();
-            $total     = $items->count();
+            $rule         = $rulesByCat->get($cat);
+            $pg           = $rule ? (int) $rule->passing_grade : 0;
+            $scoreSum     = (int) $items->sum('score_earned');
+            $maxSum       = max(1, (int) $items->sum('max_weight'));
+            $correct      = $items->where('status', 'correct')->count();
+            $total        = $items->count();
+            $totalTimeSec = (int) $items->sum('time_spent');
+            $avgTimePerQ  = $total > 0 ? round($totalTimeSec / $total, 1) : 0;
 
             return [
-                'category'        => $cat,
-                'score'           => $scoreSum,
-                'max_score'       => $maxSum,
-                'passing_grade'   => $pg,
-                'is_passed'       => $pg > 0 ? ($scoreSum >= $pg) : true,
-                'correct_count'   => $correct,
-                'total_questions' => $total,
-                'pct'             => min(100, (int) round(($scoreSum / $maxSum) * 100)),
+                'category'              => $cat,
+                'score'                 => $scoreSum,
+                'max_score'             => $maxSum,
+                'passing_grade'         => $pg,
+                'is_passed'             => $pg > 0 ? ($scoreSum >= $pg) : true,
+                'correct_count'         => $correct,
+                'total_questions'       => $total,
+                'pct'                   => min(100, (int) round(($scoreSum / $maxSum) * 100)),
+                'total_time_seconds'    => $totalTimeSec,
+                'total_time_label'      => $this->formatDuration($totalTimeSec),
+                'avg_time_per_question' => $avgTimePerQ,
             ];
         })->values();
 
-        // Peta kompetensi per Sub-Bab (Unggul / Cukup / Lemah)
+        // Peta kompetensi per Sub-Bab (Urut dari Terlemah)
         $topicMap = $questionItems->groupBy(fn($i) => $i['category'] . '||' . $i['sub_chapter'])
             ->map(function ($items) {
                 $first   = $items->first();
@@ -709,24 +927,27 @@ class AdminTryoutMonitorController extends AdminController
 
         $totalQ   = $questionItems->count();
         $correctQ = $questionItems->where('status', 'correct')->count();
+        $maxScore = (int) $questionItems->sum('max_weight');
 
         return response()->json([
             'attempt' => [
-                'id'               => (int) $attempt->id,
-                'user_name'        => $attempt->user_name,
-                'user_email'       => $attempt->user_email,
-                'tryout_code'      => $attempt->tryout_code,
-                'tryout_title'     => $attempt->tryout_title,
-                'total_score'      => (int) $attempt->total_score,
-                'is_passed'        => (bool) $attempt->is_passed,
-                'is_finished'      => !is_null($attempt->finished_at),
-                'started_at'       => $startC ? $startC->format('d M Y, H:i') : '-',
-                'finished_at'      => $endC ? $endC->format('d M Y, H:i') : 'Sedang dikerjakan',
-                'duration_label'   => $this->formatDuration($durSec),
-                'accuracy_pct'     => $totalQ > 0 ? round(($correctQ / $totalQ) * 100, 1) : 0,
-                'avg_speed_sec'    => $totalQ > 0 ? (int) round($questionItems->avg('time_spent')) : 0,
-                'can_delete'       => $scope['is_admin'],
-                'delete_url'       => $scope['is_admin'] ? route('admin.tryout-monitoring.attempt.delete', $attempt->id) : null,
+                'id'                 => (int) $attempt->id,
+                'attempt_number'     => max(1, (int) $attemptNumber),
+                'user_name'          => $attempt->user_name,
+                'user_email'         => $attempt->user_email,
+                'tryout_code'        => $attempt->tryout_code,
+                'tryout_title'       => $attempt->tryout_title,
+                'total_score'        => (int) $attempt->total_score,
+                'max_possible_score' => $maxScore,
+                'is_passed'          => (bool) $attempt->is_passed,
+                'is_finished'        => !is_null($attempt->finished_at),
+                'started_at'         => $startC ? $startC->format('d M Y, H:i') : '-',
+                'finished_at'        => $endC ? $endC->format('d M Y, H:i') : 'Sedang dikerjakan',
+                'duration_label'     => $this->formatDuration($durSec),
+                'accuracy_pct'       => $totalQ > 0 ? round(($correctQ / $totalQ) * 100, 1) : 0,
+                'avg_speed_sec'      => $totalQ > 0 ? round($questionItems->avg('time_spent'), 1) : 0,
+                'can_delete'         => $scope['is_admin'],
+                'delete_url'         => $scope['is_admin'] ? route('admin.tryout-monitoring.attempt.delete', $attempt->id) : null,
             ],
             'counts' => [
                 'total'    => $totalQ,
@@ -766,7 +987,13 @@ class AdminTryoutMonitorController extends AdminController
         $mode = $request->query('mode', 'leaderboard') === 'attempts' ? 'attempts' : 'leaderboard';
 
         $rules = Schema::hasTable('tryout_category_rules')
-            ? DB::table('tryout_category_rules')->where('tryout_id', $tryoutId)->orderBy('sort_order')->pluck('category')->map(fn($c) => strtoupper(trim($c)))->values()->all()
+            ? DB::table('tryout_category_rules')
+            ->where('tryout_id', $tryoutId)
+            ->orderBy('sort_order')
+            ->pluck('category')
+            ->map(fn($c) => strtoupper(trim($c)))
+            ->values()
+            ->all()
             : [];
 
         $attempts = DB::table('tryout_attempts as ta')
@@ -780,19 +1007,38 @@ class AdminTryoutMonitorController extends AdminController
 
         $attemptIds   = $attempts->pluck('id')->all();
         $hasAnsCatCol = Schema::hasColumn('tryout_answers', 'category');
-        $catExpr      = $hasAnsCatCol
-            ? "UPPER(COALESCE(NULLIF(ans.category, ''), NULLIF(q.category, ''), 'UMUM'))"
-            : "UPPER(COALESCE(NULLIF(q.category, ''), 'UMUM'))";
+        $catScoresRaw = collect();
 
-        $catScoresRaw = !empty($attemptIds)
-            ? DB::table('tryout_answers as ans')
-            ->join('questions as q', 'q.id', '=', 'ans.question_id')
-            ->whereIn('ans.tryout_attempt_id', $attemptIds)
-            ->select('ans.tryout_attempt_id', DB::raw("{$catExpr} as cat_name"), DB::raw('SUM(ans.score_earned) as cat_score'))
-            ->groupBy('ans.tryout_attempt_id', DB::raw($catExpr))
-            ->get()
-            ->groupBy('tryout_attempt_id')
-            : collect();
+        // Agregasi skor kategori 100% aman ONLY_FULL_GROUP_BY
+        if (!empty($attemptIds)) {
+            $expQuery = DB::table('tryout_answers as ans')
+                ->join('questions as q', 'q.id', '=', 'ans.question_id')
+                ->whereIn('ans.tryout_attempt_id', $attemptIds)
+                ->select(
+                    'ans.tryout_attempt_id',
+                    'q.category as q_category',
+                    DB::raw('SUM(ans.score_earned) as cat_score')
+                );
+
+            if ($hasAnsCatCol) {
+                $expQuery->addSelect('ans.category as ans_category')
+                    ->groupBy('ans.tryout_attempt_id', 'ans.category', 'q.category');
+            } else {
+                $expQuery->groupBy('ans.tryout_attempt_id', 'q.category');
+            }
+
+            $mergedExp = [];
+            foreach ($expQuery->get() as $row) {
+                $aid    = (int) $row->tryout_attempt_id;
+                $ansCat = $hasAnsCatCol ? trim((string) ($row->ans_category ?? '')) : '';
+                $qCat   = trim((string) ($row->q_category ?? ''));
+                $catKey = strtoupper($ansCat !== '' ? $ansCat : ($qCat !== '' ? $qCat : 'UMUM'));
+
+                $mergedExp[$aid][$catKey] = ($mergedExp[$aid][$catKey] ?? 0) + (int) $row->cat_score;
+            }
+
+            $catScoresRaw = collect($mergedExp);
+        }
 
         $rowsToExport = $attempts;
         if ($mode === 'leaderboard') {
@@ -831,7 +1077,7 @@ class AdminTryoutMonitorController extends AdminController
             fputcsv($out, $headerCols);
 
             foreach ($rowsToExport as $idx => $row) {
-                $catMap = $catScoresRaw->get($row->id, collect())->pluck('cat_score', 'cat_name');
+                $catMap = $catScoresRaw->get((int) $row->id, []);
                 $line   = [
                     $mode === 'leaderboard' ? ($idx + 1) : $row->id,
                     $row->user_name,
@@ -880,7 +1126,6 @@ class AdminTryoutMonitorController extends AdminController
             DB::table('tryout_answers')->where('tryout_attempt_id', $attempt->id)->delete();
             DB::table('tryout_attempts')->where('id', $attempt->id)->delete();
 
-            // Rekalkulasi rapor competency_diagnostics milik user terkait agar tetap akurat
             $this->recalculateUserDiagnostics((int) $attempt->user_id);
 
             DB::commit();
@@ -928,7 +1173,7 @@ class AdminTryoutMonitorController extends AdminController
             abort(403, 'Hanya Administrator yang dapat menghapus percobaan tryout secara massal.');
         }
 
-        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('attempt_ids', [])))));
+        $ids      = array_values(array_unique(array_filter(array_map('intval', (array) $request->input('attempt_ids', [])))));
         $tryoutId = $request->input('tryout_id');
 
         if (empty($ids)) {
@@ -1019,10 +1264,10 @@ class AdminTryoutMonitorController extends AdminController
             return;
         }
 
-        $hasDiagCategory   = Schema::hasColumn('competency_diagnostics', 'category');
-        $hasDiagTime       = Schema::hasColumn('competency_diagnostics', 'total_time_seconds');
-        $now               = now();
-        $insertBatch       = [];
+        $hasDiagCategory = Schema::hasColumn('competency_diagnostics', 'category');
+        $hasDiagTime     = Schema::hasColumn('competency_diagnostics', 'total_time_seconds');
+        $now             = now();
+        $insertBatch     = [];
 
         foreach ($rows as $r) {
             $totalAns  = max(1, (int) $r->total_answered);

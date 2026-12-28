@@ -5,10 +5,11 @@
 @section('page_title', 'Monitoring Hasil Tryout & Peringkat Peserta')
 
 @push('styles')
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css">
     @php
         $tmCssRel = 'assets-dashboard/admin/css/features/tryout-monitoring.css';
         $tmCssPath = public_path($tmCssRel);
-        $tmCssVer = is_file($tmCssPath) ? (filemtime($tmCssPath) ?: '20261227-1') : '20261227-1';
+        $tmCssVer = is_file($tmCssPath) ? (filemtime($tmCssPath) ?: '20261227-3') : '20261227-3';
     @endphp
     <link rel="stylesheet" href="{{ asset($tmCssRel) }}?v={{ $tmCssVer }}">
 @endpush
@@ -31,41 +32,6 @@
 @endsection
 
 @section('content')
-    {{-- =====================================================================
-         1. BANNER PERAN AKSES (ADMIN VS INSTRUKTUR / MENTOR)
-         ===================================================================== --}}
-    <div class="tm-role-banner {{ $isAdmin ? 'role-admin' : 'role-instructor' }}">
-        <div class="tm-rb-left">
-            <div class="tm-rb-icon">{{ $isAdmin ? '🛡️' : '👨‍🏫' }}</div>
-            <div>
-                <h2 class="tm-rb-title">
-                    {{ $isAdmin ? 'Pantau Seluruh Hasil Tryout, Peringkat & Riwayat Percobaan' : 'Pantau Perkembangan & Peringkat Peserta Paket Bimbingan Anda' }}
-                </h2>
-                <p class="tm-rb-desc">
-                    @if ($isAdmin)
-                        Anda memiliki kontrol penuh untuk melihat peringkat tiap paket Tryout, mengevaluasi rincian skor per
-                        kategori, serta menghapus sesi percobaan peserta jika diperlukan.
-                    @else
-                        Menampilkan khusus Tryout yang terhubung dengan paket tempat akun Anda terdaftar sebagai mentor:
-                        <strong>
-                            {{ $scope['mentor_packages']->pluck('name')->implode(', ') ?: 'Belum ada paket yang ditugaskan' }}
-                        </strong>.
-                    @endif
-                </p>
-            </div>
-        </div>
-        <div class="tm-rb-right">
-            <div class="tm-rb-mini-stat">
-                <small>TO Terpantau</small>
-                <strong>{{ $globalStats['total_tryouts'] }} Paket</strong>
-            </div>
-            <div class="tm-rb-mini-stat">
-                <small>Total Percobaan</small>
-                <strong>{{ $globalStats['total_attempts'] }} Sesi</strong>
-            </div>
-        </div>
-    </div>
-
     @if ($tryoutCards->isEmpty())
         {{-- EMPTY STATE JIKA BELUM ADA TRYOUT TERSEDIA --}}
         <div class="tm-empty-hero">
@@ -76,8 +42,8 @@
                     Buat Master Tryout terlebih dahulu untuk mulai memantau hasil pengerjaan dan peringkat peserta.
                 @else
                     Akun instruktur Anda saat ini belum terdaftar sebagai mentor (<strong>Private 1-on-1</strong>) pada
-                    paket belajar yang memiliki Tryout. Hubungi Admin untuk menautkan akun Anda di menu <strong>Paket & Isi
-                        Bundling</strong>.
+                    paket belajar yang memiliki Tryout. Hubungi Admin untuk menautkan akun Anda di menu <strong>Paket &amp;
+                        Isi Bundling</strong>.
                 @endif
             </p>
             @if ($isAdmin)
@@ -86,7 +52,74 @@
         </div>
     @else
         {{-- =====================================================================
-             2. KPI STRIP RINGKASAN (BERWARNA & RESPONSIF)
+             1. PALING ATAS: SELECT2 PILIHAN PAKET & TRYOUT (DIKELOMPOKKAN PER PAKET)
+             ===================================================================== --}}
+        <section class="tm-top-selector-bar {{ $isAdmin ? 'role-admin' : 'role-instructor' }}">
+            <div class="tm-tsb-left">
+                <div class="tm-tsb-badge-row">
+                    <span class="tm-role-pill">
+                        {{ $isAdmin ? '🛡️ AKSES ADMIN — SEMUA PAKET TRYOUT' : '👨‍🏫 AKSES MENTOR — PAKET BIMBINGAN ANDA' }}
+                    </span>
+                    <span class="tm-role-pill pill-soft-light">
+                        📦 {{ $groupedTryoutOptions->count() }} Grup Paket • {{ $globalStats['total_tryouts'] }} TO •
+                        {{ $globalStats['total_attempts'] }} Sesi
+                    </span>
+                </div>
+                <h2 class="tm-tsb-title">Pilih Paket &amp; Tryout yang Ingin Dipantau</h2>
+                <p class="tm-tsb-sub">
+                    @if ($isAdmin)
+                        Tryout dikelompokkan otomatis sesuai paket bundling yang terdaftar. Cari berdasarkan nama paket,
+                        kode, atau judul Tryout untuk menampilkan statistik dan peringkat peserta.
+                    @else
+                        Menampilkan khusus Tryout pada paket bimbingan Anda:
+                        <strong>{{ $scope['mentor_packages']->pluck('name')->implode(', ') ?: 'Belum ada paket' }}</strong>.
+                    @endif
+                </p>
+            </div>
+
+            <div class="tm-tsb-control">
+                <label for="tm-tryout-select" class="tm-tsb-label">🗂️ Daftar Paket &amp; Tryout Tersedia</label>
+                <div class="tm-s2-hero-wrap">
+                    <select id="tm-tryout-select" class="tm-select-hero js-tm-select2"
+                        data-placeholder="Cari nama paket, kode, atau judul Tryout...">
+                        @foreach ($groupedTryoutOptions as $pkgGroup)
+                            <optgroup label="📦 {{ $pkgGroup->package_name }} ({{ $pkgGroup->tryouts->count() }} TO)">
+                                @foreach ($pkgGroup->tryouts as $tc)
+                                    @php
+                                        $isOptSelected =
+                                            $selectedTryout &&
+                                            (int) $selectedTryout->id === (int) $tc->id &&
+                                            ($selectedPackageId === null ||
+                                                (int) $selectedPackageId === (int) $pkgGroup->package_id);
+                                    @endphp
+                                    <option
+                                        value="{{ route('admin.tryout-monitoring.index', ['tryout_id' => $tc->id, 'package_id' => $pkgGroup->package_id]) }}"
+                                        data-code="{{ $tc->code }}" data-title="{{ $tc->title }}"
+                                        data-package="{{ $pkgGroup->package_name }}" data-users="{{ $tc->unique_users }}"
+                                        data-attempts="{{ $tc->attempts_count }}" data-pass-rate="{{ $tc->pass_rate }}"
+                                        {{ $isOptSelected ? 'selected' : '' }}>
+                                        [{{ $tc->code }}] {{ $tc->title }} — {{ $tc->unique_users }} peserta •
+                                        {{ $tc->attempts_count }} sesi (PG {{ $tc->pass_rate }}%)
+                                    </option>
+                                @endforeach
+                            </optgroup>
+                        @endforeach
+                    </select>
+                </div>
+
+                @if ($selectedTryout)
+                    <div class="tm-tsb-active-meta">
+                        <span>📌 Aktif: <strong>[{{ $selectedTryout->code }}]
+                                {{ $selectedTryout->title }}</strong></span>
+                        <span>⏱️ {{ $selectedTryout->duration_minutes }} Menit • {{ $selectedTryout->total_questions }}
+                            Soal</span>
+                    </div>
+                @endif
+            </div>
+        </section>
+
+        {{-- =====================================================================
+             2. KPI STRIP RINGKASAN (DI BAWAH PILIHAN TO)
              ===================================================================== --}}
         <div class="tm-kpi-grid">
             <div class="tm-kpi-card kpi-blue">
@@ -120,7 +153,7 @@
 
             <div class="tm-kpi-card kpi-violet">
                 <div class="tm-kpi-head">
-                    <span>Rata-rata Skor & Durasi</span>
+                    <span>Rata-rata Skor &amp; Durasi</span>
                     <span class="tm-kpi-ico">📊</span>
                 </div>
                 <strong class="tm-kpi-val">{{ $tryoutSummary['avg_score'] }} <small>Poin</small></strong>
@@ -129,71 +162,19 @@
         </div>
 
         {{-- =====================================================================
-             3. PEMILIH PAKET TRYOUT (DROPDOWN CEPAT + KARTU RINGKAS)
-             ===================================================================== --}}
-        <section class="tm-card tm-selector-card">
-            <div class="tm-card-head">
-                <div>
-                    <h3 class="tm-card-title">🗂️ Pilih Paket Tryout yang Dipantau</h3>
-                    <p class="tm-card-sub">Klik salah satu kartu paket Tryout di bawah untuk melihat peringkat dan seluruh
-                        riwayat pengerjaan peserta.</p>
-                </div>
-                <div class="tm-select-wrap">
-                    <select id="tm-tryout-select" class="tm-select-input" onchange="window.location.href=this.value">
-                        @foreach ($tryoutCards as $tc)
-                            <option
-                                value="{{ route('admin.tryout-monitoring.index', ['tryout_id' => $tc->id, 'tab' => $activeTab]) }}"
-                                {{ $selectedTryout && $selectedTryout->id === $tc->id ? 'selected' : '' }}>
-                                [{{ $tc->code }}] {{ $tc->title }} ({{ $tc->unique_users }} peserta •
-                                {{ $tc->attempts_count }} sesi)
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
-            </div>
-
-            <div class="tm-tryout-scroller">
-                @foreach ($tryoutCards as $tc)
-                    @php
-                        $isSelected = $selectedTryout && $selectedTryout->id === $tc->id;
-                    @endphp
-                    <a href="{{ route('admin.tryout-monitoring.index', ['tryout_id' => $tc->id, 'tab' => $activeTab]) }}"
-                        class="tm-to-chip {{ $isSelected ? 'active' : '' }}">
-                        <div class="tm-tc-top">
-                            <span class="tm-code-tag">{{ $tc->code }}</span>
-                            <span
-                                class="tm-pass-pill {{ $tc->pass_rate >= 60 ? 'is-good' : ($tc->pass_rate > 0 ? 'is-mid' : 'is-empty') }}">
-                                {{ $tc->pass_rate }}% PG
-                            </span>
-                        </div>
-                        <strong class="tm-tc-title">{{ Str::limit($tc->title, 44) }}</strong>
-                        @if (!empty($tc->packages_list))
-                            <div class="tm-tc-pkgs">📦 {{ Str::limit(implode(', ', $tc->packages_list), 38) }}</div>
-                        @endif
-                        <div class="tm-tc-meta">
-                            <span>👥 <b>{{ $tc->unique_users }}</b> peserta</span>
-                            <span>📝 <b>{{ $tc->attempts_count }}</b> sesi</span>
-                            <span>⭐ <b>{{ $tc->avg_score }}</b></span>
-                        </div>
-                    </a>
-                @endforeach
-            </div>
-        </section>
-
-        {{-- =====================================================================
-             4. ANALITIK PER KATEGORI & DISTRIBUSI KELULUSAN (TO TERPILIH)
+             3. ANALITIK SUB-TES & AMBANG BATAS (+ RATA-RATA WAKTU HABIS PER KATEGORI)
              ===================================================================== --}}
         @if ($categoryAnalytics->isNotEmpty())
             <section class="tm-card tm-analytics-card">
                 <div class="tm-card-head">
                     <div>
                         <h3 class="tm-card-title">
-                            🎯 Analitik Sub-Tes & Ambang Batas — <span
+                            🎯 Analitik Sub-Tes &amp; Ambang Batas — <span
                                 class="tm-highlight-blue">[{{ $selectedTryout->code }}]
                                 {{ $selectedTryout->title }}</span>
                         </h3>
-                        <p class="tm-card-sub">Perbandingan rata-rata skor peserta terhadap Passing Grade (PG) pada setiap
-                            kategori ujian.</p>
+                        <p class="tm-card-sub">Perbandingan rata-rata skor peserta terhadap Passing Grade (PG) serta
+                            rata-rata waktu yang dihabiskan pada setiap kategori ujian.</p>
                     </div>
                     <div class="tm-dist-pills">
                         <span class="tm-pill pill-emerald-soft">✅ Lulus PG:
@@ -238,6 +219,10 @@
                                 </span>
                                 <span>Max: <b>{{ $ca->max_score }}</b></span>
                             </div>
+                            <div class="tm-cb-time-strip">
+                                <span>⏱️ Rata-rata habis: <strong>{{ $ca->avg_time_label }}</strong></span>
+                                <span class="tm-cb-time-sub">⚡ {{ $ca->avg_time_per_q_sec }} dtk/soal</span>
+                            </div>
                         </div>
                     @endforeach
                 </div>
@@ -245,10 +230,10 @@
         @endif
 
         {{-- =====================================================================
-             5. PANEL UTAMA: TAB PERINGKAT (LEADERBOARD) & TAB RIWAYAT PERCOBAAN
+             4. PANEL UTAMA: TAB PERINGKAT (LEADERBOARD) & TAB SEMUA PERCOBAAN
              ===================================================================== --}}
         <section class="tm-card tm-main-board">
-            {{-- Tab Switcher + Filter Toolbar --}}
+            {{-- Tab Switcher + Filter Toolbar (Select2) --}}
             <div class="tm-board-toolbar">
                 <div class="tm-tabs" role="tablist">
                     <button type="button" class="tm-tab-btn {{ $activeTab === 'leaderboard' ? 'active' : '' }}"
@@ -271,12 +256,15 @@
                         <input type="text" id="tm-search-input" class="tm-input"
                             placeholder="Cari nama atau email peserta..." autocomplete="off">
                     </div>
-                    <select id="tm-status-filter" class="tm-input tm-select-sm">
-                        <option value="all">Semua Status</option>
-                        <option value="passed">✅ Lulus PG</option>
-                        <option value="failed">⚠️ Belum Lulus PG</option>
-                        <option value="ongoing">⏳ Sedang Ujian</option>
-                    </select>
+                    <div class="tm-s2-status-wrap">
+                        <select id="tm-status-filter" class="tm-input tm-select-sm js-tm-select2"
+                            data-placeholder="Filter Status">
+                            <option value="all">Semua Status</option>
+                            <option value="passed">✅ Lulus PG</option>
+                            <option value="failed">⚠️ Belum Lulus PG</option>
+                            <option value="ongoing">⏳ Sedang Ujian</option>
+                        </select>
+                    </div>
                 </div>
             </div>
 
@@ -350,13 +338,13 @@
                                 @endif
                                 <button type="button" class="tm-btn-detail-full"
                                     onclick="openAttemptDetailModal({{ $top->id }})">
-                                    🔍 Lihat Rapor & Analisis Detail
+                                    🔍 Lihat Rapor &amp; Analisis Detail
                                 </button>
                             </div>
                         @endforeach
                     </div>
 
-                    {{-- TABEL LEADERBOARD LENGKAP (RESPONSIF CARD DI HP) --}}
+                    {{-- TABEL LEADERBOARD LENGKAP --}}
                     <div class="tm-table-wrap">
                         <table class="tm-table" id="tm-leaderboard-table">
                             <thead>
@@ -372,7 +360,7 @@
                                         </th>
                                     @endforeach
                                     <th class="text-center">Total Skor</th>
-                                    <th class="text-center">Akurasi & Durasi</th>
+                                    <th class="text-center">Akurasi &amp; Durasi</th>
                                     <th class="text-center">Status PG</th>
                                     <th class="text-right">Aksi</th>
                                 </tr>
@@ -466,9 +454,43 @@
             </div>
 
             {{-- ================================================================
-                 TAB B: SEMUA RIWAYAT PERCOBAAN (TERMASUK HAPUS UNTUK ADMIN)
+                 TAB B: SEMUA RIWAYAT PERCOBAAN (SORTING SELECT2 + WARNA PER PERCOBAAN + WAKTU MULAI)
                  ================================================================ --}}
             <div class="tm-pane {{ $activeTab === 'attempts' ? 'active' : '' }}" id="tm-pane-attempts">
+                @if ($attemptsList->isNotEmpty())
+                    {{-- LEGENDA WARNA PERCOBAAN + KONTROL SORTING SELECT2 --}}
+                    <div class="tm-attempts-subbar">
+                        <div class="tm-color-legend">
+                            <span class="tm-legend-label">Warna Percobaan:</span>
+                            <span class="tm-lg-pill lg-t1">Percobaan #1</span>
+                            <span class="tm-lg-pill lg-t2">Percobaan #2</span>
+                            <span class="tm-lg-pill lg-t3">Percobaan #3</span>
+                            <span class="tm-lg-pill lg-t4">Percobaan #4</span>
+                            <span class="tm-lg-pill lg-t5">Percobaan #5+</span>
+                        </div>
+
+                        <div class="tm-sort-control">
+                            <label for="tm-attempts-sort-select">⇅ Urutkan:</label>
+                            <div class="tm-s2-sort-wrap">
+                                <select id="tm-attempts-sort-select" class="tm-input tm-select-sort js-tm-select2"
+                                    data-placeholder="Urutkan Percobaan">
+                                    <option value="finished:desc">Waktu Selesai (Terbaru)</option>
+                                    <option value="started:desc">Waktu Mulai (Terbaru)</option>
+                                    <option value="started:asc">Waktu Mulai (Terlama)</option>
+                                    <option value="score:desc">Skor Tertinggi → Terendah</option>
+                                    <option value="score:asc">Skor Terendah → Tertinggi</option>
+                                    <option value="attempt:asc">Percobaan #1 → Terbanyak</option>
+                                    <option value="attempt:desc">Percobaan Terbanyak → #1</option>
+                                    <option value="duration:asc">Durasi Tercepat</option>
+                                    <option value="duration:desc">Durasi Terlama</option>
+                                    <option value="user:asc">Nama Peserta (A–Z)</option>
+                                    <option value="status:desc">Status (Lulus PG Dulu)</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                @endif
+
                 @if ($isAdmin && $attemptsList->isNotEmpty())
                     {{-- TOOLBAR BULK DELETE KHUSUS ADMIN --}}
                     <div class="tm-bulk-bar" id="tm-bulk-bar">
@@ -495,17 +517,36 @@
                     </div>
                 @else
                     <div class="tm-table-wrap">
-                        <table class="tm-table" id="tm-attempts-table">
+                        <table class="tm-table tm-attempts-colored-table" id="tm-attempts-table">
                             <thead>
                                 <tr>
                                     @if ($isAdmin)
                                         <th style="width:42px;" class="text-center">✓</th>
                                     @endif
-                                    <th>Peserta & Sesi</th>
+                                    <th class="tm-sortable" data-sort-key="user" title="Klik untuk urutkan nama peserta">
+                                        Peserta &amp; Sesi <span class="tm-sort-arrow">⇅</span>
+                                    </th>
+                                    <th class="text-center tm-sortable" data-sort-key="attempt"
+                                        title="Klik untuk urutkan nomor percobaan">
+                                        Percobaan <span class="tm-sort-arrow">⇅</span>
+                                    </th>
                                     <th class="text-center">Rincian Skor Kategori</th>
-                                    <th class="text-center">Skor Total</th>
-                                    <th class="text-center">Waktu & Durasi</th>
-                                    <th class="text-center">Status</th>
+                                    <th class="text-center tm-sortable" data-sort-key="score"
+                                        title="Klik untuk urutkan skor total">
+                                        Skor Total <span class="tm-sort-arrow">⇅</span>
+                                    </th>
+                                    <th class="text-center tm-sortable" data-sort-key="started"
+                                        title="Klik untuk urutkan waktu mulai">
+                                        Waktu Mulai <span class="tm-sort-arrow">⇅</span>
+                                    </th>
+                                    <th class="text-center tm-sortable" data-sort-key="finished"
+                                        title="Klik untuk urutkan waktu selesai &amp; durasi">
+                                        Selesai &amp; Durasi <span class="tm-sort-arrow">⇅</span>
+                                    </th>
+                                    <th class="text-center tm-sortable" data-sort-key="status"
+                                        title="Klik untuk urutkan status PG">
+                                        Status <span class="tm-sort-arrow">⇅</span>
+                                    </th>
                                     <th class="text-right">Aksi</th>
                                 </tr>
                             </thead>
@@ -517,6 +558,7 @@
                                             : ($att->is_passed
                                                 ? 'passed'
                                                 : 'failed');
+                                        $tierClass = 'tm-att-tier-' . $att->attempt_color_index;
                                         $deletePayload = [
                                             'id' => $att->id,
                                             'user_name' => $att->user_name,
@@ -526,9 +568,16 @@
                                             'url' => route('admin.tryout-monitoring.attempt.delete', $att->id),
                                         ];
                                     @endphp
-                                    <tr class="tm-filter-row"
+                                    <tr class="tm-filter-row tm-attempt-row {{ $tierClass }} {{ !$att->is_finished ? 'tm-att-ongoing' : '' }}"
                                         data-search="{{ strtolower($att->user_name . ' ' . $att->user_email . ' #' . $att->id) }}"
-                                        data-status="{{ $rowStatus }}">
+                                        data-status="{{ $rowStatus }}"
+                                        data-sort-user="{{ strtolower($att->user_name) }}"
+                                        data-sort-attempt="{{ (int) $att->attempt_number }}"
+                                        data-sort-score="{{ (int) $att->total_score }}"
+                                        data-sort-started="{{ (int) $att->started_timestamp }}"
+                                        data-sort-finished="{{ (int) $att->finished_timestamp }}"
+                                        data-sort-duration="{{ (int) $att->duration_seconds }}"
+                                        data-sort-status="{{ (int) $att->status_order }}">
                                         @if ($isAdmin)
                                             <td class="text-center tm-chk-cell" data-label="Pilih">
                                                 <input type="checkbox" class="tm-attempt-chk"
@@ -541,8 +590,6 @@
                                                 <div>
                                                     <div class="tm-name-line">
                                                         <strong class="tm-user-name">{{ $att->user_name }}</strong>
-                                                        <span class="tm-attempt-pill">Percobaan
-                                                            #{{ $att->attempt_number }}</span>
                                                         @if ($att->is_best_attempt && $att->is_finished)
                                                             <span class="tm-best-pill">★ Terbaik</span>
                                                         @endif
@@ -551,6 +598,11 @@
                                                         #{{ $att->id }}</small>
                                                 </div>
                                             </div>
+                                        </td>
+                                        <td class="text-center" data-label="Percobaan">
+                                            <span class="tm-attempt-pill pill-tier-{{ $att->attempt_color_index }}">
+                                                Percobaan #{{ $att->attempt_number }}
+                                            </span>
                                         </td>
                                         <td class="text-center" data-label="Skor Kategori">
                                             <div class="tm-inline-cats">
@@ -570,7 +622,13 @@
                                                 ({{ $att->answered_count }}/{{ $att->total_questions }})
                                             </small>
                                         </td>
-                                        <td class="text-center" data-label="Waktu & Durasi">
+                                        <td class="text-center" data-label="Waktu Mulai">
+                                            <div class="tm-time-cell">
+                                                <strong>🟢 {{ $att->started_label }}</strong>
+                                                <small>Mulai ujian</small>
+                                            </div>
+                                        </td>
+                                        <td class="text-center" data-label="Selesai & Durasi">
                                             <div class="tm-time-cell">
                                                 <strong>{{ $att->finished_label }}</strong>
                                                 <small>⏱️ {{ $att->duration_label }}</small>
@@ -625,9 +683,9 @@
 @endsection
 
 @section('modals')
-    {{-- MODAL DETAIL RAPOR PERCOBAAN PESERTA (DIRENDER DINAMIS VIA AJAX) --}}
+    {{-- MODAL DETAIL RAPOR PERCOBAAN PESERTA (UKURAN BESAR / XL+) --}}
     <div class="tm-modal-overlay" id="tm-detail-modal" aria-hidden="true">
-        <div class="tm-modal-dialog" role="dialog" aria-modal="true">
+        <div class="tm-modal-dialog tm-modal-xl" role="dialog" aria-modal="true">
             <div class="tm-modal-head">
                 <div>
                     <span class="tm-modal-kicker" id="tm-md-kicker">RAPOR HASIL TRYOUT PESERTA</span>
@@ -639,7 +697,7 @@
             <div class="tm-modal-body" id="tm-md-body">
                 <div class="tm-modal-loader">
                     <div class="tm-spinner"></div>
-                    <p>Mengambil rincian jawaban & pemetaan sub-bab peserta...</p>
+                    <p>Mengambil rincian jawaban &amp; pemetaan sub-bab peserta...</p>
                 </div>
             </div>
             <div class="tm-modal-foot" id="tm-md-foot">
@@ -653,7 +711,7 @@
     @php
         $tmJsRel = 'assets-dashboard/admin/js/features/tryout-monitoring.js';
         $tmJsPath = public_path($tmJsRel);
-        $tmJsVer = is_file($tmJsPath) ? (filemtime($tmJsPath) ?: '20261227-1') : '20261227-1';
+        $tmJsVer = is_file($tmJsPath) ? (filemtime($tmJsPath) ?: '20261227-3') : '20261227-3';
 
         $tmConfig = [
             'isAdmin' => (bool) $isAdmin,

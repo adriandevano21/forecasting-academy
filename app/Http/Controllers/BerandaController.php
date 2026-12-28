@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 
 class BerandaController extends Controller
 {
-    public function index()
+    public function index(): Response
     {
         // 1. Ambil seluruh pengaturan teks Beranda & Footer yang statusnya ditampilkan (is_displayed = true)
         $rawSettings = DB::table('site_settings')
@@ -69,7 +69,7 @@ class BerandaController extends Controller
                 return $pkg;
             });
 
-        // 6. Ambil sampel Live Competency Diagnostic & Soal dari DB untuk preview interaktif di Hero
+        // 6. Ambil sampel Live Competency Diagnostic & Soal dari DB
         $sampleQuestion = DB::table('questions')
             ->join('topics', 'questions.topic_id', '=', 'topics.id')
             ->select('questions.*', 'topics.name as topic_name')
@@ -88,19 +88,68 @@ class BerandaController extends Controller
             ->orderByDesc('accuracy_percentage')
             ->get();
 
-        // dd($programs);
+        // 7. URL aset dengan cache-busting otomatis (filemtime + MD5 hash) & aman dari mixed-content HTTP/HTTPS
+        $assetUrls = [
+            'css'  => $this->versionedAsset('assets-beranda/beranda.css'),
+            'js'   => $this->versionedAsset('assets-beranda/beranda.js'),
+            'logo' => $this->versionedAsset('assets/Logo_FAC.png'),
+        ];
 
-        return view('beranda', compact(
-            'settings',
-            'footerContacts',
-            'footerSocials',
-            'navbarMenus',
-            'footerQuicklinks',
-            'features',
-            'programs',
-            'packages',
-            'sampleQuestion',
-            'sampleDiagnostics'
-        ));
+        return response()
+            ->view('beranda', compact(
+                'settings',
+                'footerContacts',
+                'footerSocials',
+                'navbarMenus',
+                'footerQuicklinks',
+                'features',
+                'programs',
+                'packages',
+                'sampleQuestion',
+                'sampleDiagnostics',
+                'assetUrls'
+            ))
+            ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0, private')
+            ->header('Pragma', 'no-cache')
+            ->header('Expires', '0')
+            ->header('X-LiteSpeed-Cache-Control', 'no-cache');
+    }
+
+    /**
+     * Menghasilkan URL path relatif dengan query string ?v=<mtime>-<md5>
+     * Mengecek DOCUMENT_ROOT (public_html di shared hosting) terlebih dahulu, lalu public_path().
+     */
+    private function versionedAsset(string $relativePath): string
+    {
+        $cleanRel = ltrim($relativePath, '/');
+        $candidates = [];
+
+        if (!empty($_SERVER['DOCUMENT_ROOT'])) {
+            $candidates[] = rtrim((string) $_SERVER['DOCUMENT_ROOT'], '/\\')
+                . DIRECTORY_SEPARATOR
+                . str_replace('/', DIRECTORY_SEPARATOR, $cleanRel);
+        }
+
+        $candidates[] = public_path($cleanRel);
+
+        $version = null;
+        foreach (array_unique($candidates) as $fullPath) {
+            if ($fullPath && is_file($fullPath)) {
+                $mtime = @filemtime($fullPath) ?: 0;
+                $hash  = @md5_file($fullPath);
+                $shortHash = $hash ? substr($hash, 0, 8) : (@filesize($fullPath) ?: '0');
+                $version = $mtime . '-' . $shortHash;
+                break;
+            }
+        }
+
+        if (!$version) {
+            $version = (string) time();
+        }
+
+        // Gunakan path relatif (/assets-beranda/...) agar otomatis mengikuti protokol (http/https) & host browser
+        $assetPath = parse_url(asset($cleanRel), PHP_URL_PATH) ?: ('/' . $cleanRel);
+
+        return $assetPath . '?v=' . $version;
     }
 }

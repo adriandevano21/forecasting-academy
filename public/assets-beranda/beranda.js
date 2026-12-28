@@ -1,6 +1,15 @@
 document.addEventListener('DOMContentLoaded', () => {
 
     /* ======================================================================
+       0. ANTI-BFCACHE (SAFARI iOS / CHROME MOBILE BACK-FORWARD CACHE)
+       ====================================================================== */
+    window.addEventListener('pageshow', (event) => {
+        if (event.persisted) {
+            window.location.reload();
+        }
+    });
+
+    /* ======================================================================
        1. MENU HAMBURGER NAVIGASI HANDPHONE
        ====================================================================== */
     const mobileMenuToggle = document.getElementById('mobile-menu-toggle');
@@ -32,7 +41,7 @@ document.addEventListener('DOMContentLoaded', () => {
        2. ANIMASI BACKGROUND CANVAS HALUS & EFEK KLIK RIPPLE MINIMALIS
        ====================================================================== */
     const canvas = document.getElementById('bg-canvas');
-    if (canvas) {
+    if (canvas && canvas.getContext) {
         const ctx = canvas.getContext('2d');
         let width = (canvas.width = window.innerWidth);
         let height = (canvas.height = window.innerHeight);
@@ -85,7 +94,7 @@ document.addEventListener('DOMContentLoaded', () => {
         drawBackground();
     }
 
-    // Efek ripple lembut saat klik (tanpa lingkaran mengikuti kursor)
+    // Efek ripple lembut saat klik
     window.addEventListener('pointerdown', (e) => {
         const ripple = document.createElement('div');
         ripple.className = 'click-ripple';
@@ -123,7 +132,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     /* ======================================================================
-       4. POPUP MODAL LOGIN & SHOW/HIDE PASSWORD
+       4. POPUP MODAL LOGIN BERANIMASI & SHOW/HIDE PASSWORD
        ====================================================================== */
     const loginModal = document.getElementById('login-modal');
     const btnLoginTrigger = document.getElementById('btn-login-trigger');
@@ -132,20 +141,31 @@ document.addEventListener('DOMContentLoaded', () => {
     const pkgTriggers = document.querySelectorAll('.login-modal-trigger');
     const togglePassBtn = document.getElementById('toggle-pass-btn');
     const loginPasswordInput = document.getElementById('login-password');
-    const loginEmailInput = document.getElementById('login-email');
 
     function openModal(pkgName = null) {
+        if (!loginModal) return;
+
         if (pkgName && modalSelectedPkg) {
-            modalSelectedPkg.innerHTML = `Anda memilih <strong>${pkgName}</strong>. Masuk untuk melanjutkan.`;
+            modalSelectedPkg.innerHTML = `Anda memilih <strong>${pkgName}</strong>. Masuk atau daftar untuk melanjutkan.`;
         } else if (modalSelectedPkg) {
             modalSelectedPkg.innerHTML = `Akses materi pembelajaran, simulasi CBT, dan laporan kompetensi Anda.`;
         }
-        loginModal?.classList.add('active');
-        setTimeout(() => loginEmailInput?.focus(), 160);
+
+        // Reset singkat agar animasi masuk & stagger selalu halus setiap dibuka
+        loginModal.classList.remove('active');
+        void loginModal.offsetWidth;
+        loginModal.classList.add('active');
+        document.body.classList.add('modal-open');
     }
 
     function closeModal() {
-        loginModal?.classList.remove('active');
+        if (!loginModal) return;
+        loginModal.classList.remove('active');
+        document.body.classList.remove('modal-open');
+    }
+
+    if (loginModal?.classList.contains('active')) {
+        document.body.classList.add('modal-open');
     }
 
     btnLoginTrigger?.addEventListener('click', () => openModal());
@@ -169,10 +189,17 @@ document.addEventListener('DOMContentLoaded', () => {
         const isPassword = loginPasswordInput.type === 'password';
         loginPasswordInput.type = isPassword ? 'text' : 'password';
         togglePassBtn.classList.toggle('showing', isPassword);
+
+        const eyeOpen = togglePassBtn.querySelector('.eye-open');
+        const eyeClosed = togglePassBtn.querySelector('.eye-closed');
+        if (eyeOpen && eyeClosed) {
+            eyeOpen.style.display = isPassword ? 'none' : 'block';
+            eyeClosed.style.display = isPassword ? 'block' : 'none';
+        }
     });
 
     /* ======================================================================
-       5. NAVBAR SCROLL & REVEAL ANIMATION
+       5. NAVBAR SCROLL & REVEAL ANIMATION (AMAN DI SEMUA DEVICE)
        ====================================================================== */
     const navbar = document.getElementById('navbar');
     window.addEventListener('scroll', () => {
@@ -183,16 +210,31 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    const observer = new IntersectionObserver(
-        (entries) => {
-            entries.forEach((entry) => {
-                if (entry.isIntersecting) {
-                    entry.target.classList.add('visible');
-                }
-            });
-        },
-        { threshold: 0.1 }
-    );
+    const revealItems = document.querySelectorAll('.reveal-up');
+    if ('IntersectionObserver' in window && revealItems.length > 0) {
+        document.documentElement.classList.add('js-reveal-enabled');
 
-    document.querySelectorAll('.reveal-up').forEach((el) => observer.observe(el));
+        const observer = new IntersectionObserver(
+            (entries) => {
+                entries.forEach((entry) => {
+                    if (entry.isIntersecting) {
+                        entry.target.classList.add('visible');
+                        observer.unobserve(entry.target);
+                    }
+                });
+            },
+            { threshold: 0.05 }
+        );
+
+        revealItems.forEach((el) => {
+            const rect = el.getBoundingClientRect();
+            if (rect.top < window.innerHeight * 0.95) {
+                el.classList.add('visible');
+            } else {
+                observer.observe(el);
+            }
+        });
+    } else {
+        revealItems.forEach((el) => el.classList.add('visible'));
+    }
 });

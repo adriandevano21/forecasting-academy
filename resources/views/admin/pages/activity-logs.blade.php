@@ -5,8 +5,13 @@
 @section('page_title', 'Monitoring Aktivitas User & Error Akses')
 
 @push('styles')
+    @php
+        $alCssRel = 'assets-dashboard/admin/css/activity-logs.css';
+        $alCssPath = public_path($alCssRel);
+        $alCssVer = is_file($alCssPath) ? (filemtime($alCssPath) ?: '20261227-1') : '20261227-1';
+    @endphp
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css">
-    <link rel="stylesheet" href="{{ asset('assets-dashboard/admin/css/activity-logs.css') }}">
+    <link rel="stylesheet" href="{{ asset($alCssRel) }}?v={{ $alCssVer }}">
 @endpush
 
 @section('header_actions')
@@ -468,7 +473,8 @@
                             <option value="guest">Hanya Pengunjung (Guest)</option>
                             @foreach ($users as $u)
                                 <option value="{{ $u->id }}">{{ $u->name }} — {{ $u->email }}
-                                    ({{ strtoupper($u->role) }})</option>
+                                    ({{ strtoupper($u->role) }})
+                                </option>
                             @endforeach
                         </select>
                     </div>
@@ -1076,11 +1082,12 @@
 @endsection
 
 @push('scripts')
-    <script>
-        if (typeof window.jQuery === 'undefined') {
-            document.write('<script src="https://code.jquery.com/jquery-3.7.1.min.js"><\/script>');
-        }
-    </script>
+    @php
+        $alJsRel = 'assets-dashboard/admin/js/activity-logs.js';
+        $alJsPath = public_path($alJsRel);
+        $alJsVer = is_file($alJsPath) ? (filemtime($alJsPath) ?: '20261227-1') : '20261227-1';
+    @endphp
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
-    <script src="{{ asset('assets-dashboard/admin/js/activity-logs.js') }}"></script>
+    <script src="{{ asset($alJsRel) }}?v={{ $alJsVer }}"></script>
 @endpush

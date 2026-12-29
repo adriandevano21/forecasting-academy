@@ -9,7 +9,12 @@
     @php
         $analysisCssRel = 'assets-dashboard/css/pages/analysis.css';
         $analysisCssPath = public_path($analysisCssRel);
-        $analysisCssVer = is_file($analysisCssPath) ? (filemtime($analysisCssPath) ?: '20261227-4') : '20261227-4';
+        if (is_file($analysisCssPath)) {
+            clearstatcache(true, $analysisCssPath);
+            $analysisCssVer = '20261228-' . filemtime($analysisCssPath) . '-' . filesize($analysisCssPath);
+        } else {
+            $analysisCssVer = '20261228-' . time();
+        }
     @endphp
     <link rel="stylesheet" href="{{ asset($analysisCssRel) }}?v={{ $analysisCssVer }}">
 @endpush
@@ -60,6 +65,9 @@
                 trim(($settings['brand_name'] ?? 'FORECASTING') . ' ' . ($settings['brand_subname'] ?? 'ACADEMY')),
             ),
         ];
+
+        $totalQCount = $questionLogs->count();
+        $initialProgressPct = $totalQCount > 0 ? round((1 / $totalQCount) * 100, 2) : 0;
     @endphp
 
     <div class="an-workspace" id="an-workspace">
@@ -183,18 +191,22 @@
 
             {{-- Navigasi 4 Tab --}}
             <nav class="an-tabs-bar" id="analysis-top-navbar" role="tablist">
-                <button type="button" class="an-tab-btn active" data-an-tab="panel-overview" role="tab">
+                <button type="button" class="an-tab-btn active" data-an-tab="panel-overview" role="tab"
+                    aria-selected="true">
                     <span>Ringkasan</span>
                 </button>
-                <button type="button" class="an-tab-btn" data-an-tab="panel-questions" role="tab">
+                <button type="button" class="an-tab-btn" data-an-tab="panel-questions" role="tab"
+                    aria-selected="false">
                     <span>Pembahasan</span>
-                    <span class="an-tab-count">{{ $questionLogs->count() }}</span>
+                    <span class="an-tab-count">{{ $totalQCount }}</span>
                 </button>
-                <button type="button" class="an-tab-btn" data-an-tab="panel-competency" role="tab">
+                <button type="button" class="an-tab-btn" data-an-tab="panel-competency" role="tab"
+                    aria-selected="false">
                     <span>Penguasaan Bab</span>
                     <span class="an-tab-count">{{ $attemptTopics->count() }}</span>
                 </button>
-                <button type="button" class="an-tab-btn" data-an-tab="panel-timelog" role="tab">
+                <button type="button" class="an-tab-btn" data-an-tab="panel-timelog" role="tab"
+                    aria-selected="false">
                     <span>Audit Waktu</span>
                     @if ($attemptMetrics['overtime_count'] > 0)
                         <span class="an-tab-count is-warn">{{ $attemptMetrics['overtime_count'] }} OT</span>
@@ -507,59 +519,69 @@
         </section>
 
         {{-- ===================================================================
-             TAB 2: PEMBAHASAN SOAL (STICKY NAV BAR + RICH DISCUSSION FORMATTER)
+             TAB 2: PEMBAHASAN SOAL (REDESIGN MODERN, RESPONSIF HP & LAPTOP)
              =================================================================== --}}
         <section class="an-tab-panel" id="panel-questions">
-            @if ($questionLogs->count() > 0)
+            @if ($totalQCount > 0)
                 <div class="an-q-layout" id="an-q-layout">
                     <div class="an-q-stage" id="an-q-stage">
                         <div class="an-q-nav-sentinel" id="an-q-nav-sentinel" aria-hidden="true"></div>
 
+                        {{-- Sticky Navigation Bar + Visual Progress Track --}}
                         <div class="an-q-nav-bar" id="an-q-nav-bar">
-                            <button type="button" class="an-btn an-btn-secondary an-q-step-btn" id="btn-prev-q"
-                                aria-label="Soal sebelumnya">
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-                                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
-                                    stroke-linejoin="round" aria-hidden="true">
-                                    <path d="M19 12H5M12 19l-7-7 7-7" />
-                                </svg>
-                                <span class="hide-xs">Sebelumnya</span>
-                            </button>
-
-                            <div class="an-q-counter">
-                                <strong id="active-q-position">Soal #1 (1/{{ $questionLogs->count() }})</strong>
-                                <small class="kb-hint">Panah ◀ ▶ di keyboard</small>
-                            </div>
-
-                            <div class="an-q-nav-right">
-                                <button type="button" class="an-btn an-btn-secondary an-mobile-nav-btn"
-                                    id="btn-toggle-q-nav" aria-expanded="false" aria-controls="an-q-sidebar">
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-                                        stroke="currentColor" stroke-width="2.3" stroke-linecap="round"
-                                        aria-hidden="true">
-                                        <rect x="3" y="3" width="7" height="7" rx="1.5" />
-                                        <rect x="14" y="3" width="7" height="7" rx="1.5" />
-                                        <rect x="3" y="14" width="7" height="7" rx="1.5" />
-                                        <rect x="14" y="14" width="7" height="7" rx="1.5" />
-                                    </svg>
-                                    <span class="hide-xxs">Peta</span>
-                                </button>
-
-                                <button type="button" class="an-btn an-btn-primary an-q-step-btn" id="btn-next-q"
-                                    aria-label="Soal selanjutnya">
-                                    <span class="hide-xs">Selanjutnya</span>
-                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                            <div class="an-q-nav-inner">
+                                <button type="button" class="an-btn an-btn-secondary an-q-step-btn js-q-prev"
+                                    id="btn-prev-q" aria-label="Soal sebelumnya">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
                                         stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
                                         stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M5 12h14M12 5l7 7-7 7" />
+                                        <path d="M19 12H5M12 19l-7-7 7-7" />
                                     </svg>
+                                    <span class="hide-xs">Sebelumnya</span>
                                 </button>
+
+                                <div class="an-q-counter">
+                                    <strong id="active-q-position">Soal #1 (1/{{ $totalQCount }})</strong>
+                                    <small class="kb-hint">Gunakan tombol ◀ ▶ di keyboard</small>
+                                </div>
+
+                                <div class="an-q-nav-right">
+                                    <button type="button" class="an-btn an-btn-secondary an-mobile-nav-btn js-open-q-nav"
+                                        id="btn-toggle-q-nav" aria-expanded="false" aria-controls="an-q-sidebar">
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="2.3" stroke-linecap="round"
+                                            aria-hidden="true">
+                                            <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                                            <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                                            <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                                            <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                                        </svg>
+                                        <span class="hide-xxs">Peta</span>
+                                    </button>
+
+                                    <button type="button" class="an-btn an-btn-primary an-q-step-btn js-q-next"
+                                        id="btn-next-q" aria-label="Soal selanjutnya">
+                                        <span class="hide-xs">Selanjutnya</span>
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                                            stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+                                            stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M5 12h14M12 5l7 7-7 7" />
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="an-q-progress-track" aria-hidden="true">
+                                <div class="an-q-progress-fill" id="an-q-progress-fill"
+                                    style="width: {{ $initialProgressPct }}%"></div>
                             </div>
                         </div>
 
+                        {{-- Deck Kartu Soal & Pembahasan --}}
                         <div id="question-stage-deck">
                             @foreach ($questionLogs as $idx => $qLog)
-                                <article class="an-q-card {{ $idx === 0 ? 'is-active' : '' }}"
+                                <article
+                                    class="an-q-card is-status-{{ $qLog->answer_status }} {{ $idx === 0 ? 'is-active' : '' }}"
                                     id="q-slide-{{ $qLog->display_number }}" data-q-index="{{ $idx }}"
                                     data-q-num="{{ $qLog->display_number }}" data-category="{{ $qLog->category }}"
                                     data-status="{{ $qLog->answer_status }}"
@@ -567,28 +589,48 @@
                                     data-doubtful="{{ $qLog->is_doubtful ? '1' : '0' }}"
                                     data-search="{{ strtolower($qLog->question_text . ' ' . $qLog->chapter . ' ' . $qLog->sub_chapter . ' ' . $qLog->category) }}">
 
+                                    {{-- Header Kartu Soal --}}
                                     <div class="an-qc-head">
                                         <div class="an-qc-left">
-                                            <span class="an-q-num">Soal #{{ $qLog->display_number }}</span>
-                                            <span
-                                                class="an-cat-pill cat-{{ strtolower($qLog->category) }}">{{ $qLog->category }}</span>
-                                            <span class="an-q-topic">{{ $qLog->sub_chapter }}</span>
+                                            <span class="an-q-num-badge">
+                                                <small>SOAL</small>
+                                                <strong>#{{ $qLog->display_number }}</strong>
+                                            </span>
+                                            <div class="an-qc-identity">
+                                                <div class="an-qc-tags">
+                                                    <span
+                                                        class="an-cat-pill cat-{{ strtolower($qLog->category) }}">{{ $qLog->category }}</span>
+                                                    @if ($qLog->is_doubtful)
+                                                        <span class="an-chip-meta is-purple">🚩 Ragu</span>
+                                                    @endif
+                                                </div>
+                                                <div class="an-q-topic-line">
+                                                    <span>{{ $qLog->chapter }}</span>
+                                                    <span class="an-topic-sep">›</span>
+                                                    <strong>{{ $qLog->sub_chapter }}</strong>
+                                                </div>
+                                            </div>
                                         </div>
 
                                         <div class="an-qc-right">
-                                            @if ($qLog->is_doubtful)
-                                                <span class="an-chip-meta is-purple">🚩 Ragu</span>
-                                            @endif
-                                            <span class="an-chip-meta {{ $qLog->is_overtime ? 'is-rose' : '' }}">
-                                                ⏱ {{ $qLog->time_spent_seconds }}d / {{ $qLog->ideal_time_seconds }}d
+                                            <span class="an-chip-meta {{ $qLog->is_overtime ? 'is-rose' : 'is-time' }}"
+                                                title="Waktu pengerjaan dibanding waktu ideal">
+                                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
+                                                    stroke="currentColor" stroke-width="2.3" stroke-linecap="round"
+                                                    stroke-linejoin="round" aria-hidden="true">
+                                                    <circle cx="12" cy="12" r="10" />
+                                                    <polyline points="12 6 12 12 16 14" />
+                                                </svg>
+                                                <span>{{ $qLog->time_spent_seconds }}d /
+                                                    {{ $qLog->ideal_time_seconds }}d</span>
                                             </span>
                                             <span class="an-res-pill res-{{ $qLog->answer_status }}">
                                                 @if ($qLog->answer_status === 'correct')
                                                     ✓ Benar (+{{ $qLog->score_earned }})
                                                 @elseif ($qLog->answer_status === 'partial')
-                                                    Parsial (+{{ $qLog->score_earned }}/{{ $qLog->max_weight }})
+                                                    ◐ Parsial (+{{ $qLog->score_earned }}/{{ $qLog->max_weight }})
                                                 @elseif ($qLog->answer_status === 'empty')
-                                                    Kosong (0)
+                                                    ○ Kosong (0)
                                                 @else
                                                     ✕ Salah ({{ $qLog->score_earned }})
                                                 @endif
@@ -596,7 +638,9 @@
                                         </div>
                                     </div>
 
+                                    {{-- Isi Pertanyaan --}}
                                     <div class="an-qc-question">
+                                        <div class="an-qc-section-lbl">Pertanyaan</div>
                                         <div class="an-qc-text js-math-render">{{ $qLog->question_text }}</div>
 
                                         @if (!empty($qLog->question_image))
@@ -606,98 +650,129 @@
                                                     alt="Gambar Soal #{{ $qLog->display_number }}"
                                                     class="an-zoomable-img" referrerpolicy="no-referrer" loading="eager"
                                                     data-img-title="Gambar Soal #{{ $qLog->display_number }}">
-                                                <span>Ketuk gambar untuk memperbesar</span>
+                                                <span class="an-img-hint">🔍 Ketuk gambar untuk memperbesar</span>
                                             </div>
                                         @endif
                                     </div>
 
-                                    <div class="an-answer-strip">
-                                        <div class="an-strip-item">
-                                            <small>Pilihan Anda</small>
-                                            <strong
-                                                class="{{ $qLog->answer_status === 'correct' ? 'c-emerald' : ($qLog->answer_status === 'partial' ? 'c-amber' : 'c-rose') }}">
-                                                @if ($qLog->selected_option)
-                                                    Opsi {{ $qLog->selected_option->option_label }}
-                                                    (+{{ $qLog->selected_option->score_weight }}p)
+                                    {{-- Kartu Komparasi Jawaban (Pilihan Anda vs Kunci) --}}
+                                    <div class="an-answer-compare">
+                                        <div class="an-ac-box is-{{ $qLog->answer_status }}">
+                                            <div class="an-ac-icon" aria-hidden="true">
+                                                @if ($qLog->answer_status === 'correct')
+                                                    ✓
+                                                @elseif ($qLog->answer_status === 'partial')
+                                                    ◐
+                                                @elseif ($qLog->answer_status === 'empty')
+                                                    —
                                                 @else
-                                                    Tidak Dijawab (0p)
+                                                    ✕
                                                 @endif
-                                            </strong>
-                                        </div>
-                                        <span class="an-strip-div"></span>
-                                        <div class="an-strip-item">
-                                            <small>Kunci Jawaban</small>
-                                            <strong class="c-primary">
-                                                @if ($qLog->correct_option)
-                                                    Opsi {{ $qLog->correct_option->option_label }}
-                                                    (+{{ $qLog->correct_option->score_weight }}p)
-                                                @else
-                                                    Belum tersedia
-                                                @endif
-                                            </strong>
-                                        </div>
-                                    </div>
-
-                                    <div class="an-opt-list">
-                                        @foreach ($qLog->options as $opt)
-                                            @php
-                                                $isPicked = $qLog->selected_option_id == $opt->id;
-                                                $isKey = $qLog->correct_option && $qLog->correct_option->id == $opt->id;
-                                                $isPartial = $opt->score_weight > 0 && !$isKey;
-
-                                                $rowTone = '';
-                                                if ($isKey && $isPicked) {
-                                                    $rowTone = 'is-correct-picked';
-                                                } elseif ($isKey) {
-                                                    $rowTone = 'is-key';
-                                                } elseif ($isPicked && $isPartial) {
-                                                    $rowTone = 'is-partial-picked';
-                                                } elseif ($isPicked) {
-                                                    $rowTone = 'is-wrong-picked';
-                                                }
-                                            @endphp
-
-                                            <div class="an-opt-row {{ $rowTone }}">
-                                                <div class="an-opt-key">{{ $opt->option_label }}</div>
-
-                                                <div class="an-opt-body">
-                                                    <div class="an-opt-txt js-math-render">{{ $opt->option_text }}</div>
-                                                    @if (!empty($opt->option_image))
-                                                        <div class="an-opt-img">
-                                                            <img src="{{ $opt->option_image }}"
-                                                                data-raw-src="{{ $opt->option_image }}"
-                                                                alt="Opsi {{ $opt->option_label }}"
-                                                                class="an-zoomable-img" referrerpolicy="no-referrer"
-                                                                loading="lazy"
-                                                                data-img-title="Soal #{{ $qLog->display_number }} - Opsi {{ $opt->option_label }}">
-                                                        </div>
-                                                    @endif
-                                                </div>
-
-                                                <div class="an-opt-meta">
-                                                    <span
-                                                        class="an-opt-pt {{ $opt->score_weight >= $qLog->max_weight ? 'is-max' : ($opt->score_weight > 0 ? 'is-mid' : '') }}">
-                                                        +{{ $opt->score_weight }}
-                                                    </span>
-                                                    @if ($isPicked)
-                                                        <span
-                                                            class="an-opt-tag {{ $isKey ? 'tag-ok' : ($isPartial ? 'tag-mid' : 'tag-err') }}">
-                                                            Pilihan Anda
-                                                        </span>
-                                                    @endif
-                                                    @if ($isKey)
-                                                        <span class="an-opt-tag tag-key">Kunci</span>
-                                                    @endif
-                                                </div>
                                             </div>
-                                        @endforeach
+                                            <div class="an-ac-info">
+                                                <small>Jawaban Anda</small>
+                                                <strong>
+                                                    @if ($qLog->selected_option)
+                                                        Opsi {{ $qLog->selected_option->option_label }}
+                                                        <span
+                                                            class="an-ac-pt">(+{{ $qLog->selected_option->score_weight }}
+                                                            poin)</span>
+                                                    @else
+                                                        Tidak Dijawab <span class="an-ac-pt">(0 poin)</span>
+                                                    @endif
+                                                </strong>
+                                            </div>
+                                        </div>
+
+                                        <div class="an-ac-box is-key">
+                                            <div class="an-ac-icon" aria-hidden="true">★</div>
+                                            <div class="an-ac-info">
+                                                <small>Kunci Jawaban</small>
+                                                <strong>
+                                                    @if ($qLog->correct_option)
+                                                        Opsi {{ $qLog->correct_option->option_label }}
+                                                        <span
+                                                            class="an-ac-pt">(+{{ $qLog->correct_option->score_weight }}
+                                                            poin)</span>
+                                                    @else
+                                                        Belum tersedia
+                                                    @endif
+                                                </strong>
+                                            </div>
+                                        </div>
                                     </div>
 
+                                    {{-- Daftar Opsi Jawaban A–E --}}
+                                    <div class="an-opt-section">
+                                        <div class="an-qc-section-lbl">Pilihan Jawaban</div>
+                                        <div class="an-opt-list">
+                                            @foreach ($qLog->options as $opt)
+                                                @php
+                                                    $isPicked = $qLog->selected_option_id == $opt->id;
+                                                    $isKey =
+                                                        $qLog->correct_option && $qLog->correct_option->id == $opt->id;
+                                                    $isPartial = $opt->score_weight > 0 && !$isKey;
+
+                                                    $rowTone = '';
+                                                    if ($isKey && $isPicked) {
+                                                        $rowTone = 'is-correct-picked';
+                                                    } elseif ($isKey) {
+                                                        $rowTone = 'is-key';
+                                                    } elseif ($isPicked && $isPartial) {
+                                                        $rowTone = 'is-partial-picked';
+                                                    } elseif ($isPicked) {
+                                                        $rowTone = 'is-wrong-picked';
+                                                    }
+                                                @endphp
+
+                                                <div class="an-opt-row {{ $rowTone }}">
+                                                    <div class="an-opt-key">{{ $opt->option_label }}</div>
+
+                                                    <div class="an-opt-body">
+                                                        <div class="an-opt-txt js-math-render">{{ $opt->option_text }}
+                                                        </div>
+                                                        @if (!empty($opt->option_image))
+                                                            <div class="an-opt-img">
+                                                                <img src="{{ $opt->option_image }}"
+                                                                    data-raw-src="{{ $opt->option_image }}"
+                                                                    alt="Opsi {{ $opt->option_label }}"
+                                                                    class="an-zoomable-img" referrerpolicy="no-referrer"
+                                                                    loading="lazy"
+                                                                    data-img-title="Soal #{{ $qLog->display_number }} - Opsi {{ $opt->option_label }}">
+                                                            </div>
+                                                        @endif
+                                                    </div>
+
+                                                    <div class="an-opt-meta">
+                                                        <span
+                                                            class="an-opt-pt {{ $opt->score_weight >= $qLog->max_weight ? 'is-max' : ($opt->score_weight > 0 ? 'is-mid' : '') }}">
+                                                            +{{ $opt->score_weight }}p
+                                                        </span>
+                                                        @if ($isPicked)
+                                                            <span
+                                                                class="an-opt-tag {{ $isKey ? 'tag-ok' : ($isPartial ? 'tag-mid' : 'tag-err') }}">
+                                                                Pilihan Anda
+                                                            </span>
+                                                        @endif
+                                                        @if ($isKey)
+                                                            <span class="an-opt-tag tag-key">✓ Kunci</span>
+                                                        @endif
+                                                    </div>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    </div>
+
+                                    {{-- Box Pembahasan Premium --}}
                                     <div class="an-discussion-box">
                                         <div class="an-disc-head">
-                                            <div>
-                                                <h4>💡 Pembahasan #{{ $qLog->display_number }}</h4>
-                                                <small>{{ $qLog->chapter }} &rsaquo; {{ $qLog->sub_chapter }}</small>
+                                            <div class="an-disc-title-wrap">
+                                                <span class="an-disc-icon" aria-hidden="true">💡</span>
+                                                <div>
+                                                    <h4>Pembahasan Soal #{{ $qLog->display_number }}</h4>
+                                                    <small>{{ $qLog->chapter }} &rsaquo;
+                                                        {{ $qLog->sub_chapter }}</small>
+                                                </div>
                                             </div>
                                             <div class="an-disc-actions">
                                                 @if (!empty($qLog->discussion_video_url))
@@ -710,7 +785,7 @@
                                                             fill="currentColor" aria-hidden="true">
                                                             <path d="M8 5v14l11-7z" />
                                                         </svg>
-                                                        <span>Video</span>
+                                                        <span>Video Pembahasan</span>
                                                     </button>
                                                 @endif
                                                 <button type="button"
@@ -737,7 +812,8 @@
                                                         <span class="an-d-answer-lbl">Kunci</span>
                                                         <span class="an-d-answer-val">Opsi
                                                             {{ $qLog->correct_option->option_label ?? '-' }}
-                                                            (+{{ $qLog->max_weight }} Poin)</span>
+                                                            (+{{ $qLog->max_weight }} Poin)
+                                                        </span>
                                                     </div>
                                                     <p class="an-d-para">
                                                         Berdasarkan konsep <strong>{{ $qLog->chapter }}
@@ -757,11 +833,43 @@
                                                     alt="Ilustrasi Pembahasan #{{ $qLog->display_number }}"
                                                     class="an-zoomable-img" referrerpolicy="no-referrer" loading="lazy"
                                                     data-img-title="Ilustrasi Pembahasan Soal #{{ $qLog->display_number }}">
+                                                <span class="an-img-hint">🔍 Ketuk ilustrasi untuk memperbesar</span>
                                             </div>
                                         @endif
                                     </div>
                                 </article>
                             @endforeach
+                        </div>
+
+                        {{-- Footer Navigasi Bawah Soal (Langsung Lanjut Tanpa Scroll ke Atas) --}}
+                        <div class="an-q-bottom-bar" id="an-q-bottom-bar">
+                            <button type="button" class="an-btn an-btn-secondary an-q-step-btn js-q-prev"
+                                id="btn-prev-q-bottom">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+                                    stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M19 12H5M12 19l-7-7 7-7" />
+                                </svg>
+                                <span>Sebelumnya</span>
+                            </button>
+
+                            <div class="an-q-bottom-mid">
+                                <span id="active-q-position-bottom">1 / {{ $totalQCount }}</span>
+                                <button type="button"
+                                    class="an-btn an-btn-secondary an-btn-sm an-mobile-nav-btn js-open-q-nav">
+                                    <span>Peta Soal</span>
+                                </button>
+                            </div>
+
+                            <button type="button" class="an-btn an-btn-primary an-q-step-btn js-q-next"
+                                id="btn-next-q-bottom">
+                                <span>Selanjutnya</span>
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+                                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+                                    stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M5 12h14M12 5l7 7-7 7" />
+                                </svg>
+                            </button>
                         </div>
 
                         <div class="an-card an-empty-state" id="q-filter-empty" style="display: none;">
@@ -778,12 +886,25 @@
                     <aside class="an-q-sidebar" id="an-q-sidebar">
                         <div class="an-card an-side-panel">
                             <div class="an-side-head">
-                                <h4 class="an-side-title">Peta Nomor Soal</h4>
+                                <div>
+                                    <h4 class="an-side-title">Peta Nomor Soal</h4>
+                                    <small class="an-side-sub" id="an-side-visible-count">{{ $totalQCount }} soal
+                                        ditampilkan</small>
+                                </div>
                                 <button type="button" class="an-side-close-mobile" id="btn-close-q-nav"
                                     aria-label="Tutup Peta Soal">&times;</button>
                             </div>
 
-                            <input type="text" id="q-search-input" class="an-search-input" placeholder="Pencarian">
+                            <div class="an-search-box">
+                                <svg class="an-search-ic" width="14" height="14" viewBox="0 0 24 24"
+                                    fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"
+                                    stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="11" cy="11" r="8" />
+                                    <path d="M21 21l-4.35-4.35" />
+                                </svg>
+                                <input type="text" id="q-search-input" class="an-search-input"
+                                    placeholder="Cari soal, bab, atau topik...">
+                            </div>
 
                             @if ($questionCategories->count() > 1)
                                 <div class="an-filter-block">
@@ -870,7 +991,7 @@
         </section>
 
         {{-- ===================================================================
-             TAB 3: PENGUASAAN BAB & REKOMENDASI VIDEO + MODUL PENGUATAN (GAYA PAKETKU)
+             TAB 3: PENGUASAAN BAB & REKOMENDASI VIDEO + MODUL PENGUATAN
              =================================================================== --}}
         <section class="an-tab-panel" id="panel-competency">
             <div class="an-card">
@@ -952,7 +1073,7 @@
                 @endif
             </div>
 
-            {{-- Rekomendasi Video & Modul Penguatan (Seragam dengan Paketku) --}}
+            {{-- Rekomendasi Video & Modul Penguatan --}}
             @if ($recommendedMaterials->count() > 0)
                 <div class="an-card an-rec-mat-card">
                     <div class="an-card-top an-wrap-head">
@@ -1102,7 +1223,7 @@
                             <button type="button" class="an-pill" data-filter-log="overtime">Overtime
                                 ({{ $attemptMetrics['overtime_count'] }})</button>
                             <button type="button" class="an-pill" data-filter-log="ideal">Ideal
-                                ({{ $questionLogs->count() - $attemptMetrics['overtime_count'] }})</button>
+                                ({{ $totalQCount - $attemptMetrics['overtime_count'] }})</button>
                         </div>
                     </div>
                 </div>
@@ -1126,7 +1247,7 @@
                     </div>
                 </div>
 
-                @if ($questionLogs->count() > 0)
+                @if ($totalQCount > 0)
                     <div class="an-table-wrap">
                         <table class="an-table" id="question-log-table">
                             <thead>
@@ -1403,7 +1524,12 @@
     @php
         $analysisJsRel = 'assets-dashboard/js/pages/analysis.js';
         $analysisJsPath = public_path($analysisJsRel);
-        $analysisJsVer = is_file($analysisJsPath) ? (filemtime($analysisJsPath) ?: '20261227-4') : '20261227-4';
+        if (is_file($analysisJsPath)) {
+            clearstatcache(true, $analysisJsPath);
+            $analysisJsVer = '20261228-' . filemtime($analysisJsPath) . '-' . filesize($analysisJsPath);
+        } else {
+            $analysisJsVer = '20261228-' . time();
+        }
     @endphp
     <script src="{{ asset($analysisJsRel) }}?v={{ $analysisJsVer }}"></script>
 @endpush

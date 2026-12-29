@@ -3,14 +3,22 @@
    Lokasi: public/assets-dashboard/js/pages/analysis.js
    Engine: Body-Portaled Modals + Celebration Popup + Canvas Confetti +
            Collapsible Switcher + Protected Video (16:9) & PDF.js Module Viewer +
-           Watermark + Sticky Nav + Rich Discussion & Math Formatter +
-           GDrive Image Loader + Tom Select + SweetAlert2
+           Watermark + Sticky Nav + Dual Prev/Next Bar + Rich Discussion &
+           Math Formatter + GDrive Image Loader + Tom Select + SweetAlert2
    ========================================================================== */
 document.addEventListener('DOMContentLoaded', () => {
 
     /* ======================================================================
-       0. HELPER ESCAPE HTML, BODY PORTAL, GDRIVE IMAGE, MATH & DISCUSSION
+       0. REFERENSI MODAL UTAMA & HELPER DASAR (DEKLARASI AWAL ANTI-TDZ)
        ====================================================================== */
+    const workspaceEl   = document.getElementById('an-workspace');
+    const resultModal   = document.getElementById('an-result-popup-modal');
+    const mvModal       = document.getElementById('an-media-viewer-modal');
+    const qLayout       = document.getElementById('an-q-layout');
+    const qStage        = document.getElementById('an-q-stage');
+    const qSidebar      = document.getElementById('an-q-sidebar');
+    const qNavBackdrop  = document.getElementById('an-q-nav-backdrop');
+
     function escHtml(str) {
         return String(str ?? '')
             .replace(/&/g, '&amp;')
@@ -39,6 +47,19 @@ document.addEventListener('DOMContentLoaded', () => {
         if (el && el.parentElement !== document.body) {
             document.body.appendChild(el);
         }
+    }
+
+    /**
+     * Sinkronisasi kunci scroll body terpusat agar tidak pernah tertinggal
+     * dalam kondisi overflow: hidden.
+     */
+    function syncBodyScrollLock() {
+        const anyOpen = Boolean(
+            resultModal?.classList.contains('is-open') ||
+            mvModal?.classList.contains('is-open') ||
+            qSidebar?.classList.contains('is-mobile-open')
+        );
+        document.body.style.overflow = anyOpen ? 'hidden' : '';
     }
 
     function extractGoogleDriveFileId(rawUrl) {
@@ -561,7 +582,6 @@ document.addEventListener('DOMContentLoaded', () => {
     /* ======================================================================
        0B. POPUP HASIL OTOMATIS (DI-PORTAL KE <body>) & ANIMASI CARD UTAMA
        ====================================================================== */
-    const resultModal       = document.getElementById('an-result-popup-modal');
     const resultBackdrop    = document.getElementById('an-rp-backdrop');
     const btnClosePopup     = document.getElementById('btn-close-result-popup');
     const btnContinuePopup  = document.getElementById('btn-rp-continue');
@@ -570,8 +590,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const heroSpotlightEl   = document.getElementById('an-hero-spotlight');
     const heroConfettiEl    = document.getElementById('an-hero-confetti');
 
-    // Pindahkan modal hasil langsung ke <body> agar selalu pas di tengah layar
     portalToBody(resultModal);
+    portalToBody(mvModal);
 
     let stopPopupConfetti = null;
     let heroAnimatedOnce = false;
@@ -591,7 +611,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function openResultPopup() {
         if (!resultModal) return;
         resultModal.classList.add('is-open');
-        document.body.style.overflow = 'hidden';
+        syncBodyScrollLock();
 
         const popupScoreEl = resultModal.querySelector('.an-rp-score-num');
         animateScoreCountUp(popupScoreEl, 900);
@@ -608,7 +628,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function closeResultPopup(goToQuestions = false) {
         if (!resultModal) return;
         resultModal.classList.remove('is-open');
-        document.body.style.overflow = '';
+        syncBodyScrollLock();
 
         if (typeof stopPopupConfetti === 'function') {
             stopPopupConfetti();
@@ -661,7 +681,6 @@ document.addEventListener('DOMContentLoaded', () => {
     /* ======================================================================
        0D. STICKY TOP OFFSET SYNC & DETEKSI STICKY BAR SOAL
        ====================================================================== */
-    const workspaceEl  = document.getElementById('an-workspace');
     const qNavBar      = document.getElementById('an-q-nav-bar');
     const qNavSentinel = document.getElementById('an-q-nav-sentinel');
 
@@ -924,235 +943,239 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    if (tryoutSelectEl && typeof TomSelect !== 'undefined' && switcherData?.tryout) {
-        const tryoutCfg       = switcherData.tryout;
-        const tryoutOptions   = Array.isArray(tryoutCfg.options) ? tryoutCfg.options : [];
-        const tryoutOptgroups = Array.isArray(tryoutCfg.optgroups) ? tryoutCfg.optgroups : [];
-        const tryoutMap       = new Map(tryoutOptions.map(o => [o.value, o]));
+    try {
+        if (tryoutSelectEl && typeof TomSelect !== 'undefined' && switcherData?.tryout) {
+            const tryoutCfg       = switcherData.tryout;
+            const tryoutOptions   = Array.isArray(tryoutCfg.options) ? tryoutCfg.options : [];
+            const tryoutOptgroups = Array.isArray(tryoutCfg.optgroups) ? tryoutCfg.optgroups : [];
+            const tryoutMap       = new Map(tryoutOptions.map(o => [o.value, o]));
 
-        tryoutSelectEl.innerHTML = '';
+            tryoutSelectEl.innerHTML = '';
 
-        let prevTryoutUrl     = tryoutCfg.selected || (tryoutOptions[0]?.value ?? '');
-        let isRevertingTryout = false;
+            let prevTryoutUrl     = tryoutCfg.selected || (tryoutOptions[0]?.value ?? '');
+            let isRevertingTryout = false;
 
-        new TomSelect(tryoutSelectEl, {
-            dropdownParent: 'body',
-            maxOptions: 200,
-            allowEmptyOption: false,
-            valueField: 'value',
-            labelField: 'title',
-            optgroupField: 'optgroup',
-            optgroupValueField: 'value',
-            optgroupLabelField: 'label',
-            lockOptgroupOrder: true,
-            sortField: [{ field: '$order' }],
-            optgroups: tryoutOptgroups,
-            options: tryoutOptions,
-            items: prevTryoutUrl ? [prevTryoutUrl] : [],
-            searchField: ['title', 'group', 'type', 'text'],
-            render: {
-                optgroup_header: (data, escape) => `<div class="optgroup-header">${escape(data.label)}</div>`,
-                option: (data, escape) => {
-                    const meta      = tryoutMap.get(data.value) || data;
-                    const title     = meta.title || meta.text || '';
-                    const hasAtt    = Boolean(meta.has_attempts);
-                    const attempts  = Number(meta.attempts || 0);
-                    const bestScore = Number(meta.best_score || 0);
-                    const isCurr    = Boolean(meta.is_current);
+            new TomSelect(tryoutSelectEl, {
+                dropdownParent: 'body',
+                maxOptions: 200,
+                allowEmptyOption: false,
+                valueField: 'value',
+                labelField: 'title',
+                optgroupField: 'optgroup',
+                optgroupValueField: 'value',
+                optgroupLabelField: 'label',
+                lockOptgroupOrder: true,
+                sortField: [{ field: '$order' }],
+                optgroups: tryoutOptgroups,
+                options: tryoutOptions,
+                items: prevTryoutUrl ? [prevTryoutUrl] : [],
+                searchField: ['title', 'group', 'type', 'text'],
+                render: {
+                    optgroup_header: (data, escape) => `<div class="optgroup-header">${escape(data.label)}</div>`,
+                    option: (data, escape) => {
+                        const meta      = tryoutMap.get(data.value) || data;
+                        const title     = meta.title || meta.text || '';
+                        const hasAtt    = Boolean(meta.has_attempts);
+                        const attempts  = Number(meta.attempts || 0);
+                        const bestScore = Number(meta.best_score || 0);
+                        const isCurr    = Boolean(meta.is_current);
 
-                    const badges = hasAtt
-                        ? `<span class="ts-pill ts-pill-blue">${attempts}x</span>
-                           <span class="ts-pill ${meta.best_is_passed ? 'ts-pill-emerald' : 'ts-pill-amber'}">★ ${bestScore}</span>`
-                        : `<span class="ts-pill ts-pill-slate">Belum</span>`;
+                        const badges = hasAtt
+                            ? `<span class="ts-pill ts-pill-blue">${attempts}x</span>
+                               <span class="ts-pill ${meta.best_is_passed ? 'ts-pill-emerald' : 'ts-pill-amber'}">★ ${bestScore}</span>`
+                            : `<span class="ts-pill ts-pill-slate">Belum</span>`;
 
-                    return `
-                        <div class="an-ts-opt-card">
-                            <div class="an-ts-opt-main">
-                                <div class="an-ts-opt-title">
-                                    <span>${escape(title)}</span>
-                                    ${isCurr ? `<span class="ts-pill ts-pill-current">Aktif</span>` : ''}
+                        return `
+                            <div class="an-ts-opt-card">
+                                <div class="an-ts-opt-main">
+                                    <div class="an-ts-opt-title">
+                                        <span>${escape(title)}</span>
+                                        ${isCurr ? `<span class="ts-pill ts-pill-current">Aktif</span>` : ''}
+                                    </div>
+                                    <div class="an-ts-opt-sub">
+                                        <span>${escape(meta.type || 'CBT')}</span>
+                                        ${meta.total_questions > 0 ? `<span>· ${meta.total_questions} soal</span>` : ''}
+                                        ${meta.duration > 0 ? `<span>· ${meta.duration}m</span>` : ''}
+                                    </div>
                                 </div>
-                                <div class="an-ts-opt-sub">
-                                    <span>${escape(meta.type || 'CBT')}</span>
-                                    ${meta.total_questions > 0 ? `<span>· ${meta.total_questions} soal</span>` : ''}
-                                    ${meta.duration > 0 ? `<span>· ${meta.duration}m</span>` : ''}
-                                </div>
+                                <div class="an-ts-badges">${badges}</div>
                             </div>
-                            <div class="an-ts-badges">${badges}</div>
-                        </div>
-                    `;
-                },
-                item: (data, escape) => {
-                    const meta   = tryoutMap.get(data.value) || data;
-                    const title  = meta.title || meta.text || '';
-                    const hasAtt = Boolean(meta.has_attempts);
-                    const pill   = hasAtt
-                        ? `<span class="ts-pill ts-pill-blue">${Number(meta.attempts || 0)}x · ★ ${Number(meta.best_score || 0)}</span>`
-                        : `<span class="ts-pill ts-pill-slate">Baru</span>`;
+                        `;
+                    },
+                    item: (data, escape) => {
+                        const meta   = tryoutMap.get(data.value) || data;
+                        const title  = meta.title || meta.text || '';
+                        const hasAtt = Boolean(meta.has_attempts);
+                        const pill   = hasAtt
+                            ? `<span class="ts-pill ts-pill-blue">${Number(meta.attempts || 0)}x · ★ ${Number(meta.best_score || 0)}</span>`
+                            : `<span class="ts-pill ts-pill-slate">Baru</span>`;
 
-                    return `
-                        <div class="an-ts-item-row">
-                            <span class="an-ts-item-title">${escape(title)}</span>
-                            ${pill}
-                        </div>
-                    `;
+                        return `
+                            <div class="an-ts-item-row">
+                                <span class="an-ts-item-title">${escape(title)}</span>
+                                ${pill}
+                            </div>
+                        `;
+                    },
+                    no_results: (data, escape) => `<div class="no-results">Tryout "<strong>${escape(data.input)}</strong>" tidak ditemukan.</div>`
                 },
-                no_results: (data, escape) => `<div class="no-results">Tryout "<strong>${escape(data.input)}</strong>" tidak ditemukan.</div>`
-            },
-            onInitialize() {
-                this.wrapper.classList.add('an-ts-wrapper');
-                this.dropdown.classList.add('an-ts-dropdown');
-            },
-            onChange(value) {
-                if (isRevertingTryout || !value || value === prevTryoutUrl) return;
-                const meta = tryoutMap.get(value) || this.options[value] || {};
+                onInitialize() {
+                    this.wrapper.classList.add('an-ts-wrapper');
+                    this.dropdown.classList.add('an-ts-dropdown');
+                },
+                onChange(value) {
+                    if (isRevertingTryout || !value || value === prevTryoutUrl) return;
+                    const meta = tryoutMap.get(value) || this.options[value] || {};
+                    handleTryoutChange(
+                        meta,
+                        value,
+                        () => { prevTryoutUrl = value; },
+                        () => {
+                            isRevertingTryout = true;
+                            this.setValue(prevTryoutUrl, true);
+                            isRevertingTryout = false;
+                        }
+                    );
+                }
+            });
+        } else if (tryoutSelectEl) {
+            let prevIdx = tryoutSelectEl.selectedIndex;
+            const tryoutMap = new Map((switcherData?.tryout?.options || []).map(o => [o.value, o]));
+            tryoutSelectEl.addEventListener('change', () => {
+                const val  = tryoutSelectEl.value;
+                const meta = tryoutMap.get(val) || { title: tryoutSelectEl.options[tryoutSelectEl.selectedIndex]?.text, has_attempts: true };
                 handleTryoutChange(
                     meta,
-                    value,
-                    () => { prevTryoutUrl = value; },
-                    () => {
-                        isRevertingTryout = true;
-                        this.setValue(prevTryoutUrl, true);
-                        isRevertingTryout = false;
-                    }
+                    val,
+                    () => { prevIdx = tryoutSelectEl.selectedIndex; },
+                    () => { tryoutSelectEl.selectedIndex = prevIdx; }
                 );
-            }
-        });
-    } else if (tryoutSelectEl) {
-        let prevIdx = tryoutSelectEl.selectedIndex;
-        const tryoutMap = new Map((switcherData?.tryout?.options || []).map(o => [o.value, o]));
-        tryoutSelectEl.addEventListener('change', () => {
-            const val  = tryoutSelectEl.value;
-            const meta = tryoutMap.get(val) || { title: tryoutSelectEl.options[tryoutSelectEl.selectedIndex]?.text, has_attempts: true };
-            handleTryoutChange(
-                meta,
-                val,
-                () => { prevIdx = tryoutSelectEl.selectedIndex; },
-                () => { tryoutSelectEl.selectedIndex = prevIdx; }
-            );
-        });
-    }
+            });
+        }
 
-    if (attemptSelectEl && typeof TomSelect !== 'undefined' && switcherData?.attempt) {
-        const attemptCfg     = switcherData.attempt;
-        const attemptOptions = Array.isArray(attemptCfg.options) ? attemptCfg.options : [];
-        const attemptMap     = new Map(attemptOptions.map(o => [o.value, o]));
+        if (attemptSelectEl && typeof TomSelect !== 'undefined' && switcherData?.attempt) {
+            const attemptCfg     = switcherData.attempt;
+            const attemptOptions = Array.isArray(attemptCfg.options) ? attemptCfg.options : [];
+            const attemptMap     = new Map(attemptOptions.map(o => [o.value, o]));
 
-        attemptSelectEl.innerHTML = '';
+            attemptSelectEl.innerHTML = '';
 
-        let prevAttemptUrl     = attemptCfg.selected || (attemptOptions[0]?.value ?? '');
-        let isRevertingAttempt = false;
+            let prevAttemptUrl     = attemptCfg.selected || (attemptOptions[0]?.value ?? '');
+            let isRevertingAttempt = false;
 
-        new TomSelect(attemptSelectEl, {
-            dropdownParent: 'body',
-            maxOptions: 100,
-            allowEmptyOption: false,
-            valueField: 'value',
-            labelField: 'text',
-            sortField: [{ field: '$order' }],
-            options: attemptOptions,
-            items: prevAttemptUrl ? [prevAttemptUrl] : [],
-            searchField: ['text', 'date', 'status_text'],
-            render: {
-                option: (data, escape) => {
-                    const meta     = attemptMap.get(data.value) || data;
-                    const num      = Number(meta.attempt_number || 1);
-                    const score    = Number(meta.score || 0);
-                    const passed   = Boolean(meta.is_passed);
-                    const isBest   = Boolean(meta.is_best);
-                    const isLatest = Boolean(meta.is_latest);
-                    const isCurr   = Boolean(meta.is_current);
-                    const diff     = meta.score_diff;
+            new TomSelect(attemptSelectEl, {
+                dropdownParent: 'body',
+                maxOptions: 100,
+                allowEmptyOption: false,
+                valueField: 'value',
+                labelField: 'text',
+                sortField: [{ field: '$order' }],
+                options: attemptOptions,
+                items: prevAttemptUrl ? [prevAttemptUrl] : [],
+                searchField: ['text', 'date', 'status_text'],
+                render: {
+                    option: (data, escape) => {
+                        const meta     = attemptMap.get(data.value) || data;
+                        const num      = Number(meta.attempt_number || 1);
+                        const score    = Number(meta.score || 0);
+                        const passed   = Boolean(meta.is_passed);
+                        const isBest   = Boolean(meta.is_best);
+                        const isLatest = Boolean(meta.is_latest);
+                        const isCurr   = Boolean(meta.is_current);
+                        const diff     = meta.score_diff;
 
-                    let diffHtml = '';
-                    if (diff !== null && diff !== undefined) {
-                        const cls  = Number(diff) >= 0 ? 'c-emerald' : 'c-rose';
-                        const sign = Number(diff) >= 0 ? '+' : '';
-                        diffHtml   = `<span>· <strong class="${cls}">${sign}${diff}</strong></span>`;
-                    }
+                        let diffHtml = '';
+                        if (diff !== null && diff !== undefined) {
+                            const cls  = Number(diff) >= 0 ? 'c-emerald' : 'c-rose';
+                            const sign = Number(diff) >= 0 ? '+' : '';
+                            diffHtml   = `<span>· <strong class="${cls}">${sign}${diff}</strong></span>`;
+                        }
 
-                    return `
-                        <div class="an-ts-opt-card">
-                            <div class="an-ts-opt-main">
-                                <div class="an-ts-opt-title">
-                                    <span>Percobaan #${num}</span>
-                                    ${isCurr ? `<span class="ts-pill ts-pill-current">Dibuka</span>` : ''}
-                                    ${isLatest ? `<span class="ts-pill ts-pill-blue">Terbaru</span>` : ''}
-                                    ${isBest ? `<span class="ts-pill ts-pill-amber">★ Terbaik</span>` : ''}
+                        return `
+                            <div class="an-ts-opt-card">
+                                <div class="an-ts-opt-main">
+                                    <div class="an-ts-opt-title">
+                                        <span>Percobaan #${num}</span>
+                                        ${isCurr ? `<span class="ts-pill ts-pill-current">Dibuka</span>` : ''}
+                                        ${isLatest ? `<span class="ts-pill ts-pill-blue">Terbaru</span>` : ''}
+                                        ${isBest ? `<span class="ts-pill ts-pill-amber">★ Terbaik</span>` : ''}
+                                    </div>
+                                    <div class="an-ts-opt-sub">
+                                        <span>${escape(meta.date || 'Selesai')}</span>
+                                        ${diffHtml}
+                                    </div>
                                 </div>
-                                <div class="an-ts-opt-sub">
-                                    <span>${escape(meta.date || 'Selesai')}</span>
-                                    ${diffHtml}
+                                <div class="an-ts-badges">
+                                    <strong style="font-size:0.82rem;color:#0f172a;">${score}p</strong>
+                                    <span class="ts-pill ${passed ? 'ts-pill-emerald' : 'ts-pill-rose'}">
+                                        ${passed ? 'Lulus' : 'Belum'}
+                                    </span>
                                 </div>
                             </div>
-                            <div class="an-ts-badges">
-                                <strong style="font-size:0.82rem;color:#0f172a;">${score}p</strong>
+                        `;
+                    },
+                    item: (data, escape) => {
+                        const meta   = attemptMap.get(data.value) || data;
+                        const num    = Number(meta.attempt_number || 1);
+                        const score  = Number(meta.score || 0);
+                        const passed = Boolean(meta.is_passed);
+
+                        return `
+                            <div class="an-ts-item-row">
+                                <span class="an-ts-item-title">
+                                    Sesi #${num} · ${score} Poin ${meta.is_best ? '★' : ''}
+                                </span>
                                 <span class="ts-pill ${passed ? 'ts-pill-emerald' : 'ts-pill-rose'}">
                                     ${passed ? 'Lulus' : 'Belum'}
                                 </span>
                             </div>
-                        </div>
-                    `;
+                        `;
+                    },
+                    no_results: (data, escape) => `<div class="no-results">Sesi "<strong>${escape(data.input)}</strong>" tidak ditemukan.</div>`
                 },
-                item: (data, escape) => {
-                    const meta   = attemptMap.get(data.value) || data;
-                    const num    = Number(meta.attempt_number || 1);
-                    const score  = Number(meta.score || 0);
-                    const passed = Boolean(meta.is_passed);
-
-                    return `
-                        <div class="an-ts-item-row">
-                            <span class="an-ts-item-title">
-                                Sesi #${num} · ${score} Poin ${meta.is_best ? '★' : ''}
-                            </span>
-                            <span class="ts-pill ${passed ? 'ts-pill-emerald' : 'ts-pill-rose'}">
-                                ${passed ? 'Lulus' : 'Belum'}
-                            </span>
-                        </div>
-                    `;
+                onInitialize() {
+                    this.wrapper.classList.add('an-ts-wrapper');
+                    this.dropdown.classList.add('an-ts-dropdown');
                 },
-                no_results: (data, escape) => `<div class="no-results">Sesi "<strong>${escape(data.input)}</strong>" tidak ditemukan.</div>`
-            },
-            onInitialize() {
-                this.wrapper.classList.add('an-ts-wrapper');
-                this.dropdown.classList.add('an-ts-dropdown');
-            },
-            onChange(value) {
-                if (isRevertingAttempt || !value || value === prevAttemptUrl) return;
-                const meta = attemptMap.get(value) || this.options[value] || {};
+                onChange(value) {
+                    if (isRevertingAttempt || !value || value === prevAttemptUrl) return;
+                    const meta = attemptMap.get(value) || this.options[value] || {};
+                    confirmOpenAttempt({
+                        url: value,
+                        num: meta.attempt_number || 1,
+                        score: meta.score || 0,
+                        passed: Boolean(meta.is_passed),
+                        date: meta.date || 'Selesai',
+                        isBest: Boolean(meta.is_best),
+                        onConfirm: () => { prevAttemptUrl = value; },
+                        onCancel: () => {
+                            isRevertingAttempt = true;
+                            this.setValue(prevAttemptUrl, true);
+                            isRevertingAttempt = false;
+                        }
+                    });
+                }
+            });
+        } else if (attemptSelectEl) {
+            let prevIdx = attemptSelectEl.selectedIndex;
+            const attemptMap = new Map((switcherData?.attempt?.options || []).map(o => [o.value, o]));
+            attemptSelectEl.addEventListener('change', () => {
+                const val  = attemptSelectEl.value;
+                const meta = attemptMap.get(val) || {};
                 confirmOpenAttempt({
-                    url: value,
+                    url: val,
                     num: meta.attempt_number || 1,
                     score: meta.score || 0,
                     passed: Boolean(meta.is_passed),
                     date: meta.date || 'Selesai',
                     isBest: Boolean(meta.is_best),
-                    onConfirm: () => { prevAttemptUrl = value; },
-                    onCancel: () => {
-                        isRevertingAttempt = true;
-                        this.setValue(prevAttemptUrl, true);
-                        isRevertingAttempt = false;
-                    }
+                    onConfirm: () => { prevIdx = attemptSelectEl.selectedIndex; },
+                    onCancel: () => { attemptSelectEl.selectedIndex = prevIdx; }
                 });
-            }
-        });
-    } else if (attemptSelectEl) {
-        let prevIdx = attemptSelectEl.selectedIndex;
-        const attemptMap = new Map((switcherData?.attempt?.options || []).map(o => [o.value, o]));
-        attemptSelectEl.addEventListener('change', () => {
-            const val  = attemptSelectEl.value;
-            const meta = attemptMap.get(val) || {};
-            confirmOpenAttempt({
-                url: val,
-                num: meta.attempt_number || 1,
-                score: meta.score || 0,
-                passed: Boolean(meta.is_passed),
-                date: meta.date || 'Selesai',
-                isBest: Boolean(meta.is_best),
-                onConfirm: () => { prevIdx = attemptSelectEl.selectedIndex; },
-                onCancel: () => { attemptSelectEl.selectedIndex = prevIdx; }
             });
-        });
+        }
+    } catch (err) {
+        console.error('TomSelect switcher init fallback:', err);
     }
 
     /* ======================================================================
@@ -1226,7 +1249,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const tabPanels = document.querySelectorAll('.an-tab-panel');
 
     function openAnalysisTab(targetId) {
-        tabBtns.forEach(btn => btn.classList.toggle('active', btn.dataset.anTab === targetId));
+        tabBtns.forEach(btn => {
+            const isAct = btn.dataset.anTab === targetId;
+            btn.classList.toggle('active', isAct);
+            btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+        });
         tabPanels.forEach(panel => panel.classList.toggle('active', panel.id === targetId));
         syncStickyOffset();
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1238,35 +1265,42 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     /* ======================================================================
-       4. BEDAH SOAL (FILTER, MATRIX, KEYBOARD, AUTO-SCROLL & MOBILE DRAWER)
+       4. BEDAH SOAL (FILTER, MATRIX, DUAL PREV/NEXT, PROGRESS & MOBILE DRAWER)
        ====================================================================== */
-    const qLayout      = document.getElementById('an-q-layout');
-    const qStage       = document.getElementById('an-q-stage');
     const slides       = Array.from(document.querySelectorAll('.an-q-card'));
     const matrixGroups = Array.from(document.querySelectorAll('#q-number-matrix .an-matrix-group'));
     const matrixBtns   = Array.from(document.querySelectorAll('#q-number-matrix .matrix-btn'));
     const matrixBtnMap = new Map();
     matrixBtns.forEach(btn => matrixBtnMap.set(parseInt(btn.dataset.gotoIndex, 10), btn));
 
-    const catPills       = document.querySelectorAll('#q-category-filters .an-pill');
-    const filterPills    = document.querySelectorAll('#q-status-filters .an-pill');
-    const searchInput    = document.getElementById('q-search-input');
-    const emptyBox       = document.getElementById('q-filter-empty');
-    const btnResetFilter = document.getElementById('btn-reset-q-filter');
-    const btnPrev        = document.getElementById('btn-prev-q');
-    const btnNext        = document.getElementById('btn-next-q');
-    const counterLabel   = document.getElementById('active-q-position');
+    const catPills            = document.querySelectorAll('#q-category-filters .an-pill');
+    const filterPills         = document.querySelectorAll('#q-status-filters .an-pill');
+    const searchInput         = document.getElementById('q-search-input');
+    const emptyBox            = document.getElementById('q-filter-empty');
+    const btnResetFilter      = document.getElementById('btn-reset-q-filter');
+    const prevBtns            = Array.from(document.querySelectorAll('.js-q-prev'));
+    const nextBtns            = Array.from(document.querySelectorAll('.js-q-next'));
+    const counterLabel        = document.getElementById('active-q-position');
+    const counterBottomLabel  = document.getElementById('active-q-position-bottom');
+    const progressFillEl      = document.getElementById('an-q-progress-fill');
+    const bottomNavBarEl      = document.getElementById('an-q-bottom-bar');
+    const sideVisibleCountEl  = document.getElementById('an-side-visible-count');
 
-    const qSidebar       = document.getElementById('an-q-sidebar');
-    const qNavBackdrop   = document.getElementById('an-q-nav-backdrop');
-    const btnToggleNav   = document.getElementById('btn-toggle-q-nav');
-    const btnCloseNav    = document.getElementById('btn-close-q-nav');
+    const openNavBtns         = Array.from(document.querySelectorAll('.js-open-q-nav'));
+    const btnToggleNav        = document.getElementById('btn-toggle-q-nav');
+    const btnCloseNav         = document.getElementById('btn-close-q-nav');
 
-    /**
-     * Di layar mobile/tablet (<=992px), pindahkan drawer Peta Soal ke <body>
-     * agar posisi fixed full-height tidak terpotong oleh frame-peserta.
-     * Di layar desktop (>992px), kembalikan ke dalam grid #an-q-layout.
-     */
+    function setMobileQNavOpen(open) {
+        if (!qSidebar) return;
+        const isOpen = Boolean(open) && window.innerWidth <= 992;
+        qSidebar.classList.toggle('is-mobile-open', isOpen);
+        qNavBackdrop?.classList.toggle('is-open', isOpen);
+        if (btnToggleNav) {
+            btnToggleNav.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        }
+        syncBodyScrollLock();
+    }
+
     function syncSidebarPortal() {
         if (!qSidebar || !qLayout) return;
         const isMobileDrawer = window.innerWidth <= 992;
@@ -1285,33 +1319,22 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function setMobileQNavOpen(open) {
-        if (!qSidebar) return;
-        const isOpen = Boolean(open) && window.innerWidth <= 992;
-        qSidebar.classList.toggle('is-mobile-open', isOpen);
-        qNavBackdrop?.classList.toggle('is-open', isOpen);
-        if (btnToggleNav) {
-            btnToggleNav.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-        }
-        if (!resultModal?.classList.contains('is-open') && !mvModal?.classList.contains('is-open')) {
-            document.body.style.overflow = isOpen ? 'hidden' : '';
-        }
-    }
-
     syncSidebarPortal();
     window.addEventListener('resize', syncSidebarPortal);
 
-    btnToggleNav?.addEventListener('click', () => {
-        setMobileQNavOpen(!qSidebar?.classList.contains('is-mobile-open'));
+    openNavBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            setMobileQNavOpen(!qSidebar?.classList.contains('is-mobile-open'));
+        });
     });
     btnCloseNav?.addEventListener('click', () => setMobileQNavOpen(false));
     qNavBackdrop?.addEventListener('click', () => setMobileQNavOpen(false));
 
-    function scrollToQuestionTopIfNeeded() {
+    function scrollToQuestionTopIfNeeded(force = false) {
         if (!qStage) return;
         const stickyTop = parseInt(getComputedStyle(workspaceEl || document.documentElement).getPropertyValue('--an-sticky-top'), 10) || 80;
         const rectTop   = qStage.getBoundingClientRect().top;
-        if (rectTop < stickyTop - 12) {
+        if (force || rectTop < stickyTop - 12) {
             const targetY = window.scrollY + rectTop - stickyTop;
             window.scrollTo({ top: Math.max(0, targetY), behavior: 'smooth' });
         }
@@ -1327,13 +1350,18 @@ document.addEventListener('DOMContentLoaded', () => {
             slides.forEach(s => s.classList.remove('is-active'));
             matrixBtns.forEach(m => m.classList.remove('is-current'));
             if (emptyBox) emptyBox.style.display = 'block';
+            if (bottomNavBarEl) bottomNavBarEl.style.display = 'none';
             if (counterLabel) counterLabel.textContent = '0 Soal Ditemukan';
-            if (btnPrev) btnPrev.disabled = true;
-            if (btnNext) btnNext.disabled = true;
+            if (counterBottomLabel) counterBottomLabel.textContent = '0 / 0';
+            if (sideVisibleCountEl) sideVisibleCountEl.textContent = '0 soal ditampilkan';
+            if (progressFillEl) progressFillEl.style.width = '0%';
+            prevBtns.forEach(b => { b.disabled = true; });
+            nextBtns.forEach(b => { b.disabled = true; });
             return;
         }
 
         if (emptyBox) emptyBox.style.display = 'none';
+        if (bottomNavBarEl) bottomNavBarEl.style.display = '';
         if (!visibleIndices.includes(targetIdx)) targetIdx = visibleIndices[0];
         currentIndex = targetIdx;
 
@@ -1347,13 +1375,34 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const pos        = visibleIndices.indexOf(currentIndex);
+        const totalVis   = visibleIndices.length;
         const displayNum = slides[currentIndex]?.dataset.qNum || (currentIndex + 1);
-        if (counterLabel) counterLabel.textContent = `Soal #${displayNum} (${pos + 1}/${visibleIndices.length})`;
-        if (btnPrev) btnPrev.disabled = pos <= 0;
-        if (btnNext) btnNext.disabled = pos >= visibleIndices.length - 1;
+        const pct        = totalVis > 0 ? Math.min(100, Math.max(0, ((pos + 1) / totalVis) * 100)) : 0;
+
+        if (counterLabel) counterLabel.textContent = `Soal #${displayNum} (${pos + 1}/${totalVis})`;
+        if (counterBottomLabel) counterBottomLabel.textContent = `${pos + 1} / ${totalVis}`;
+        if (sideVisibleCountEl) sideVisibleCountEl.textContent = `${totalVis} soal ditampilkan`;
+        if (progressFillEl) progressFillEl.style.width = `${pct.toFixed(2)}%`;
+
+        const disablePrev = pos <= 0;
+        const disableNext = pos >= totalVis - 1;
+        prevBtns.forEach(b => { b.disabled = disablePrev; });
+        nextBtns.forEach(b => { b.disabled = disableNext; });
 
         if (shouldScroll) {
-            scrollToQuestionTopIfNeeded();
+            scrollToQuestionTopIfNeeded(false);
+        }
+    }
+
+    function goPrevQuestion() {
+        const pos = visibleIndices.indexOf(currentIndex);
+        if (pos > 0) renderActiveSlide(visibleIndices[pos - 1], true);
+    }
+
+    function goNextQuestion() {
+        const pos = visibleIndices.indexOf(currentIndex);
+        if (pos >= 0 && pos < visibleIndices.length - 1) {
+            renderActiveSlide(visibleIndices[pos + 1], true);
         }
     }
 
@@ -1432,15 +1481,8 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    btnPrev?.addEventListener('click', () => {
-        const pos = visibleIndices.indexOf(currentIndex);
-        if (pos > 0) renderActiveSlide(visibleIndices[pos - 1], true);
-    });
-
-    btnNext?.addEventListener('click', () => {
-        const pos = visibleIndices.indexOf(currentIndex);
-        if (pos >= 0 && pos < visibleIndices.length - 1) renderActiveSlide(visibleIndices[pos + 1], true);
-    });
+    prevBtns.forEach(btn => btn.addEventListener('click', goPrevQuestion));
+    nextBtns.forEach(btn => btn.addEventListener('click', goNextQuestion));
 
     document.querySelectorAll('.js-open-filtered-questions').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -1561,57 +1603,58 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!ok) throw new Error('Copy failed');
     }
 
-    document.querySelectorAll('.an-btn-copy').forEach(btn => {
-        btn.addEventListener('click', async () => {
-            const target = document.getElementById(btn.dataset.copyTarget);
-            if (!target) return;
+    document.addEventListener('click', async (e) => {
+        const btn = e.target.closest('.an-btn-copy');
+        if (!btn) return;
 
-            const labelEl   = btn.querySelector('span') || btn;
-            const prevLabel = labelEl.textContent;
+        const target = document.getElementById(btn.dataset.copyTarget);
+        if (!target) return;
 
-            try {
-                await copyTextSafely(extractCleanDiscussionText(target));
-                labelEl.textContent = '✓ Tersalin';
-                swalToast('Pembahasan disalin ke clipboard.', 'success');
-                setTimeout(() => { labelEl.textContent = prevLabel; }, 1600);
-            } catch {
-                swalToast('Gagal menyalin teks ke clipboard.', 'error');
-            }
-        });
+        const labelEl   = btn.querySelector('span') || btn;
+        const prevLabel = labelEl.textContent;
+
+        try {
+            await copyTextSafely(extractCleanDiscussionText(target));
+            labelEl.textContent = '✓ Tersalin';
+            swalToast('Pembahasan disalin ke clipboard.', 'success');
+            setTimeout(() => { labelEl.textContent = prevLabel; }, 1600);
+        } catch {
+            swalToast('Gagal menyalin teks ke clipboard.', 'error');
+        }
     });
 
     /* ======================================================================
        8. LIGHTBOX ZOOM GAMBAR (SWEETALERT2 + GDRIVE NO-REFERRER)
        ====================================================================== */
-    document.querySelectorAll('.an-zoomable-img').forEach(img => {
-        img.addEventListener('click', () => {
-            if (img.dataset.imgFailed === '1') return;
-            const title   = img.dataset.imgTitle || 'Pratinjau Gambar';
-            const imgSrc  = img.currentSrc || img.src || img.dataset.rawSrc || '';
-            const rawSrc  = img.dataset.rawSrc || imgSrc;
-            if (typeof Swal === 'undefined' || !imgSrc) return;
+    document.addEventListener('click', (e) => {
+        const img = e.target.closest('.an-zoomable-img');
+        if (!img || img.dataset.imgFailed === '1') return;
 
-            Swal.fire({
-                title: buildSwalHeader(title, 'Ketuk di luar atau tombol × untuk menutup', 'blue'),
-                html: `<div class="an-swal-img-stage"><img id="an-zoom-preview-img" src="${escHtml(imgSrc)}" alt="${escHtml(title)}" referrerpolicy="no-referrer"></div>`,
-                width: 'min(760px, 94vw)',
-                showCloseButton: true,
-                showConfirmButton: false,
-                customClass: {
-                    popup: 'an-swal-popup',
-                    title: 'an-swal-title',
-                    closeButton: 'an-swal-close',
-                    htmlContainer: 'an-swal-html'
-                },
-                didOpen: (popup) => {
-                    const zoomImg = popup.querySelector('#an-zoom-preview-img');
-                    if (zoomImg && extractGoogleDriveFileId(rawSrc)) {
-                        zoomImg.addEventListener('error', () => {
-                            loadImageWithFallback(zoomImg, rawSrc, () => showImageFallbackError(zoomImg));
-                        }, { once: true });
-                    }
+        const title  = img.dataset.imgTitle || 'Pratinjau Gambar';
+        const imgSrc = img.currentSrc || img.src || img.dataset.rawSrc || '';
+        const rawSrc = img.dataset.rawSrc || imgSrc;
+        if (typeof Swal === 'undefined' || !imgSrc) return;
+
+        Swal.fire({
+            title: buildSwalHeader(title, 'Ketuk di luar atau tombol × untuk menutup', 'blue'),
+            html: `<div class="an-swal-img-stage"><img id="an-zoom-preview-img" src="${escHtml(imgSrc)}" alt="${escHtml(title)}" referrerpolicy="no-referrer"></div>`,
+            width: 'min(760px, 94vw)',
+            showCloseButton: true,
+            showConfirmButton: false,
+            customClass: {
+                popup: 'an-swal-popup',
+                title: 'an-swal-title',
+                closeButton: 'an-swal-close',
+                htmlContainer: 'an-swal-html'
+            },
+            didOpen: (popup) => {
+                const zoomImg = popup.querySelector('#an-zoom-preview-img');
+                if (zoomImg && extractGoogleDriveFileId(rawSrc)) {
+                    zoomImg.addEventListener('error', () => {
+                        loadImageWithFallback(zoomImg, rawSrc, () => showImageFallbackError(zoomImg));
+                    }, { once: true });
                 }
-            });
+            }
         });
     });
 
@@ -1636,7 +1679,6 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    const mvModal       = document.getElementById('an-media-viewer-modal');
     const mvBackdrop    = document.getElementById('an-mv-backdrop');
     const mvDialog      = document.getElementById('an-mv-dialog');
     const mvStage       = document.getElementById('an-mv-stage');
@@ -1656,10 +1698,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnMvResume   = document.getElementById('btn-mv-resume');
     const btnMvMarkDone = document.getElementById('btn-mv-mark-done');
 
-    // Pindahkan modal penampil video & modul langsung ke <body>
-    portalToBody(mvModal);
-
-    // Kontrol PDF.js
     const mvPdfTools    = document.getElementById('an-mv-pdf-tools');
     const btnPdfPrev    = document.getElementById('btn-pdf-prev');
     const btnPdfNext    = document.getElementById('btn-pdf-next');
@@ -1966,7 +2004,7 @@ document.addEventListener('DOMContentLoaded', () => {
         mvModal.classList.add('is-open');
         mvModal.setAttribute('aria-hidden', 'false');
         document.body.classList.add('an-mv-open');
-        document.body.style.overflow = 'hidden';
+        syncBodyScrollLock();
 
         renderViewerWatermark(watermark);
     }
@@ -1989,7 +2027,7 @@ document.addEventListener('DOMContentLoaded', () => {
         mvModal.classList.remove('is-open');
         mvModal.setAttribute('aria-hidden', 'true');
         document.body.classList.remove('an-mv-open');
-        document.body.style.overflow = '';
+        syncBodyScrollLock();
 
         if (document.fullscreenElement === mvDialog) {
             document.exitFullscreen?.().catch(() => {});
@@ -2007,149 +2045,6 @@ document.addEventListener('DOMContentLoaded', () => {
         unlockViewerCurtain();
     }
 
-    // 9A. Buka Materi Rekomendasi (Video & Modul) via Endpoint Terproteksi
-    document.querySelectorAll('.js-open-protected-material').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-            const accessUrl     = btn.dataset.accessUrl || '';
-            const matId         = Number(btn.dataset.materialId || 0);
-            const fallbackTitle = btn.dataset.materialTitle || 'Memuat Materi...';
-            const fallbackType  = (btn.dataset.materialType || 'video').toLowerCase();
-
-            if (!accessUrl) {
-                swalToast('Tautan akses materi tidak tersedia.', 'error');
-                return;
-            }
-
-            const isDocInitial = fallbackType === 'pdf' || fallbackType === 'text';
-            mvMediaSlot.innerHTML = '';
-            if (mvShields) mvShields.innerHTML = '';
-            if (btnMvMarkDone) btnMvMarkDone.style.display = 'none';
-
-            openModalShell({
-                title: fallbackTitle,
-                category: isDocInitial ? 'MODUL' : 'VIDEO',
-                meta: 'Memverifikasi akses materi...',
-                isDoc: isDocInitial
-            });
-            setMvLoading(true);
-
-            try {
-                const response = await fetch(accessUrl, {
-                    method: 'GET',
-                    headers: {
-                        'Accept': 'application/json',
-                        'X-Requested-With': 'XMLHttpRequest'
-                    },
-                    credentials: 'same-origin'
-                });
-
-                const data = await response.json().catch(() => ({}));
-                if (!response.ok || data.status !== 'success') {
-                    closeProtectedMaterialModal();
-                    swalToast(data.message || 'Gagal membuka materi. Pastikan akses paket aktif.', 'error');
-                    return;
-                }
-
-                const mode  = String(data.mode || 'video_file').toLowerCase();
-                const type  = String(data.type || fallbackType).toLowerCase();
-                const isDoc = mode === 'pdf' || mode === 'text' || type === 'pdf' || type === 'text';
-
-                setMvDialogMode(isDoc);
-
-                if (mvBadgeEl) {
-                    const cat = data.category || data.subject || (isDoc ? 'MODUL' : 'VIDEO');
-                    mvBadgeEl.textContent = cat;
-                    mvBadgeEl.className = `an-cat-pill cat-${String(cat).toLowerCase().replace(/[^a-z0-9]/g, '')}`;
-                }
-                if (mvTitleEl) mvTitleEl.textContent = data.title || fallbackTitle;
-                if (mvMetaEl) {
-                    mvMetaEl.textContent = [data.subject, data.topic, data.instructor].filter(Boolean).join(' · ');
-                }
-                if (data.watermark) {
-                    renderViewerWatermark(data.watermark);
-                }
-
-                mvCurrentMaterial = {
-                    id: Number(data.id || matId),
-                    progressUrl: data.progress_url || btn.dataset.progressUrl || '',
-                    isCompleted: Boolean(data.is_completed),
-                    openedAt: Date.now(),
-                    lastSavedSec: Number(data.last_watched_second || 0)
-                };
-
-                if (btnMvMarkDone && mvCurrentMaterial.progressUrl) {
-                    btnMvMarkDone.style.display = 'inline-flex';
-                    updateMarkDoneButton(mvCurrentMaterial.isCompleted);
-                }
-
-                if (!data.src) {
-                    mvMediaSlot.innerHTML = `<div class="an-mv-empty"><strong>Konten belum tersedia</strong><small>Sumber materi belum diunggah oleh mentor.</small></div>`;
-                    setMvLoading(false);
-                } else if (mode === 'pdf') {
-                    await loadPdfViaPdfJs(data.src);
-                } else if (mode === 'youtube') {
-                    const ytSrc = data.src.includes('autoplay=') ? data.src : `${data.src}&autoplay=1`;
-                    mvMediaSlot.innerHTML = `<iframe src="${escHtml(ytSrc)}" allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
-                    if (mvShields) mvShields.innerHTML = `<div class="an-shield-yt-top"></div><div class="an-shield-yt-corner"></div>`;
-                    setMvLoading(false);
-                } else if (mode === 'vimeo') {
-                    const vmSrc = data.src.includes('autoplay=') ? data.src : `${data.src}&autoplay=1`;
-                    mvMediaSlot.innerHTML = `<iframe src="${escHtml(vmSrc)}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
-                    if (mvShields) mvShields.innerHTML = '';
-                    setMvLoading(false);
-                } else if (mode === 'gdrive') {
-                    mvMediaSlot.innerHTML = `<iframe src="${escHtml(data.src)}" allow="autoplay; fullscreen" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
-                    if (mvShields) mvShields.innerHTML = `<div class="an-shield-gdrive-popout"></div>`;
-                    setMvLoading(false);
-                } else if (mode === 'text') {
-                    mvMediaSlot.innerHTML = `<div class="an-mv-text-reader">${formatDiscussionHtml(data.src)}</div>`;
-                    if (mvShields) mvShields.innerHTML = '';
-                    setMvLoading(false);
-                } else {
-                    mvMediaSlot.innerHTML = `<video id="an-mv-html5-video" controls autoplay playsinline controlsList="nodownload noplaybackrate" disablePictureInPicture oncontextmenu="return false;"><source src="${escHtml(data.src)}">Browser Anda tidak mendukung pemutar video.</video>`;
-                    if (mvShields) mvShields.innerHTML = '';
-                    setMvLoading(false);
-
-                    const videoEl = document.getElementById('an-mv-html5-video');
-                    if (videoEl) {
-                        const resumeSec = Number(data.last_watched_second || 0);
-                        videoEl.addEventListener('loadedmetadata', () => {
-                            if (resumeSec > 3 && videoEl.duration && resumeSec < videoEl.duration - 5) {
-                                videoEl.currentTime = resumeSec;
-                            }
-                        });
-
-                        let lastPingAt = 0;
-                        videoEl.addEventListener('timeupdate', () => {
-                            const nowMs = Date.now();
-                            if (nowMs - lastPingAt >= 15000) {
-                                lastPingAt = nowMs;
-                                const cur = Math.floor(videoEl.currentTime || 0);
-                                if (mvCurrentMaterial) mvCurrentMaterial.lastSavedSec = cur;
-                                saveMaterialProgress({ watchedSecond: cur, isCompleted: false, silent: true });
-                            }
-                        });
-
-                        videoEl.addEventListener('pause', () => {
-                            const cur = Math.floor(videoEl.currentTime || 0);
-                            if (cur >= 3) saveMaterialProgress({ watchedSecond: cur, isCompleted: false, silent: true });
-                        });
-
-                        videoEl.addEventListener('ended', () => {
-                            const cur = Math.floor(videoEl.duration || videoEl.currentTime || 0);
-                            saveMaterialProgress({ watchedSecond: cur, isCompleted: true, silent: false });
-                        });
-                    }
-                }
-            } catch (err) {
-                console.error('Gagal memuat materi terproteksi:', err);
-                closeProtectedMaterialModal();
-                swalToast('Terjadi kesalahan koneksi saat memuat materi.', 'error');
-            }
-        });
-    });
-
-    // 9B. Buka Video Pembahasan Soal (Tab 2) Menggunakan Player Terproteksi 16:9
     function extractYoutubeId(url) {
         try {
             if (url.includes('youtube.com/watch')) return new URL(url).searchParams.get('v') || '';
@@ -2160,54 +2055,202 @@ document.addEventListener('DOMContentLoaded', () => {
         return '';
     }
 
-    document.querySelectorAll('.trigger-disc-video').forEach((btn) => {
-        btn.addEventListener('click', () => {
-            const rawUrl = btn.dataset.videoPayload
-                ? decodeBase64Utf8(btn.dataset.videoPayload).trim()
-                : (btn.dataset.videoUrl || '').trim();
-            const title    = btn.dataset.videoTitle || 'Video Pembahasan';
-            const category = btn.dataset.videoCategory || 'PEMBAHASAN';
+    // 9A. Event Delegation: Buka Materi Rekomendasi (Video & Modul) via Endpoint Terproteksi
+    document.addEventListener('click', async (e) => {
+        const btn = e.target.closest('.js-open-protected-material');
+        if (!btn) return;
 
-            mvCurrentMaterial = null;
-            if (btnMvMarkDone) btnMvMarkDone.style.display = 'none';
+        const accessUrl     = btn.dataset.accessUrl || '';
+        const matId         = Number(btn.dataset.materialId || 0);
+        const fallbackTitle = btn.dataset.materialTitle || 'Memuat Materi...';
+        const fallbackType  = (btn.dataset.materialType || 'video').toLowerCase();
 
-            openModalShell({
-                title,
-                category,
-                meta: 'Video pembahasan & penguatan konsep',
-                isDoc: false
+        if (!accessUrl) {
+            swalToast('Tautan akses materi tidak tersedia.', 'error');
+            return;
+        }
+
+        const isDocInitial = fallbackType === 'pdf' || fallbackType === 'text';
+        if (mvMediaSlot) mvMediaSlot.innerHTML = '';
+        if (mvShields) mvShields.innerHTML = '';
+        if (btnMvMarkDone) btnMvMarkDone.style.display = 'none';
+
+        openModalShell({
+            title: fallbackTitle,
+            category: isDocInitial ? 'MODUL' : 'VIDEO',
+            meta: 'Memverifikasi akses materi...',
+            isDoc: isDocInitial
+        });
+        setMvLoading(true);
+
+        try {
+            const response = await fetch(accessUrl, {
+                method: 'GET',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                credentials: 'same-origin'
             });
 
-            if (!rawUrl) {
-                mvMediaSlot.innerHTML = `<div class="an-mv-empty"><strong>Video belum tersedia</strong><small>Tautan video pembahasan untuk soal ini belum diatur.</small></div>`;
-                if (mvShields) mvShields.innerHTML = '';
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok || data.status !== 'success') {
+                closeProtectedMaterialModal();
+                swalToast(data.message || 'Gagal membuka materi. Pastikan akses paket aktif.', 'error');
                 return;
             }
 
-            const ytId       = extractYoutubeId(rawUrl);
-            const gDriveId   = extractGoogleDriveFileId(rawUrl);
-            const vimeoMatch = rawUrl.match(/vimeo\.com\/(?:video\/)?(\d+)/i);
+            if (!mvIsOpen) return;
 
-            if (ytId) {
-                const embed = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(ytId)}?autoplay=1&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1`;
-                mvMediaSlot.innerHTML = `<iframe src="${escHtml(embed)}" allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
-                if (mvShields) mvShields.innerHTML = `<div class="an-shield-yt-top"></div><div class="an-shield-yt-corner"></div>`;
-            } else if (vimeoMatch && vimeoMatch[1]) {
-                const embed = `https://player.vimeo.com/video/${encodeURIComponent(vimeoMatch[1])}?autoplay=1&dnt=1`;
-                mvMediaSlot.innerHTML = `<iframe src="${escHtml(embed)}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
-                if (mvShields) mvShields.innerHTML = '';
-            } else if (gDriveId) {
-                const embed = `https://drive.google.com/file/d/${gDriveId}/preview`;
-                mvMediaSlot.innerHTML = `<iframe src="${escHtml(embed)}" allow="autoplay; fullscreen" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
-                if (mvShields) mvShields.innerHTML = `<div class="an-shield-gdrive-popout"></div>`;
-            } else if (/\.(mp4|webm|ogg|m4v)(\?|$)/i.test(rawUrl)) {
-                mvMediaSlot.innerHTML = `<video controls autoplay playsinline controlsList="nodownload noplaybackrate" disablePictureInPicture oncontextmenu="return false;"><source src="${escHtml(rawUrl)}"></video>`;
-                if (mvShields) mvShields.innerHTML = '';
-            } else {
-                mvMediaSlot.innerHTML = `<iframe src="${escHtml(rawUrl)}" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`;
-                if (mvShields) mvShields.innerHTML = `<div class="an-shield-gdrive-popout"></div>`;
+            const mode  = String(data.mode || 'video_file').toLowerCase();
+            const type  = String(data.type || fallbackType).toLowerCase();
+            const isDoc = mode === 'pdf' || mode === 'text' || type === 'pdf' || type === 'text';
+
+            setMvDialogMode(isDoc);
+
+            if (mvBadgeEl) {
+                const cat = data.category || data.subject || (isDoc ? 'MODUL' : 'VIDEO');
+                mvBadgeEl.textContent = cat;
+                mvBadgeEl.className = `an-cat-pill cat-${String(cat).toLowerCase().replace(/[^a-z0-9]/g, '')}`;
             }
+            if (mvTitleEl) mvTitleEl.textContent = data.title || fallbackTitle;
+            if (mvMetaEl) {
+                mvMetaEl.textContent = [data.subject, data.topic, data.instructor].filter(Boolean).join(' · ');
+            }
+            if (data.watermark) {
+                renderViewerWatermark(data.watermark);
+            }
+
+            mvCurrentMaterial = {
+                id: Number(data.id || matId),
+                progressUrl: data.progress_url || btn.dataset.progressUrl || '',
+                isCompleted: Boolean(data.is_completed),
+                openedAt: Date.now(),
+                lastSavedSec: Number(data.last_watched_second || 0)
+            };
+
+            if (btnMvMarkDone && mvCurrentMaterial.progressUrl) {
+                btnMvMarkDone.style.display = 'inline-flex';
+                updateMarkDoneButton(mvCurrentMaterial.isCompleted);
+            }
+
+            if (!data.src) {
+                mvMediaSlot.innerHTML = `<div class="an-mv-empty"><strong>Konten belum tersedia</strong><small>Sumber materi belum diunggah oleh mentor.</small></div>`;
+                setMvLoading(false);
+            } else if (mode === 'pdf') {
+                await loadPdfViaPdfJs(data.src);
+            } else if (mode === 'youtube') {
+                const ytSrc = data.src.includes('autoplay=') ? data.src : `${data.src}&autoplay=1`;
+                mvMediaSlot.innerHTML = `<iframe src="${escHtml(ytSrc)}" allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+                if (mvShields) mvShields.innerHTML = `<div class="an-shield-yt-top"></div><div class="an-shield-yt-corner"></div>`;
+                setMvLoading(false);
+            } else if (mode === 'vimeo') {
+                const vmSrc = data.src.includes('autoplay=') ? data.src : `${data.src}&autoplay=1`;
+                mvMediaSlot.innerHTML = `<iframe src="${escHtml(vmSrc)}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
+                if (mvShields) mvShields.innerHTML = '';
+                setMvLoading(false);
+            } else if (mode === 'gdrive') {
+                mvMediaSlot.innerHTML = `<iframe src="${escHtml(data.src)}" allow="autoplay; fullscreen" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
+                if (mvShields) mvShields.innerHTML = `<div class="an-shield-gdrive-popout"></div>`;
+                setMvLoading(false);
+            } else if (mode === 'text') {
+                mvMediaSlot.innerHTML = `<div class="an-mv-text-reader">${formatDiscussionHtml(data.src)}</div>`;
+                if (mvShields) mvShields.innerHTML = '';
+                setMvLoading(false);
+            } else {
+                mvMediaSlot.innerHTML = `<video id="an-mv-html5-video" controls autoplay playsinline controlsList="nodownload noplaybackrate" disablePictureInPicture oncontextmenu="return false;"><source src="${escHtml(data.src)}">Browser Anda tidak mendukung pemutar video.</video>`;
+                if (mvShields) mvShields.innerHTML = '';
+                setMvLoading(false);
+
+                const videoEl = document.getElementById('an-mv-html5-video');
+                if (videoEl) {
+                    const resumeSec = Number(data.last_watched_second || 0);
+                    videoEl.addEventListener('loadedmetadata', () => {
+                        if (resumeSec > 3 && videoEl.duration && resumeSec < videoEl.duration - 5) {
+                            videoEl.currentTime = resumeSec;
+                        }
+                    });
+
+                    let lastPingAt = 0;
+                    videoEl.addEventListener('timeupdate', () => {
+                        const nowMs = Date.now();
+                        if (nowMs - lastPingAt >= 15000) {
+                            lastPingAt = nowMs;
+                            const cur = Math.floor(videoEl.currentTime || 0);
+                            if (mvCurrentMaterial) mvCurrentMaterial.lastSavedSec = cur;
+                            saveMaterialProgress({ watchedSecond: cur, isCompleted: false, silent: true });
+                        }
+                    });
+
+                    videoEl.addEventListener('pause', () => {
+                        const cur = Math.floor(videoEl.currentTime || 0);
+                        if (cur >= 3) saveMaterialProgress({ watchedSecond: cur, isCompleted: false, silent: true });
+                    });
+
+                    videoEl.addEventListener('ended', () => {
+                        const cur = Math.floor(videoEl.duration || videoEl.currentTime || 0);
+                        saveMaterialProgress({ watchedSecond: cur, isCompleted: true, silent: false });
+                    });
+                }
+            }
+        } catch (err) {
+            console.error('Gagal memuat materi terproteksi:', err);
+            closeProtectedMaterialModal();
+            swalToast('Terjadi kesalahan koneksi saat memuat materi.', 'error');
+        }
+    });
+
+    // 9B. Event Delegation: Buka Video Pembahasan Soal (Tab 2)
+    document.addEventListener('click', (e) => {
+        const btn = e.target.closest('.trigger-disc-video');
+        if (!btn) return;
+
+        const rawUrl = btn.dataset.videoPayload
+            ? decodeBase64Utf8(btn.dataset.videoPayload).trim()
+            : (btn.dataset.videoUrl || '').trim();
+        const title    = btn.dataset.videoTitle || 'Video Pembahasan';
+        const category = btn.dataset.videoCategory || 'PEMBAHASAN';
+
+        mvCurrentMaterial = null;
+        if (btnMvMarkDone) btnMvMarkDone.style.display = 'none';
+
+        openModalShell({
+            title,
+            category,
+            meta: 'Video pembahasan & penguatan konsep',
+            isDoc: false
         });
+        setMvLoading(false);
+
+        if (!rawUrl) {
+            mvMediaSlot.innerHTML = `<div class="an-mv-empty"><strong>Video belum tersedia</strong><small>Tautan video pembahasan untuk soal ini belum diatur.</small></div>`;
+            if (mvShields) mvShields.innerHTML = '';
+            return;
+        }
+
+        const ytId       = extractYoutubeId(rawUrl);
+        const gDriveId   = extractGoogleDriveFileId(rawUrl);
+        const vimeoMatch = rawUrl.match(/vimeo\.com\/(?:video\/)?(\d+)/i);
+
+        if (ytId) {
+            const embed = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(ytId)}?autoplay=1&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1`;
+            mvMediaSlot.innerHTML = `<iframe src="${escHtml(embed)}" allow="autoplay; encrypted-media; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+            if (mvShields) mvShields.innerHTML = `<div class="an-shield-yt-top"></div><div class="an-shield-yt-corner"></div>`;
+        } else if (vimeoMatch && vimeoMatch[1]) {
+            const embed = `https://player.vimeo.com/video/${encodeURIComponent(vimeoMatch[1])}?autoplay=1&dnt=1`;
+            mvMediaSlot.innerHTML = `<iframe src="${escHtml(embed)}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
+            if (mvShields) mvShields.innerHTML = '';
+        } else if (gDriveId) {
+            const embed = `https://drive.google.com/file/d/${gDriveId}/preview`;
+            mvMediaSlot.innerHTML = `<iframe src="${escHtml(embed)}" allow="autoplay; fullscreen" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
+            if (mvShields) mvShields.innerHTML = `<div class="an-shield-gdrive-popout"></div>`;
+        } else if (/\.(mp4|webm|ogg|m4v)(\?|$)/i.test(rawUrl)) {
+            mvMediaSlot.innerHTML = `<video controls autoplay playsinline controlsList="nodownload noplaybackrate" disablePictureInPicture oncontextmenu="return false;"><source src="${escHtml(rawUrl)}"></video>`;
+            if (mvShields) mvShields.innerHTML = '';
+        } else {
+            mvMediaSlot.innerHTML = `<iframe src="${escHtml(rawUrl)}" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`;
+            if (mvShields) mvShields.innerHTML = `<div class="an-shield-gdrive-popout"></div>`;
+        }
     });
 
     btnMvClose?.addEventListener('click', closeProtectedMaterialModal);
@@ -2238,7 +2281,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     window.addEventListener('blur', () => {
-        if (!mvIsOpen) return;
+        if (!mvIsOpen || document.fullscreenElement) return;
         setTimeout(() => {
             const activeTag = document.activeElement?.tagName;
             if (mvIsOpen && activeTag !== 'IFRAME' && activeTag !== 'VIDEO') {
@@ -2306,7 +2349,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!qPanel?.classList.contains('active')) return;
         if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
 
-        if (e.key === 'ArrowLeft') btnPrev?.click();
-        else if (e.key === 'ArrowRight') btnNext?.click();
+        if (e.key === 'ArrowLeft') goPrevQuestion();
+        else if (e.key === 'ArrowRight') goNextQuestion();
     }, true);
 });

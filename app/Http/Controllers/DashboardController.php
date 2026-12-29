@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 
 class DashboardController extends Controller
 {
@@ -152,30 +153,30 @@ class DashboardController extends Controller
         $accessibleTryoutIds = $this->getAccessibleTryoutIds($userId);
 
         $emptySummary = [
-            'total_owned_tryouts'       => count($accessibleTryoutIds),
-            'completed_tryouts'         => 0,
-            'passed_count'              => 0,
-            'failed_count'              => 0,
-            'highest_score'             => 0,
-            'avg_best_score'            => 0,
-            'avg_accuracy'              => 0,
-            'avg_speed'                 => 0,
+            'total_owned_tryouts' => count($accessibleTryoutIds),
+            'completed_tryouts' => 0,
+            'passed_count' => 0,
+            'failed_count' => 0,
+            'highest_score' => 0,
+            'avg_best_score' => 0,
+            'avg_accuracy' => 0,
+            'avg_speed' => 0,
             'total_questions_evaluated' => 0,
         ];
 
         $emptyDiagSummary = [
-            'unggul'       => 0,
-            'cukup'        => 0,
-            'lemah'        => 0,
+            'unggul' => 0,
+            'cukup' => 0,
+            'lemah' => 0,
             'avg_accuracy' => 0,
-            'avg_speed'    => 0,
+            'avg_speed' => 0,
         ];
 
         if (empty($accessibleTryoutIds)) {
             return [
-                'bestAttempts'       => collect(),
-                'diagnostics'        => collect(),
-                'diagSummary'        => $emptyDiagSummary,
+                'bestAttempts' => collect(),
+                'diagnostics' => collect(),
+                'diagSummary' => $emptyDiagSummary,
                 'accumulatedSummary' => $emptySummary,
             ];
         }
@@ -203,9 +204,9 @@ class DashboardController extends Controller
 
         if ($allOwnedAttempts->isEmpty()) {
             return [
-                'bestAttempts'       => collect(),
-                'diagnostics'        => collect(),
-                'diagSummary'        => $emptyDiagSummary,
+                'bestAttempts' => collect(),
+                'diagnostics' => collect(),
+                'diagSummary' => $emptyDiagSummary,
                 'accumulatedSummary' => $emptySummary,
             ];
         }
@@ -214,16 +215,18 @@ class DashboardController extends Controller
         $bestAttempts = $allOwnedAttempts
             ->groupBy('tryout_id')
             ->map(function ($group) {
-                $best                 = $group->first();
+                $best = $group->first();
                 $best->attempts_count = $group->count();
-                $best->is_passed      = (bool) $best->is_passed;
-                $best->total_score    = (int) ($best->total_score ?? 0);
+                $best->is_passed = (bool) $best->is_passed;
+                $best->total_score = (int) ($best->total_score ?? 0);
+
                 return $best;
             })
             ->sort(function ($a, $b) {
                 if ($a->total_score !== $b->total_score) {
                     return $b->total_score <=> $a->total_score;
                 }
+
                 return strcmp((string) ($b->finished_at ?? ''), (string) ($a->finished_at ?? ''));
             })
             ->values();
@@ -256,7 +259,7 @@ class DashboardController extends Controller
             ->get();
 
         // Ambil bobot maksimal per soal sekali query untuk akurasi yang tepat (termasuk soal TKP/parsial)
-        $questionIds  = $bestAnswers->pluck('question_id')->unique()->filter()->values();
+        $questionIds = $bestAnswers->pluck('question_id')->unique()->filter()->values();
         $maxWeightMap = $questionIds->isNotEmpty()
             ? DB::table('question_options')
                 ->whereIn('question_id', $questionIds)
@@ -266,12 +269,13 @@ class DashboardController extends Controller
             : collect();
 
         $bestAnswers->transform(function ($row) use ($maxWeightMap) {
-            $maxWeight       = (int) ($maxWeightMap[$row->question_id] ?? 5);
-            $isAnswered      = !is_null($row->question_option_id);
+            $maxWeight = (int) ($maxWeightMap[$row->question_id] ?? 5);
+            $isAnswered = ! is_null($row->question_option_id);
             $row->is_correct = $isAnswered && ((int) $row->score_earned >= $maxWeight && $maxWeight > 0);
-            $row->group_key  = $row->topic_id
-                ? 'topic_' . $row->topic_id
-                : 'sub_' . strtolower(trim(($row->subject_code ?: $row->q_category ?: 'UMUM') . '_' . ($row->sub_chapter ?: 'Umum')));
+            $row->group_key = $row->topic_id
+                ? 'topic_'.$row->topic_id
+                : 'sub_'.strtolower(trim(($row->subject_code ?: $row->q_category ?: 'UMUM').'_'.($row->sub_chapter ?: 'Umum')));
+
             return $row;
         });
 
@@ -279,13 +283,14 @@ class DashboardController extends Controller
         $answersByAttempt = $bestAnswers->groupBy('tryout_attempt_id');
 
         $bestAttempts->transform(function ($att) use ($answersByAttempt) {
-            $rows               = $answersByAttempt->get($att->id, collect());
-            $totalQ             = $rows->count();
-            $correctQ           = $rows->where('is_correct', true)->count();
-            $att->avg_speed     = $totalQ > 0 ? (int) round($rows->avg('time_spent_seconds')) : 0;
-            $att->accuracy      = $totalQ > 0 ? (int) round(($correctQ / $totalQ) * 100) : 0;
+            $rows = $answersByAttempt->get($att->id, collect());
+            $totalQ = $rows->count();
+            $correctQ = $rows->where('is_correct', true)->count();
+            $att->avg_speed = $totalQ > 0 ? (int) round($rows->avg('time_spent_seconds')) : 0;
+            $att->accuracy = $totalQ > 0 ? (int) round(($correctQ / $totalQ) * 100) : 0;
             $att->correct_count = $correctQ;
             $att->answered_rows = $totalQ;
+
             return $att;
         });
 
@@ -293,60 +298,60 @@ class DashboardController extends Controller
         $accumulatedDiagnostics = $bestAnswers
             ->groupBy('group_key')
             ->map(function ($items) {
-                $first         = $items->first();
+                $first = $items->first();
                 $totalAnswered = $items->count();
-                $totalCorrect  = $items->where('is_correct', true)->count();
-                $accuracy      = $totalAnswered > 0 ? round(($totalCorrect / $totalAnswered) * 100, 1) : 0;
-                $avgTime       = $totalAnswered > 0 ? (int) round($items->avg('time_spent_seconds')) : 0;
-                $tryoutsCount  = $items->pluck('tryout_id')->unique()->count();
+                $totalCorrect = $items->where('is_correct', true)->count();
+                $accuracy = $totalAnswered > 0 ? round(($totalCorrect / $totalAnswered) * 100, 1) : 0;
+                $avgTime = $totalAnswered > 0 ? (int) round($items->avg('time_spent_seconds')) : 0;
+                $tryoutsCount = $items->pluck('tryout_id')->unique()->count();
 
                 $statusLabel = $accuracy >= 75 ? 'Unggul' : ($accuracy >= 50 ? 'Cukup' : 'Lemah');
 
                 return (object) [
-                    'topic_id'            => $first->topic_id,
-                    'subject_name'        => $first->subject_name ?: ($first->q_category ?: 'Kompetensi'),
-                    'topic_name'          => $first->topic_name ?: ($first->sub_chapter ?: 'Sub-Topik Umum'),
-                    'topic_desc'          => $first->topic_desc,
-                    'total_answered'      => $totalAnswered,
-                    'total_correct'       => $totalCorrect,
-                    'tryouts_count'       => $tryoutsCount,
+                    'topic_id' => $first->topic_id,
+                    'subject_name' => $first->subject_name ?: ($first->q_category ?: 'Kompetensi'),
+                    'topic_name' => $first->topic_name ?: ($first->sub_chapter ?: 'Sub-Topik Umum'),
+                    'topic_desc' => $first->topic_desc,
+                    'total_answered' => $totalAnswered,
+                    'total_correct' => $totalCorrect,
+                    'tryouts_count' => $tryoutsCount,
                     'accuracy_percentage' => $accuracy,
-                    'avg_time_seconds'    => $avgTime,
-                    'status_label'        => $statusLabel,
+                    'avg_time_seconds' => $avgTime,
+                    'status_label' => $statusLabel,
                 ];
             })
             ->sortBy('accuracy_percentage')
             ->values();
 
-        $totalEvaluated  = $bestAnswers->count();
+        $totalEvaluated = $bestAnswers->count();
         $totalCorrectAll = $bestAnswers->where('is_correct', true)->count();
         $overallAccuracy = $totalEvaluated > 0 ? round(($totalCorrectAll / $totalEvaluated) * 100, 1) : 0;
-        $overallSpeed    = $totalEvaluated > 0 ? (int) round($bestAnswers->avg('time_spent_seconds')) : 0;
+        $overallSpeed = $totalEvaluated > 0 ? (int) round($bestAnswers->avg('time_spent_seconds')) : 0;
 
         $diagSummary = [
-            'unggul'       => $accumulatedDiagnostics->where('status_label', 'Unggul')->count(),
-            'cukup'        => $accumulatedDiagnostics->where('status_label', 'Cukup')->count(),
-            'lemah'        => $accumulatedDiagnostics->where('status_label', 'Lemah')->count(),
+            'unggul' => $accumulatedDiagnostics->where('status_label', 'Unggul')->count(),
+            'cukup' => $accumulatedDiagnostics->where('status_label', 'Cukup')->count(),
+            'lemah' => $accumulatedDiagnostics->where('status_label', 'Lemah')->count(),
             'avg_accuracy' => $overallAccuracy,
-            'avg_speed'    => $overallSpeed,
+            'avg_speed' => $overallSpeed,
         ];
 
         $accumulatedSummary = [
-            'total_owned_tryouts'       => count($accessibleTryoutIds),
-            'completed_tryouts'         => $bestAttempts->count(),
-            'passed_count'              => $bestAttempts->where('is_passed', true)->count(),
-            'failed_count'              => $bestAttempts->where('is_passed', false)->count(),
-            'highest_score'             => (int) ($bestAttempts->max('total_score') ?? 0),
-            'avg_best_score'            => (int) round($bestAttempts->avg('total_score') ?? 0),
-            'avg_accuracy'              => $overallAccuracy,
-            'avg_speed'                 => $overallSpeed,
+            'total_owned_tryouts' => count($accessibleTryoutIds),
+            'completed_tryouts' => $bestAttempts->count(),
+            'passed_count' => $bestAttempts->where('is_passed', true)->count(),
+            'failed_count' => $bestAttempts->where('is_passed', false)->count(),
+            'highest_score' => (int) ($bestAttempts->max('total_score') ?? 0),
+            'avg_best_score' => (int) round($bestAttempts->avg('total_score') ?? 0),
+            'avg_accuracy' => $overallAccuracy,
+            'avg_speed' => $overallSpeed,
             'total_questions_evaluated' => $totalEvaluated,
         ];
 
         return [
-            'bestAttempts'       => $bestAttempts,
-            'diagnostics'        => $accumulatedDiagnostics,
-            'diagSummary'        => $diagSummary,
+            'bestAttempts' => $bestAttempts,
+            'diagnostics' => $accumulatedDiagnostics,
+            'diagSummary' => $diagSummary,
             'accumulatedSummary' => $accumulatedSummary,
         ];
     }
@@ -374,19 +379,19 @@ class DashboardController extends Controller
             ->get();
 
         $diagSummary = [
-            'unggul'       => $diagnostics->where('status_label', 'Unggul')->count(),
-            'cukup'        => $diagnostics->where('status_label', 'Cukup')->count(),
-            'lemah'        => $diagnostics->where('status_label', 'Lemah')->count(),
+            'unggul' => $diagnostics->where('status_label', 'Unggul')->count(),
+            'cukup' => $diagnostics->where('status_label', 'Cukup')->count(),
+            'lemah' => $diagnostics->where('status_label', 'Lemah')->count(),
             'avg_accuracy' => $diagnostics->count() > 0 ? round($diagnostics->avg('accuracy_percentage'), 1) : 0,
-            'avg_speed'    => $diagnostics->count() > 0 ? round($diagnostics->avg('avg_time_seconds'), 0) : 0,
+            'avg_speed' => $diagnostics->count() > 0 ? round($diagnostics->avg('avg_time_seconds'), 0) : 0,
         ];
 
         $accessibleTryoutCount = count($this->getAccessibleTryoutIds($user->id));
 
         $navCounts = [
-            'tryouts'  => $accessibleTryoutCount,
+            'tryouts' => $accessibleTryoutCount,
             'attempts' => DB::table('tryout_attempts')->where('user_id', $user->id)->count(),
-            'lemah'    => $diagSummary['lemah'],
+            'lemah' => $diagSummary['lemah'],
         ];
 
         return compact('user', 'settings', 'diagnostics', 'diagSummary', 'navCounts');
@@ -402,7 +407,7 @@ class DashboardController extends Controller
             return $redirect;
         }
 
-        $now  = Carbon::now();
+        $now = Carbon::now();
         $data = $this->getFrameData($user);
 
         $data['myAccesses'] = DB::table('user_accesses')
@@ -415,12 +420,13 @@ class DashboardController extends Controller
             ->map(function ($acc) use ($now) {
                 if (is_null($acc->expires_at)) {
                     $acc->days_remaining = null;
-                    $acc->is_active      = true;
+                    $acc->is_active = true;
                 } else {
-                    $expires             = Carbon::parse($acc->expires_at);
+                    $expires = Carbon::parse($acc->expires_at);
                     $acc->days_remaining = max(0, (int) $now->diffInDays($expires, false));
-                    $acc->is_active      = $expires->greaterThanOrEqualTo($now);
+                    $acc->is_active = $expires->greaterThanOrEqualTo($now);
                 }
+
                 return $acc;
             });
 
@@ -435,6 +441,7 @@ class DashboardController extends Controller
                 $att->avg_speed = round(
                     DB::table('tryout_answers')->where('tryout_attempt_id', $att->id)->avg('time_spent_seconds') ?? 0
                 );
+
                 return $att;
             });
 
@@ -453,13 +460,13 @@ class DashboardController extends Controller
             return $redirect;
         }
 
-        $data     = $this->getFrameData($user);
+        $data = $this->getFrameData($user);
         $bestData = $this->getBestOwnedAttemptsData($user->id);
 
-        $data['bestAttempts']       = $bestData['bestAttempts'];
-        $data['attemptsHistory']    = $bestData['bestAttempts'];
-        $data['diagnostics']        = $bestData['diagnostics'];
-        $data['diagSummary']        = $bestData['diagSummary'];
+        $data['bestAttempts'] = $bestData['bestAttempts'];
+        $data['attemptsHistory'] = $bestData['bestAttempts'];
+        $data['diagnostics'] = $bestData['diagnostics'];
+        $data['diagSummary'] = $bestData['diagSummary'];
         $data['accumulatedSummary'] = $bestData['accumulatedSummary'];
 
         return view('dashboard.pages.diagnostic', $data);
@@ -479,29 +486,29 @@ class DashboardController extends Controller
 
         // Nilai default statistik agar view tidak pernah error Undefined variable $tryoutStats
         $defaultTryoutStats = [
-            'total_packages'  => 0,
-            'total_tryouts'   => 0,
-            'completed'       => 0,
+            'total_packages' => 0,
+            'total_tryouts' => 0,
+            'completed' => 0,
             'completed_count' => 0,
-            'remaining'       => 0,
+            'remaining' => 0,
             'remaining_count' => 0,
-            'total_attempts'  => 0,
-            'best_score'      => 0,
-            'highest_score'   => 0,
-            'avg_score'       => 0,
-            'passed_count'    => 0,
+            'total_attempts' => 0,
+            'best_score' => 0,
+            'highest_score' => 0,
+            'avg_score' => 0,
+            'passed_count' => 0,
         ];
 
         // 1. Ambil paket aktif milik user
         $ownedPackages = $this->getActiveUserPackages($user->id);
-        $packageIds    = $ownedPackages->pluck('package_id')->toArray();
+        $packageIds = $ownedPackages->pluck('package_id')->toArray();
 
         if (empty($packageIds)) {
-            $data['purchasedPackages']      = collect();
-            $data['tryouts']                = collect();
-            $data['tryoutTypes']            = collect();
+            $data['purchasedPackages'] = collect();
+            $data['tryouts'] = collect();
+            $data['tryoutTypes'] = collect();
             $data['totalAccessibleTryouts'] = 0;
-            $data['tryoutStats']            = $defaultTryoutStats;
+            $data['tryoutStats'] = $defaultTryoutStats;
 
             return view('dashboard.pages.tryouts', $data);
         }
@@ -522,7 +529,7 @@ class DashboardController extends Controller
         // 3. Ambil seluruh riwayat pengerjaan user untuk tryout yang bisa diakses
         $tryoutIds = $packageTryoutRows->pluck('id')->unique()->values()->toArray();
 
-        $attemptsByTryout = !empty($tryoutIds)
+        $attemptsByTryout = ! empty($tryoutIds)
             ? DB::table('tryout_attempts')
                 ->where('user_id', $user->id)
                 ->whereIn('tryout_id', $tryoutIds)
@@ -534,15 +541,15 @@ class DashboardController extends Controller
 
         // Tempelkan statistik riwayat ke setiap item tryout
         $packageTryoutRows->transform(function ($to) use ($attemptsByTryout) {
-            $userAttempts     = $attemptsByTryout->get($to->id, collect());
+            $userAttempts = $attemptsByTryout->get($to->id, collect());
             $finishedAttempts = $userAttempts->whereNotNull('finished_at');
 
             $to->user_attempts_count = $userAttempts->count();
-            $to->best_score          = $finishedAttempts->isNotEmpty()
+            $to->best_score = $finishedAttempts->isNotEmpty()
                 ? (int) $finishedAttempts->max('total_score')
                 : (int) ($userAttempts->max('total_score') ?? 0);
-            $to->is_passed           = $finishedAttempts->contains(fn ($att) => (bool) ($att->is_passed ?? false));
-            $to->latest_attempt_id   = optional($finishedAttempts->first())->id;
+            $to->is_passed = $finishedAttempts->contains(fn ($att) => (bool) ($att->is_passed ?? false));
+            $to->latest_attempt_id = optional($finishedAttempts->first())->id;
 
             return $to;
         });
@@ -555,32 +562,33 @@ class DashboardController extends Controller
                 ->get($pkg->package_id, collect())
                 ->unique('id')
                 ->values();
+
             return $pkg;
         });
 
-        $uniqueTryouts    = $packageTryoutRows->unique('id')->values();
+        $uniqueTryouts = $packageTryoutRows->unique('id')->values();
         $completedTryouts = $uniqueTryouts->filter(fn ($to) => (int) ($to->user_attempts_count ?? 0) > 0);
-        $totalAttempts    = (int) $uniqueTryouts->sum(fn ($to) => (int) ($to->user_attempts_count ?? 0));
-        $highestScore     = $completedTryouts->isNotEmpty() ? (int) $completedTryouts->max('best_score') : 0;
-        $avgScore         = $completedTryouts->isNotEmpty() ? (int) round($completedTryouts->avg('best_score')) : 0;
-        $passedCount      = $uniqueTryouts->where('is_passed', true)->count();
+        $totalAttempts = (int) $uniqueTryouts->sum(fn ($to) => (int) ($to->user_attempts_count ?? 0));
+        $highestScore = $completedTryouts->isNotEmpty() ? (int) $completedTryouts->max('best_score') : 0;
+        $avgScore = $completedTryouts->isNotEmpty() ? (int) round($completedTryouts->avg('best_score')) : 0;
+        $passedCount = $uniqueTryouts->where('is_passed', true)->count();
 
-        $data['purchasedPackages']      = $purchasedPackages;
-        $data['tryouts']                = $uniqueTryouts;
-        $data['tryoutTypes']            = $uniqueTryouts->pluck('type')->filter()->unique()->values();
+        $data['purchasedPackages'] = $purchasedPackages;
+        $data['tryouts'] = $uniqueTryouts;
+        $data['tryoutTypes'] = $uniqueTryouts->pluck('type')->filter()->unique()->values();
         $data['totalAccessibleTryouts'] = $uniqueTryouts->count();
-        $data['tryoutStats']            = [
-            'total_packages'  => $purchasedPackages->count(),
-            'total_tryouts'   => $uniqueTryouts->count(),
-            'completed'       => $completedTryouts->count(),
+        $data['tryoutStats'] = [
+            'total_packages' => $purchasedPackages->count(),
+            'total_tryouts' => $uniqueTryouts->count(),
+            'completed' => $completedTryouts->count(),
             'completed_count' => $completedTryouts->count(),
-            'remaining'       => max(0, $uniqueTryouts->count() - $completedTryouts->count()),
+            'remaining' => max(0, $uniqueTryouts->count() - $completedTryouts->count()),
             'remaining_count' => max(0, $uniqueTryouts->count() - $completedTryouts->count()),
-            'total_attempts'  => $totalAttempts,
-            'best_score'      => $highestScore,
-            'highest_score'   => $highestScore,
-            'avg_score'       => $avgScore,
-            'passed_count'    => $passedCount,
+            'total_attempts' => $totalAttempts,
+            'best_score' => $highestScore,
+            'highest_score' => $highestScore,
+            'avg_score' => $avgScore,
+            'passed_count' => $passedCount,
         ];
 
         return view('dashboard.pages.tryouts', $data);
@@ -591,7 +599,7 @@ class DashboardController extends Controller
      */
     private function hasMaterialAccess($user, $material): bool
     {
-        if (!$user || !$material) {
+        if (! $user || ! $material) {
             return false;
         }
 
@@ -620,10 +628,10 @@ class DashboardController extends Controller
     private function materialSecurityHeaders(): array
     {
         return [
-            'Cache-Control'          => 'no-store, no-cache, must-revalidate, max-age=0',
-            'Pragma'                 => 'no-cache',
-            'Expires'                => 'Sat, 01 Jan 2000 00:00:00 GMT',
-            'X-Frame-Options'        => 'SAMEORIGIN',
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma' => 'no-cache',
+            'Expires' => 'Sat, 01 Jan 2000 00:00:00 GMT',
+            'X-Frame-Options' => 'SAMEORIGIN',
             'X-Content-Type-Options' => 'nosniff',
         ];
     }
@@ -640,15 +648,15 @@ class DashboardController extends Controller
             return $redirect;
         }
 
-        $now  = Carbon::now();
+        $now = Carbon::now();
         $data = $this->getFrameData($user);
 
         // 1. Ambil paket aktif milik user
         $ownedPackages = $this->getActiveUserPackages($user->id);
-        $packageIds    = $ownedPackages->pluck('package_id')->toArray();
+        $packageIds = $ownedPackages->pluck('package_id')->toArray();
 
         // 2. Ambil relasi materi yang masuk di paket-paket aktif user
-        $packageMaterialRows = !empty($packageIds)
+        $packageMaterialRows = ! empty($packageIds)
             ? DB::table('package_items')
                 ->join('materials', 'package_items.item_id', '=', 'materials.id')
                 ->join('topics', 'materials.topic_id', '=', 'topics.id')
@@ -681,12 +689,13 @@ class DashboardController extends Controller
             : collect();
 
         $formatMaterial = function ($mat) {
-            $duration              = max(1, (int) ($mat->duration ?? 60));
-            $watched               = (int) ($mat->last_watched_second ?? 0);
-            $mat->type             = strtolower(trim($mat->type ?? 'video'));
-            $mat->progress_percent = !empty($mat->is_completed) ? 100 : min(99, (int) round(($watched / $duration) * 100));
+            $duration = max(1, (int) ($mat->duration ?? 60));
+            $watched = (int) ($mat->last_watched_second ?? 0);
+            $mat->type = strtolower(trim($mat->type ?? 'video'));
+            $mat->progress_percent = ! empty($mat->is_completed) ? 100 : min(99, (int) round(($watched / $duration) * 100));
             $mat->duration_minutes = (int) ceil($duration / 60);
-            $mat->is_free_preview  = (bool) ($mat->is_free_preview ?? false);
+            $mat->is_free_preview = (bool) ($mat->is_free_preview ?? false);
+
             return $mat;
         };
 
@@ -703,16 +712,16 @@ class DashboardController extends Controller
                     ->unique('id')
                     ->values();
 
-                $pkg->materials    = $items;
-                $pkg->video_count  = $items->where('type', 'video')->count();
-                $pkg->pdf_count    = $items->whereIn('type', ['pdf', 'text'])->count();
+                $pkg->materials = $items;
+                $pkg->video_count = $items->where('type', 'video')->count();
+                $pkg->pdf_count = $items->whereIn('type', ['pdf', 'text'])->count();
                 $pkg->avg_progress = $items->count() > 0 ? (int) round($items->avg('progress_percent')) : 0;
 
                 if (is_null($pkg->expires_at)) {
                     $pkg->expires_label = 'Akses Selamanya';
                 } else {
                     $days = max(0, (int) $now->diffInDays(Carbon::parse($pkg->expires_at), false));
-                    $pkg->expires_label = 'Aktif ' . $days . ' hari lagi';
+                    $pkg->expires_label = 'Aktif '.$days.' hari lagi';
                 }
 
                 return $pkg;
@@ -747,7 +756,7 @@ class DashboardController extends Controller
             ->orderBy('subjects.name')
             ->orderBy('materials.id');
 
-        if (!empty($ownedMaterialIds)) {
+        if (! empty($ownedMaterialIds)) {
             $freeMaterialsQuery->whereNotIn('materials.id', $ownedMaterialIds);
         }
 
@@ -759,13 +768,13 @@ class DashboardController extends Controller
             ->unique('id')
             ->values();
 
-        $data['purchasedPackages']        = $purchasedPackages;
-        $data['freeMaterials']            = $freeMaterials;
-        $data['materials']                = $allAccessible;
-        $data['subjectsList']             = $allAccessible->pluck('subject_name')->filter()->unique()->sort()->values();
+        $data['purchasedPackages'] = $purchasedPackages;
+        $data['freeMaterials'] = $freeMaterials;
+        $data['materials'] = $allAccessible;
+        $data['subjectsList'] = $allAccessible->pluck('subject_name')->filter()->unique()->sort()->values();
         $data['totalAccessibleMaterials'] = $allAccessible->count();
-        $data['totalVideos']              = $allAccessible->where('type', 'video')->count();
-        $data['totalPdfs']                = $allAccessible->whereIn('type', ['pdf', 'text'])->count();
+        $data['totalVideos'] = $allAccessible->where('type', 'video')->count();
+        $data['totalPdfs'] = $allAccessible->whereIn('type', ['pdf', 'text'])->count();
 
         return response()
             ->view('dashboard.pages.materials', $data)
@@ -779,7 +788,7 @@ class DashboardController extends Controller
     public function materialAccess($id)
     {
         $user = Auth::user();
-        if (!$user) {
+        if (! $user) {
             return response()->json(['status' => 'error', 'message' => 'Sesi login berakhir.'], 401);
         }
 
@@ -803,11 +812,11 @@ class DashboardController extends Controller
             )
             ->first();
 
-        if (!$material) {
+        if (! $material) {
             return response()->json(['status' => 'error', 'message' => 'Materi tidak ditemukan.'], 404);
         }
 
-        if (!$this->hasMaterialAccess($user, $material)) {
+        if (! $this->hasMaterialAccess($user, $material)) {
             ActivityLogger::logError(
                 errorType: 'access_denied',
                 message: "Akses ditolak ke materi #{$material->id} ({$material->title}): paket tidak aktif.",
@@ -817,7 +826,7 @@ class DashboardController extends Controller
             );
 
             return response()->json([
-                'status'  => 'error',
+                'status' => 'error',
                 'message' => 'Anda belum memiliki akses aktif untuk membuka materi ini.',
             ], 403);
         }
@@ -832,9 +841,9 @@ class DashboardController extends Controller
         );
 
         $rawUrl = trim((string) ($material->content_url ?? ''));
-        $type   = strtolower(trim($material->type ?? 'video'));
-        $mode   = 'video_file';
-        $src    = route('dashboard.materials.stream', $material->id);
+        $type = strtolower(trim($material->type ?? 'video'));
+        $mode = 'video_file';
+        $src = route('dashboard.materials.stream', $material->id);
 
         // Deteksi ID Google Drive dari berbagai format link (/file/d/..., /d/..., ?id=...)
         $driveFileId = null;
@@ -844,50 +853,50 @@ class DashboardController extends Controller
 
         if (preg_match('/docs\.google\.com\/(document|presentation|spreadsheets)\/d\/([a-zA-Z0-9_-]+)/i', $rawUrl, $mDoc)) {
             $mode = 'gdrive';
-            $src  = 'https://docs.google.com/' . $mDoc[1] . '/d/' . $mDoc[2] . '/preview';
+            $src = 'https://docs.google.com/'.$mDoc[1].'/d/'.$mDoc[2].'/preview';
         } elseif ($type === 'pdf' || str_ends_with(strtolower(parse_url($rawUrl, PHP_URL_PATH) ?? ''), '.pdf')) {
             if ($driveFileId) {
                 $mode = 'gdrive';
-                $src  = 'https://drive.google.com/file/d/' . $driveFileId . '/preview';
+                $src = 'https://drive.google.com/file/d/'.$driveFileId.'/preview';
             } else {
                 $mode = 'pdf';
-                $src  = route('dashboard.materials.stream', $material->id);
+                $src = route('dashboard.materials.stream', $material->id);
             }
         } elseif (preg_match('/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i', $rawUrl, $m)) {
             $mode = 'youtube';
-            $src  = 'https://www.youtube-nocookie.com/embed/' . $m[1] . '?rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&enablejsapi=1';
+            $src = 'https://www.youtube-nocookie.com/embed/'.$m[1].'?rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&enablejsapi=1';
         } elseif (preg_match('/vimeo\.com\/(?:video\/)?(\d+)/i', $rawUrl, $m)) {
             $mode = 'vimeo';
-            $src  = 'https://player.vimeo.com/video/' . $m[1] . '?dnt=1&title=0&byline=0&portrait=0';
+            $src = 'https://player.vimeo.com/video/'.$m[1].'?dnt=1&title=0&byline=0&portrait=0';
         } elseif ($driveFileId) {
             $mode = 'gdrive';
-            $src  = 'https://drive.google.com/file/d/' . $driveFileId . '/preview';
+            $src = 'https://drive.google.com/file/d/'.$driveFileId.'/preview';
         } elseif ($type === 'text') {
             $mode = 'text';
-            $src  = $rawUrl;
+            $src = $rawUrl;
         }
 
         $category = strtoupper(trim((string) ($material->category ?: ($material->subject_code ?: ($material->subject_name ?: 'MATERI')))));
 
         return response()->json([
-            'status'              => 'success',
-            'id'                  => (int) $material->id,
-            'title'               => $material->title,
-            'category'            => $category,
-            'subject'             => $material->subject_name ?? 'Materi',
-            'topic'               => $material->sub_chapter ?: ($material->topic_name ?? ''),
-            'instructor'          => $material->instructor_name ?? 'Mentor Forecasting Academy',
-            'type'                => $type,
-            'mode'                => $mode,
-            'src'                 => $src,
-            'duration'            => (int) ($material->duration ?? 0),
+            'status' => 'success',
+            'id' => (int) $material->id,
+            'title' => $material->title,
+            'category' => $category,
+            'subject' => $material->subject_name ?? 'Materi',
+            'topic' => $material->sub_chapter ?: ($material->topic_name ?? ''),
+            'instructor' => $material->instructor_name ?? 'Mentor Forecasting Academy',
+            'type' => $type,
+            'mode' => $mode,
+            'src' => $src,
+            'duration' => (int) ($material->duration ?? 0),
             'last_watched_second' => (int) ($material->last_watched_second ?? 0),
-            'is_completed'        => (bool) ($material->is_completed ?? false),
-            'progress_url'        => route('dashboard.materials.progress', $material->id),
-            'watermark'           => [
-                'name'  => $user->name,
+            'is_completed' => (bool) ($material->is_completed ?? false),
+            'progress_url' => route('dashboard.materials.progress', $material->id),
+            'watermark' => [
+                'name' => $user->name,
                 'email' => $user->email,
-                'uid'   => 'ID-' . str_pad((string) $user->id, 5, '0', STR_PAD_LEFT),
+                'uid' => 'ID-'.str_pad((string) $user->id, 5, '0', STR_PAD_LEFT),
             ],
         ])->withHeaders($this->materialSecurityHeaders());
     }
@@ -899,12 +908,12 @@ class DashboardController extends Controller
     public function streamMaterial(Request $request, $id)
     {
         $user = Auth::user();
-        if (!$user) {
+        if (! $user) {
             abort(401, 'Unauthorized');
         }
 
         $material = DB::table('materials')->where('id', $id)->first();
-        if (!$material || !$this->hasMaterialAccess($user, $material)) {
+        if (! $material || ! $this->hasMaterialAccess($user, $material)) {
             abort(403, 'Akses ditolak.');
         }
 
@@ -921,12 +930,12 @@ class DashboardController extends Controller
         }
 
         // 1. Cek apakah file berada di server lokal (public/ atau storage/app/public/)
-        $localPath  = null;
-        $urlPath    = ltrim((string) parse_url($rawUrl, PHP_URL_PATH), '/');
+        $localPath = null;
+        $urlPath = ltrim((string) parse_url($rawUrl, PHP_URL_PATH), '/');
         $candidates = [
             public_path($urlPath),
-            storage_path('app/public/' . preg_replace('#^storage/#', '', $urlPath)),
-            storage_path('app/' . $urlPath),
+            storage_path('app/public/'.preg_replace('#^storage/#', '', $urlPath)),
+            storage_path('app/'.$urlPath),
         ];
 
         $allowedRoots = array_filter([realpath(public_path()), realpath(storage_path('app'))]);
@@ -945,22 +954,22 @@ class DashboardController extends Controller
         if ($localPath) {
             $fileSize = filesize($localPath);
             $mimeType = mime_content_type($localPath) ?: 'application/octet-stream';
-            $start    = 0;
-            $end      = $fileSize - 1;
-            $status   = 200;
+            $start = 0;
+            $end = $fileSize - 1;
+            $status = 200;
 
             $headers = array_merge($this->materialSecurityHeaders(), [
-                'Content-Type'        => $mimeType,
+                'Content-Type' => $mimeType,
                 'Content-Disposition' => 'inline; filename="protected-content"',
-                'Accept-Ranges'       => 'bytes',
+                'Accept-Ranges' => 'bytes',
             ]);
 
             if ($request->headers->has('Range') && preg_match('/bytes=(\d*)-(\d*)/', $request->header('Range'), $matches)) {
                 $cStart = $matches[1] !== '' ? (int) $matches[1] : $start;
-                $cEnd   = $matches[2] !== '' ? (int) $matches[2] : $end;
+                $cEnd = $matches[2] !== '' ? (int) $matches[2] : $end;
                 if ($cStart <= $cEnd && $cEnd < $fileSize) {
-                    $start  = $cStart;
-                    $end    = $cEnd;
+                    $start = $cStart;
+                    $end = $cEnd;
                     $status = 206;
                     $headers['Content-Range'] = "bytes {$start}-{$end}/{$fileSize}";
                 }
@@ -973,7 +982,7 @@ class DashboardController extends Controller
                 $handle = fopen($localPath, 'rb');
                 fseek($handle, $start);
                 $remaining = $length;
-                while ($remaining > 0 && !feof($handle)) {
+                while ($remaining > 0 && ! feof($handle)) {
                     $chunk = fread($handle, min(1024 * 64, $remaining));
                     echo $chunk;
                     flush();
@@ -986,14 +995,14 @@ class DashboardController extends Controller
         // 2. Jika file berada di URL eksternal HTTPS (misal PDF di cloud/CDN), proxy-kan agar PDF.js bebas CORS
         if (preg_match('#^https?://#i', $rawUrl)) {
             $remote = Http::timeout(25)->get($rawUrl);
-            if (!$remote->successful()) {
+            if (! $remote->successful()) {
                 abort(404, 'Gagal memuat berkas materi dari server sumber.');
             }
 
             $mime = $remote->header('Content-Type') ?: ($material->type === 'pdf' ? 'application/pdf' : 'video/mp4');
 
             return response($remote->body(), 200, array_merge($this->materialSecurityHeaders(), [
-                'Content-Type'        => $mime,
+                'Content-Type' => $mime,
                 'Content-Disposition' => 'inline; filename="protected-content"',
             ]));
         }
@@ -1006,16 +1015,16 @@ class DashboardController extends Controller
      */
     public function updateMaterialProgress(Request $request, $id)
     {
-        $user     = Auth::user();
+        $user = Auth::user();
         $material = DB::table('materials')->where('id', $id)->first();
 
-        if (!$user || !$material || !$this->hasMaterialAccess($user, $material)) {
+        if (! $user || ! $material || ! $this->hasMaterialAccess($user, $material)) {
             return response()->json(['status' => 'error'], 403);
         }
 
-        $watchedSec  = max(0, (int) $request->input('watched_second', 0));
+        $watchedSec = max(0, (int) $request->input('watched_second', 0));
         $isCompleted = $request->boolean('is_completed', false);
-        $duration    = max(1, (int) ($material->duration ?? 60));
+        $duration = max(1, (int) ($material->duration ?? 60));
 
         if ($watchedSec >= ($duration * 0.9)) {
             $isCompleted = true;
@@ -1027,28 +1036,28 @@ class DashboardController extends Controller
             ->first();
 
         $finalCompleted = $isCompleted || (bool) ($existing->is_completed ?? false);
-        $finalWatched   = max($watchedSec, (int) ($existing->last_watched_second ?? 0));
+        $finalWatched = max($watchedSec, (int) ($existing->last_watched_second ?? 0));
 
         if ($existing) {
             DB::table('user_material_progress')
                 ->where('id', $existing->id)
                 ->update([
                     'last_watched_second' => $finalWatched,
-                    'is_completed'        => $finalCompleted ? 1 : 0,
-                    'updated_at'          => now(),
+                    'is_completed' => $finalCompleted ? 1 : 0,
+                    'updated_at' => now(),
                 ]);
         } else {
             DB::table('user_material_progress')->insert([
-                'user_id'             => $user->id,
-                'material_id'         => $material->id,
+                'user_id' => $user->id,
+                'material_id' => $material->id,
                 'last_watched_second' => $finalWatched,
-                'is_completed'        => $finalCompleted ? 1 : 0,
-                'created_at'          => now(),
-                'updated_at'          => now(),
+                'is_completed' => $finalCompleted ? 1 : 0,
+                'created_at' => now(),
+                'updated_at' => now(),
             ]);
         }
 
-        if ($isCompleted && !($existing->is_completed ?? false)) {
+        if ($isCompleted && ! ($existing->is_completed ?? false)) {
             ActivityLogger::log(
                 module: 'material',
                 action: 'material_completed',
@@ -1062,9 +1071,9 @@ class DashboardController extends Controller
         $percent = $finalCompleted ? 100 : min(99, (int) round(($finalWatched / $duration) * 100));
 
         return response()->json([
-            'status'           => 'success',
+            'status' => 'success',
             'progress_percent' => $percent,
-            'is_completed'     => $finalCompleted,
+            'is_completed' => $finalCompleted,
         ]);
     }
 
@@ -1085,6 +1094,8 @@ class DashboardController extends Controller
 
     /**
      * Fitur 6: Katalog Paket & Riwayat Transaksi (/dashboard/paket)
+     * Dilengkapi penjabaran isi paket lengkap (Tryout, Video, Modul, Private 1-on-1),
+     * deteksi irisan konten yang sudah dimiliki dari paket aktif lain, serta riwayat transaksi.
      */
     public function packages()
     {
@@ -1093,36 +1104,501 @@ class DashboardController extends Controller
             return $redirect;
         }
 
-        $now  = Carbon::now();
+        $now = Carbon::now();
         $data = $this->getFrameData($user);
 
-        $myAccesses = DB::table('user_accesses')
-            ->where('user_id', $user->id)
-            ->get()
-            ->map(function ($acc) use ($now) {
-                $acc->is_active = is_null($acc->expires_at)
-                    ? true
-                    : Carbon::parse($acc->expires_at)->greaterThanOrEqualTo($now);
-                return $acc;
-            });
+        $packageTypeLabels = [
+            'bundling' => 'Bundling Lengkap',
+            'to_full' => 'Tryout Full',
+            'to_materi' => 'Tryout Per Materi',
+            'private_1on1' => 'Private 1-on-1',
+            'custom' => 'Custom Bundling',
+        ];
 
-        $data['catalogPackages'] = DB::table('packages')
+        $tryoutTypeLabels = [
+            'full_skd' => 'Tryout Full SKD',
+            'per_materi' => 'Mini TO Materi',
+            'psikologi_koran' => 'Tes Psikologi',
+            'hafal_denah' => 'Hafal Denah',
+        ];
+
+        $tryoutItemTypes = ['tryout', 'App\\Models\\Tryout'];
+        $materialItemTypes = ['material', 'video', 'pdf', 'text', 'App\\Models\\Material'];
+        $mentorItemTypes = ['private_1on1'];
+
+        // 1. Ambil seluruh paket aktif milik user (berdasarkan user_accesses)
+        $activeOwnedPackages = $this->getActiveUserPackages($user->id);
+        $activeAccessByPkgId = $activeOwnedPackages->keyBy(fn ($row) => (int) $row->package_id);
+        $ownedPackageIds = $activeOwnedPackages->pluck('package_id')->map(fn ($id) => (int) $id)->all();
+
+        // 2. Ambil seluruh katalog paket + seluruh isi package_items secara batch (tanpa N+1)
+        $rawCatalogPackages = DB::table('packages')
             ->orderBy('sort_order')
-            ->get()
-            ->map(function ($pkg) use ($myAccesses) {
-                $pkg->features_list = json_decode($pkg->features ?? '[]', true);
-                $pkg->is_owned      = $myAccesses->where('package_id', $pkg->id)->where('is_active', true)->isNotEmpty();
-                return $pkg;
-            });
-
-        $data['packageTypes'] = $data['catalogPackages']->pluck('type')->filter()->unique()->values();
-
-        $data['transactions'] = DB::table('transactions')
-            ->join('packages', 'transactions.package_id', '=', 'packages.id')
-            ->where('transactions.user_id', $user->id)
-            ->select('transactions.*', 'packages.name as package_name')
-            ->orderByDesc('transactions.created_at')
+            ->orderBy('id')
             ->get();
+
+        $allPackageIds = $rawCatalogPackages
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->merge($ownedPackageIds)
+            ->unique()
+            ->values()
+            ->all();
+
+        $allPackageItems = ! empty($allPackageIds)
+            ? DB::table('package_items')
+                ->whereIn('package_id', $allPackageIds)
+                ->orderBy('id')
+                ->get()
+            : collect();
+
+        $itemsByPackage = $allPackageItems->groupBy(fn ($item) => (int) $item->package_id);
+
+        // 3. Petakan item apa saja yang SUDAH DIMILIKI user dari paket-paket aktifnya (untuk deteksi irisan)
+        $ownedTryoutPackagesMap = [];
+        $ownedMaterialPackagesMap = [];
+        $ownedMentorPackagesMap = [];
+
+        foreach ($activeOwnedPackages as $ownedPkg) {
+            $ownedPkgId = (int) $ownedPkg->package_id;
+            $ownedPkgName = (string) $ownedPkg->package_name;
+            $ownedItems = $itemsByPackage->get($ownedPkgId, collect());
+
+            foreach ($ownedItems as $item) {
+                $itemId = (int) $item->item_id;
+                $itemType = (string) $item->item_type;
+
+                if (in_array($itemType, $tryoutItemTypes, true)) {
+                    $ownedTryoutPackagesMap[$itemId][] = $ownedPkgName;
+                } elseif (in_array($itemType, $materialItemTypes, true)) {
+                    $ownedMaterialPackagesMap[$itemId][] = $ownedPkgName;
+                } elseif (in_array($itemType, $mentorItemTypes, true)) {
+                    $ownedMentorPackagesMap[$itemId][] = $ownedPkgName;
+                }
+            }
+        }
+
+        foreach ($ownedTryoutPackagesMap as $k => $names) {
+            $ownedTryoutPackagesMap[$k] = array_values(array_unique($names));
+        }
+        foreach ($ownedMaterialPackagesMap as $k => $names) {
+            $ownedMaterialPackagesMap[$k] = array_values(array_unique($names));
+        }
+        foreach ($ownedMentorPackagesMap as $k => $names) {
+            $ownedMentorPackagesMap[$k] = array_values(array_unique($names));
+        }
+
+        // 4. Batch query detail master Tryout, Materi (Video/PDF/Teks), dan Mentor Private
+        $allTryoutIds = $allPackageItems
+            ->whereIn('item_type', $tryoutItemTypes)
+            ->pluck('item_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $allMaterialIds = $allPackageItems
+            ->whereIn('item_type', $materialItemTypes)
+            ->pluck('item_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $allMentorIds = $allPackageItems
+            ->whereIn('item_type', $mentorItemTypes)
+            ->pluck('item_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $tryoutsMap = collect();
+        if (! empty($allTryoutIds)) {
+            $hasProgramsTable = Schema::hasTable('programs');
+            $hasTryoutCodeCol = Schema::hasColumn('tryouts', 'code');
+
+            $tryoutSelect = [
+                'tryouts.id',
+                'tryouts.title',
+                'tryouts.type',
+                'tryouts.duration_minutes',
+                'tryouts.total_questions',
+                'tryouts.is_active',
+            ];
+            if ($hasTryoutCodeCol) {
+                $tryoutSelect[] = 'tryouts.code';
+            }
+
+            $tryoutQuery = DB::table('tryouts')
+                ->whereIn('tryouts.id', $allTryoutIds)
+                ->where('tryouts.is_active', 1);
+
+            if ($hasProgramsTable && Schema::hasColumn('tryouts', 'program_id')) {
+                $tryoutQuery->leftJoin('programs', 'programs.id', '=', 'tryouts.program_id');
+                $tryoutSelect[] = 'programs.name as program_name';
+            }
+
+            $tryoutsMap = $tryoutQuery
+                ->select($tryoutSelect)
+                ->get()
+                ->keyBy(fn ($row) => (int) $row->id);
+        }
+
+        $materialsMap = collect();
+        if (! empty($allMaterialIds)) {
+            $materialsMap = DB::table('materials')
+                ->leftJoin('topics', 'topics.id', '=', 'materials.topic_id')
+                ->leftJoin('subjects', 'subjects.id', '=', 'topics.subject_id')
+                ->leftJoin('users as instructors', 'instructors.id', '=', 'materials.instructor_id')
+                ->whereIn('materials.id', $allMaterialIds)
+                ->select(
+                    'materials.id',
+                    'materials.title',
+                    'materials.type',
+                    'materials.category',
+                    'materials.chapter',
+                    'materials.sub_chapter',
+                    'materials.duration',
+                    'materials.is_free_preview',
+                    'topics.name as topic_name',
+                    'subjects.name as subject_name',
+                    'subjects.code as subject_code',
+                    'instructors.name as instructor_name'
+                )
+                ->get()
+                ->keyBy(fn ($row) => (int) $row->id);
+        }
+
+        $mentorsMap = collect();
+        if (! empty($allMentorIds)) {
+            $mentorsMap = DB::table('users')
+                ->whereIn('id', $allMentorIds)
+                ->select('id', 'name', 'email')
+                ->get()
+                ->keyBy(fn ($row) => (int) $row->id);
+        }
+
+        // 5. Ambil Riwayat Transaksi milik user (sekalian mendeteksi invoice pending per paket)
+        $rawTransactions = DB::table('transactions')
+            ->leftJoin('packages', 'transactions.package_id', '=', 'packages.id')
+            ->where('transactions.user_id', $user->id)
+            ->select(
+                'transactions.*',
+                'packages.name as package_name',
+                'packages.type as package_type',
+                'packages.badge_text as package_badge',
+                'packages.active_period_days'
+            )
+            ->orderByDesc('transactions.created_at')
+            ->orderByDesc('transactions.id')
+            ->get();
+
+        $transactions = $rawTransactions->map(function ($trx) use ($packageTypeLabels) {
+            $status = strtolower(trim((string) ($trx->payment_status ?? 'pending')));
+
+            $trx->package_name = $trx->package_name ?: 'Paket Belajar';
+            $trx->package_type_label = $packageTypeLabels[$trx->package_type ?? '']
+                ?? strtoupper(str_replace('_', ' ', (string) ($trx->package_type ?: 'PAKET')));
+            $trx->status_normalized = $status;
+            $trx->payment_method = $trx->payment_method ?: 'QRIS / Transfer';
+            $trx->created_formatted = $trx->created_at
+                ? Carbon::parse($trx->created_at)->translatedFormat('d M Y, H:i')
+                : '-';
+            $trx->paid_formatted = ! empty($trx->paid_at)
+                ? Carbon::parse($trx->paid_at)->translatedFormat('d M Y, H:i')
+                : null;
+            $trx->invoice_url = route('dashboard.payment.invoice', $trx->invoice_code);
+            $trx->checkout_url = ! empty($trx->package_id)
+                ? route('dashboard.payment.checkout', $trx->package_id)
+                : null;
+
+            return $trx;
+        });
+
+        $pendingTrxByPackage = $transactions
+            ->where('status_normalized', 'pending')
+            ->groupBy(fn ($trx) => (int) $trx->package_id)
+            ->map(fn ($group) => $group->first());
+
+        // 6. Susun Katalog Paket + Detail Isi + Penanda Irisan + Payload Modal JSON
+        $packagesModalPayload = [];
+
+        $catalogPackages = $rawCatalogPackages->map(function ($pkg) use (
+            $now,
+            $activeAccessByPkgId,
+            $itemsByPackage,
+            $tryoutItemTypes,
+            $materialItemTypes,
+            $mentorItemTypes,
+            $tryoutsMap,
+            $materialsMap,
+            $mentorsMap,
+            $ownedTryoutPackagesMap,
+            $ownedMaterialPackagesMap,
+            $ownedMentorPackagesMap,
+            $packageTypeLabels,
+            $tryoutTypeLabels,
+            $pendingTrxByPackage,
+            &$packagesModalPayload
+        ) {
+            $pkgId = (int) $pkg->id;
+            $activeAcc = $activeAccessByPkgId->get($pkgId);
+            $isOwned = ! is_null($activeAcc);
+            $pendingTrx = $pendingTrxByPackage->get($pkgId);
+            $pkgItems = $itemsByPackage->get($pkgId, collect());
+
+            $decodedFeatures = json_decode($pkg->features ?? '[]', true);
+            $featuresList = is_array($decodedFeatures)
+                ? array_values(array_filter($decodedFeatures, fn ($f) => trim((string) $f) !== ''))
+                : [];
+
+            // Harga & diskon
+            $normalPrice = (int) ($pkg->price ?? 0);
+            $discountPrice = ! empty($pkg->discount_price) ? (int) $pkg->discount_price : null;
+            $hasDiscount = ! is_null($discountPrice) && $discountPrice > 0 && $discountPrice < $normalPrice;
+            $effectivePrice = $hasDiscount ? $discountPrice : $normalPrice;
+            $savingsAmount = $hasDiscount ? max(0, $normalPrice - $discountPrice) : 0;
+            $discountPct = ($hasDiscount && $normalPrice > 0)
+                ? (int) round(($savingsAmount / $normalPrice) * 100)
+                : 0;
+
+            // Label masa aktif jika sudah dimiliki
+            $ownedExpiresLabel = null;
+            if ($isOwned) {
+                if (is_null($activeAcc->expires_at)) {
+                    $ownedExpiresLabel = 'Aktif Selamanya';
+                } else {
+                    $expCarbon = Carbon::parse($activeAcc->expires_at);
+                    $daysLeft = max(0, (int) $now->diffInDays($expCarbon, false));
+                    $ownedExpiresLabel = 'Aktif s.d. '.$expCarbon->translatedFormat('d M Y').' ('.$daysLeft.' hari lagi)';
+                }
+            }
+
+            // Susun daftar isi Tryout dalam paket + tandai jika sudah dimiliki
+            $seenTryoutIds = [];
+            $pkgTryouts = [];
+            foreach ($pkgItems->whereIn('item_type', $tryoutItemTypes) as $pi) {
+                $tid = (int) $pi->item_id;
+                if (in_array($tid, $seenTryoutIds, true) || ! $tryoutsMap->has($tid)) {
+                    continue;
+                }
+                $seenTryoutIds[] = $tid;
+                $to = $tryoutsMap->get($tid);
+                $ownedVia = $ownedTryoutPackagesMap[$tid] ?? [];
+                $itemOwned = $isOwned || ! empty($ownedVia);
+
+                $pkgTryouts[] = [
+                    'id' => $tid,
+                    'code' => $to->code ?? ('TO-'.$tid),
+                    'title' => $to->title,
+                    'type' => $to->type ?? 'full_skd',
+                    'type_label' => $tryoutTypeLabels[$to->type ?? ''] ?? strtoupper(str_replace('_', ' ', (string) ($to->type ?? 'CBT'))),
+                    'program_name' => $to->program_name ?? 'Program Utama',
+                    'duration_minutes' => (int) ($to->duration_minutes ?? 0),
+                    'total_questions' => (int) ($to->total_questions ?? 0),
+                    'is_owned' => $itemOwned,
+                    'owned_via_packages' => $ownedVia,
+                ];
+            }
+
+            // Susun daftar isi Materi (Video / PDF / Teks) dalam paket + tandai jika sudah dimiliki
+            $seenMaterialIds = [];
+            $pkgMaterials = [];
+            foreach ($pkgItems->whereIn('item_type', $materialItemTypes) as $pi) {
+                $mid = (int) $pi->item_id;
+                if (in_array($mid, $seenMaterialIds, true) || ! $materialsMap->has($mid)) {
+                    continue;
+                }
+                $seenMaterialIds[] = $mid;
+                $mat = $materialsMap->get($mid);
+                $matType = strtolower(trim((string) ($mat->type ?? 'video')));
+                $durationSec = (int) ($mat->duration ?? 0);
+                $durationMin = $durationSec > 0 ? (int) ceil($durationSec / 60) : 0;
+                $ownedVia = $ownedMaterialPackagesMap[$mid] ?? [];
+                $itemOwned = $isOwned || ! empty($ownedVia);
+
+                $pkgMaterials[] = [
+                    'id' => $mid,
+                    'title' => $mat->title,
+                    'type' => $matType,
+                    'type_label' => $matType === 'video' ? 'Video' : ($matType === 'pdf' ? 'Modul PDF' : 'Modul Teks'),
+                    'category' => strtoupper(trim((string) ($mat->category ?: ($mat->subject_code ?: 'MATERI')))),
+                    'subject_name' => $mat->subject_name ?: ($mat->category ?: 'Materi Belajar'),
+                    'topic_name' => $mat->sub_chapter ?: ($mat->topic_name ?: ''),
+                    'duration_minutes' => $durationMin,
+                    'instructor_name' => $mat->instructor_name ?: 'Mentor Forecasting Academy',
+                    'is_free_preview' => (bool) ($mat->is_free_preview ?? false),
+                    'is_owned' => $itemOwned,
+                    'owned_via_packages' => $ownedVia,
+                ];
+            }
+
+            // Susun daftar isi Mentor Private 1-on-1 dalam paket + tandai jika sudah dimiliki
+            $seenMentorIds = [];
+            $pkgMentors = [];
+            foreach ($pkgItems->whereIn('item_type', $mentorItemTypes) as $pi) {
+                $uid = (int) $pi->item_id;
+                if (in_array($uid, $seenMentorIds, true) || ! $mentorsMap->has($uid)) {
+                    continue;
+                }
+                $seenMentorIds[] = $uid;
+                $mentor = $mentorsMap->get($uid);
+                $ownedVia = $ownedMentorPackagesMap[$uid] ?? [];
+                $itemOwned = $isOwned || ! empty($ownedVia);
+
+                $pkgMentors[] = [
+                    'id' => $uid,
+                    'name' => $mentor->name,
+                    'custom_note' => $pi->custom_note ?? 'Sesi Mentoring Private 1-on-1',
+                    'is_owned' => $itemOwned,
+                    'owned_via_packages' => $ownedVia,
+                ];
+            }
+
+            $videosCount = count(array_filter($pkgMaterials, fn ($m) => $m['type'] === 'video'));
+            $pdfsCount = count(array_filter($pkgMaterials, fn ($m) => in_array($m['type'], ['pdf', 'text'], true)));
+            $tryoutsCount = count($pkgTryouts);
+            $mentorsCount = count($pkgMentors);
+            $totalItemsCount = $tryoutsCount + count($pkgMaterials) + $mentorsCount;
+
+            $ownedTryoutsCount = count(array_filter($pkgTryouts, fn ($t) => $t['is_owned']));
+            $ownedMaterialsCount = count(array_filter($pkgMaterials, fn ($m) => $m['is_owned']));
+            $ownedMentorsCount = count(array_filter($pkgMentors, fn ($m) => $m['is_owned']));
+            $ownedItemsCount = $ownedTryoutsCount + $ownedMaterialsCount + $ownedMentorsCount;
+            $newItemsCount = max(0, $totalItemsCount - $ownedItemsCount);
+
+            $hasOverlap = ! $isOwned && $ownedItemsCount > 0;
+            $allItemsOwned = ! $isOwned && $totalItemsCount > 0 && $ownedItemsCount === $totalItemsCount;
+
+            // Kumpulkan nama paket aktif lain yang beririsan
+            $overlapSourcePackages = [];
+            if ($hasOverlap) {
+                foreach ($pkgTryouts as $t) {
+                    foreach ($t['owned_via_packages'] as $srcPkg) {
+                        $overlapSourcePackages[] = $srcPkg;
+                    }
+                }
+                foreach ($pkgMaterials as $m) {
+                    foreach ($m['owned_via_packages'] as $srcPkg) {
+                        $overlapSourcePackages[] = $srcPkg;
+                    }
+                }
+                foreach ($pkgMentors as $mn) {
+                    foreach ($mn['owned_via_packages'] as $srcPkg) {
+                        $overlapSourcePackages[] = $srcPkg;
+                    }
+                }
+                $overlapSourcePackages = array_values(array_unique($overlapSourcePackages));
+            }
+
+            $typeKey = (string) ($pkg->type ?? 'bundling');
+            $typeLabel = $packageTypeLabels[$typeKey] ?? strtoupper(str_replace('_', ' ', $typeKey));
+
+            $checkoutUrl = route('dashboard.payment.checkout', $pkgId);
+            $pendingInvoiceCode = $pendingTrx ? $pendingTrx->invoice_code : null;
+            $pendingInvoiceUrl = $pendingTrx ? $pendingTrx->invoice_url : null;
+
+            $pkg->features_list = $featuresList;
+            $pkg->type_label = $typeLabel;
+            $pkg->is_owned = $isOwned;
+            $pkg->owned_expires_label = $ownedExpiresLabel;
+            $pkg->normal_price = $normalPrice;
+            $pkg->effective_price = $effectivePrice;
+            $pkg->has_discount = $hasDiscount;
+            $pkg->discount_percent = $discountPct;
+            $pkg->savings_amount = $savingsAmount;
+            $pkg->checkout_url = $checkoutUrl;
+            $pkg->pending_invoice_code = $pendingInvoiceCode;
+            $pkg->pending_invoice_url = $pendingInvoiceUrl;
+            $pkg->tryouts_count = $tryoutsCount;
+            $pkg->videos_count = $videosCount;
+            $pkg->pdfs_count = $pdfsCount;
+            $pkg->mentors_count = $mentorsCount;
+            $pkg->total_items_count = $totalItemsCount;
+            $pkg->owned_items_count = $ownedItemsCount;
+            $pkg->new_items_count = $newItemsCount;
+            $pkg->has_overlap = $hasOverlap;
+            $pkg->all_items_owned = $allItemsOwned;
+            $pkg->overlap_source_names = $overlapSourcePackages;
+            $pkg->private_sessions_count = (int) ($pkg->private_sessions_count ?? 0);
+            $pkg->search_haystack = strtolower(
+                $pkg->name.' '.
+                $typeLabel.' '.
+                ($pkg->badge_text ?? '').' '.
+                ($pkg->short_description ?? '').' '.
+                implode(' ', $featuresList).' '.
+                implode(' ', array_column($pkgTryouts, 'title')).' '.
+                implode(' ', array_column($pkgMaterials, 'title'))
+            );
+
+            // Payload terstruktur untuk popup detail paket sebelum checkout
+            $packagesModalPayload[$pkgId] = [
+                'id' => $pkgId,
+                'name' => $pkg->name,
+                'type' => $typeKey,
+                'type_label' => $typeLabel,
+                'badge_text' => $pkg->badge_text ?: 'Paket Belajar',
+                'short_description' => $pkg->short_description ?: '',
+                'is_featured' => (bool) ($pkg->is_featured ?? false),
+                'is_owned' => $isOwned,
+                'owned_expires_label' => $ownedExpiresLabel,
+                'active_period_days' => (int) ($pkg->active_period_days ?? 0),
+                'private_sessions_count' => (int) ($pkg->private_sessions_count ?? 0),
+                'price' => $normalPrice,
+                'discount_price' => $hasDiscount ? $discountPrice : null,
+                'effective_price' => $effectivePrice,
+                'has_discount' => $hasDiscount,
+                'discount_percent' => $discountPct,
+                'savings_amount' => $savingsAmount,
+                'features' => $featuresList,
+                'checkout_url' => $checkoutUrl,
+                'pending_invoice_code' => $pendingInvoiceCode,
+                'pending_invoice_url' => $pendingInvoiceUrl,
+                'has_overlap' => $hasOverlap,
+                'all_items_owned' => $allItemsOwned,
+                'overlap_source_names' => $overlapSourcePackages,
+                'counts' => [
+                    'tryouts' => $tryoutsCount,
+                    'videos' => $videosCount,
+                    'pdfs' => $pdfsCount,
+                    'mentors' => $mentorsCount,
+                    'total_items' => $totalItemsCount,
+                    'owned_items' => $ownedItemsCount,
+                    'new_items' => $newItemsCount,
+                ],
+                'contents' => [
+                    'tryouts' => $pkgTryouts,
+                    'materials' => $pkgMaterials,
+                    'mentors' => $pkgMentors,
+                ],
+            ];
+
+            return $pkg;
+        });
+
+        // 7. Statistik ringkas Katalog & Riwayat Transaksi
+        $data['catalogPackages'] = $catalogPackages;
+        $data['packageTypes'] = $catalogPackages->pluck('type')->filter()->unique()->values();
+        $data['packageTypeLabels'] = $packageTypeLabels;
+        $data['packagesModalPayload'] = $packagesModalPayload;
+        $data['transactions'] = $transactions;
+
+        $data['packageStats'] = [
+            'total_catalog' => $catalogPackages->count(),
+            'owned_count' => $catalogPackages->where('is_owned', true)->count(),
+            'available_count' => $catalogPackages->where('is_owned', false)->count(),
+            'overlap_count' => $catalogPackages->where('has_overlap', true)->count(),
+            'pending_count' => $transactions->where('status_normalized', 'pending')->count(),
+        ];
+
+        $data['transactionStats'] = [
+            'total' => $transactions->count(),
+            'paid_count' => $transactions->where('status_normalized', 'paid')->count(),
+            'pending_count' => $transactions->where('status_normalized', 'pending')->count(),
+            'expired_count' => $transactions->whereNotIn('status_normalized', ['paid', 'pending'])->count(),
+            'total_spent' => (int) $transactions->where('status_normalized', 'paid')->sum('total_amount'),
+        ];
 
         return view('dashboard.pages.packages', $data);
     }
@@ -1152,10 +1628,10 @@ class DashboardController extends Controller
             return $redirect;
         }
 
-        $frameData  = $this->getFrameData($user);
+        $frameData = $this->getFrameData($user);
         $rawAttempt = DB::table('tryout_attempts')->where('id', $attemptId)->first();
 
-        if (!$rawAttempt) {
+        if (! $rawAttempt) {
             ActivityLogger::logError(
                 errorType: 'not_found',
                 message: "Sesi tryout attempt #{$attemptId} tidak ditemukan saat membuka halaman analisis.",
@@ -1191,7 +1667,7 @@ class DashboardController extends Controller
             ->where('ta.user_id', $user->id)
             ->first();
 
-        if (!$attempt) {
+        if (! $attempt) {
             ActivityLogger::logError(
                 errorType: 'not_found',
                 message: "Data master tryout untuk attempt #{$attemptId} tidak ditemukan.",
@@ -1199,6 +1675,7 @@ class DashboardController extends Controller
                 featureModule: 'diagnostic',
                 errorCode: 'ATTEMPT_TRYOUT_MISSING'
             );
+
             return redirect()->route('dashboard.diagnostic')
                 ->withErrors(['Data sesi tryout tidak ditemukan atau bukan milik akun Anda.']);
         }
@@ -1214,9 +1691,9 @@ class DashboardController extends Controller
 
         // 2. Ambil Paket Aktif & Daftar Tryout yang Dimiliki User
         $ownedPackages = $this->getActiveUserPackages($user->id);
-        $packageIds    = $ownedPackages->pluck('package_id')->toArray();
+        $packageIds = $ownedPackages->pluck('package_id')->toArray();
 
-        $ownedTryoutRows = !empty($packageIds)
+        $ownedTryoutRows = ! empty($packageIds)
             ? DB::table('package_items')
                 ->join('tryouts', 'package_items.item_id', '=', 'tryouts.id')
                 ->whereIn('package_items.package_id', $packageIds)
@@ -1259,8 +1736,8 @@ class DashboardController extends Controller
             ->get();
 
         // Pengaman: hitung akumulasi skor aktual dari tryout_answers jika total_score di header masih 0
-        $allAttemptIds   = $allUserAttemptsRaw->pluck('id')->all();
-        $answerScoreSums = !empty($allAttemptIds)
+        $allAttemptIds = $allUserAttemptsRaw->pluck('id')->all();
+        $answerScoreSums = ! empty($allAttemptIds)
             ? DB::table('tryout_answers')
                 ->whereIn('tryout_attempt_id', $allAttemptIds)
                 ->select('tryout_attempt_id', DB::raw('SUM(score_earned) as sum_score'))
@@ -1273,40 +1750,43 @@ class DashboardController extends Controller
             ->groupBy(fn ($row) => (int) $row->tryout_id)
             ->map(function ($group) use ($answerScoreSums) {
                 $ordered = $group->sortBy('id')->values()->map(function ($item) use ($answerScoreSums) {
-                    $dbScore           = (int) ($item->total_score ?? 0);
-                    $ansScore          = (int) ($answerScoreSums[$item->id] ?? 0);
+                    $dbScore = (int) ($item->total_score ?? 0);
+                    $ansScore = (int) ($answerScoreSums[$item->id] ?? 0);
                     $item->total_score = $dbScore > 0 ? $dbScore : $ansScore;
-                    $item->is_passed   = (bool) $item->is_passed;
+                    $item->is_passed = (bool) $item->is_passed;
+
                     return $item;
                 });
 
                 $maxScore = (int) ($ordered->max('total_score') ?? 0);
-                $bestRow  = $ordered
+                $bestRow = $ordered
                     ->sort(function ($a, $b) {
                         if ($a->total_score !== $b->total_score) {
                             return $b->total_score <=> $a->total_score;
                         }
+
                         return $b->id <=> $a->id;
                     })
                     ->first();
-                $latestId  = optional($ordered->last())->id;
+                $latestId = optional($ordered->last())->id;
                 $prevScore = null;
 
                 return $ordered->map(function ($item, $idx) use ($bestRow, $latestId, $maxScore, &$prevScore) {
-                    $score                = (int) $item->total_score;
+                    $score = (int) $item->total_score;
                     $item->attempt_number = $idx + 1;
-                    $item->is_latest      = ((int) $item->id === (int) $latestId);
-                    $item->is_best        = ($bestRow && (int) $item->id === (int) $bestRow->id && $maxScore > 0);
-                    $item->score_diff     = is_null($prevScore) ? null : ($score - $prevScore);
-                    $prevScore            = $score;
+                    $item->is_latest = ((int) $item->id === (int) $latestId);
+                    $item->is_best = ($bestRow && (int) $item->id === (int) $bestRow->id && $maxScore > 0);
+                    $item->score_diff = is_null($prevScore) ? null : ($score - $prevScore);
+                    $prevScore = $score;
+
                     return $item;
                 })->sortByDesc('attempt_number')->values();
             });
 
         // Kelompokkan tryout yang dimiliki ke masing-masing paket (tanpa duplikasi ID tryout)
-        $seenTryoutIds     = [];
+        $seenTryoutIds = [];
         $ownedTryoutGroups = collect();
-        $rowsByPackage     = $ownedTryoutRows->groupBy(fn ($r) => (int) $r->package_id);
+        $rowsByPackage = $ownedTryoutRows->groupBy(fn ($r) => (int) $r->package_id);
 
         foreach ($ownedPackages as $pkg) {
             $items = $rowsByPackage->get((int) $pkg->package_id, collect())
@@ -1316,21 +1796,23 @@ class DashboardController extends Controller
                         return false;
                     }
                     $seenTryoutIds[] = $toId;
+
                     return true;
                 })
                 ->map(function ($to) use ($attemptsGroupedByTryout, $attempt, $pkg) {
-                    $toId           = (int) $to->id;
+                    $toId = (int) $to->id;
                     $tryoutAttempts = $attemptsGroupedByTryout->get($toId, collect());
-                    $bestAtt        = $tryoutAttempts->firstWhere('is_best', true) ?? $tryoutAttempts->first();
+                    $bestAtt = $tryoutAttempts->firstWhere('is_best', true) ?? $tryoutAttempts->first();
 
-                    $to->id                = $toId;
-                    $to->group_name        = $pkg->package_name;
-                    $to->attempts_count    = $tryoutAttempts->count();
-                    $to->best_score        = $tryoutAttempts->isNotEmpty() ? (int) $tryoutAttempts->max('total_score') : 0;
-                    $to->best_is_passed    = (bool) optional($bestAtt)->is_passed;
+                    $to->id = $toId;
+                    $to->group_name = $pkg->package_name;
+                    $to->attempts_count = $tryoutAttempts->count();
+                    $to->best_score = $tryoutAttempts->isNotEmpty() ? (int) $tryoutAttempts->max('total_score') : 0;
+                    $to->best_is_passed = (bool) optional($bestAtt)->is_passed;
                     $to->latest_attempt_id = optional($tryoutAttempts->first())->id;
-                    $to->best_attempt_id   = optional($bestAtt)->id;
-                    $to->is_current        = ($toId === (int) $attempt->tryout_id);
+                    $to->best_attempt_id = optional($bestAtt)->id;
+                    $to->is_current = ($toId === (int) $attempt->tryout_id);
+
                     return $to;
                 })
                 ->values();
@@ -1338,7 +1820,7 @@ class DashboardController extends Controller
             if ($items->isNotEmpty()) {
                 $ownedTryoutGroups->push((object) [
                     'group_name' => $pkg->package_name,
-                    'tryouts'    => $items,
+                    'tryouts' => $items,
                 ]);
             }
         }
@@ -1351,29 +1833,29 @@ class DashboardController extends Controller
                 continue;
             }
             $seenTryoutIds[] = $toId;
-            $sample          = $tryoutAttempts->first();
-            $bestAtt         = $tryoutAttempts->firstWhere('is_best', true) ?? $sample;
+            $sample = $tryoutAttempts->first();
+            $bestAtt = $tryoutAttempts->firstWhere('is_best', true) ?? $sample;
 
             $extraTryouts->push((object) [
-                'id'                => $toId,
-                'title'             => $sample->tryout_title,
-                'type'              => $sample->tryout_type,
-                'duration_minutes'  => $sample->duration_minutes,
-                'total_questions'   => $sample->total_questions,
-                'group_name'        => 'Riwayat Tryout Lainnya',
-                'attempts_count'    => $tryoutAttempts->count(),
-                'best_score'        => (int) ($tryoutAttempts->max('total_score') ?? 0),
-                'best_is_passed'    => (bool) optional($bestAtt)->is_passed,
+                'id' => $toId,
+                'title' => $sample->tryout_title,
+                'type' => $sample->tryout_type,
+                'duration_minutes' => $sample->duration_minutes,
+                'total_questions' => $sample->total_questions,
+                'group_name' => 'Riwayat Tryout Lainnya',
+                'attempts_count' => $tryoutAttempts->count(),
+                'best_score' => (int) ($tryoutAttempts->max('total_score') ?? 0),
+                'best_is_passed' => (bool) optional($bestAtt)->is_passed,
                 'latest_attempt_id' => optional($sample)->id,
-                'best_attempt_id'   => optional($bestAtt)->id,
-                'is_current'        => ($toId === (int) $attempt->tryout_id),
+                'best_attempt_id' => optional($bestAtt)->id,
+                'is_current' => ($toId === (int) $attempt->tryout_id),
             ]);
         }
 
         if ($extraTryouts->isNotEmpty()) {
             $ownedTryoutGroups->push((object) [
                 'group_name' => 'Riwayat Tryout Lainnya',
-                'tryouts'    => $extraTryouts->values(),
+                'tryouts' => $extraTryouts->values(),
             ]);
         }
 
@@ -1381,7 +1863,7 @@ class DashboardController extends Controller
 
         // Daftar seluruh percobaan KHUSUS untuk tryout yang sedang dibuka
         $currentTryoutAttempts = $attemptsGroupedByTryout->get((int) $attempt->tryout_id, collect());
-        $currentAttemptMeta    = $currentTryoutAttempts->firstWhere('id', $attempt->id);
+        $currentAttemptMeta = $currentTryoutAttempts->firstWhere('id', $attempt->id);
         $bestAttemptForCurrent = $currentTryoutAttempts->firstWhere('is_best', true);
 
         if ((int) $attempt->total_score === 0 && $currentAttemptMeta && $currentAttemptMeta->total_score > 0) {
@@ -1389,38 +1871,38 @@ class DashboardController extends Controller
         }
 
         $attemptHistorySummary = [
-            'total_attempts'      => $currentTryoutAttempts->count(),
-            'current_number'      => $currentAttemptMeta->attempt_number ?? 1,
-            'is_best'             => (bool) ($currentAttemptMeta->is_best ?? false),
-            'is_latest'           => (bool) ($currentAttemptMeta->is_latest ?? true),
-            'score_diff'          => $currentAttemptMeta->score_diff ?? null,
-            'best_score'          => (int) ($currentTryoutAttempts->max('total_score') ?? $attempt->total_score),
-            'best_attempt_id'     => optional($bestAttemptForCurrent)->id ?? $attempt->id,
+            'total_attempts' => $currentTryoutAttempts->count(),
+            'current_number' => $currentAttemptMeta->attempt_number ?? 1,
+            'is_best' => (bool) ($currentAttemptMeta->is_best ?? false),
+            'is_latest' => (bool) ($currentAttemptMeta->is_latest ?? true),
+            'score_diff' => $currentAttemptMeta->score_diff ?? null,
+            'best_score' => (int) ($currentTryoutAttempts->max('total_score') ?? $attempt->total_score),
+            'best_attempt_id' => optional($bestAttemptForCurrent)->id ?? $attempt->id,
             'best_attempt_number' => optional($bestAttemptForCurrent)->attempt_number ?? 1,
             'best_attempt_passed' => (bool) optional($bestAttemptForCurrent)->is_passed,
-            'best_attempt_date'   => optional($bestAttemptForCurrent)->finished_at
+            'best_attempt_date' => optional($bestAttemptForCurrent)->finished_at
                 ? Carbon::parse($bestAttemptForCurrent->finished_at)->format('d M Y, H:i')
                 : 'Selesai',
-            'avg_score'           => $currentTryoutAttempts->isNotEmpty()
+            'avg_score' => $currentTryoutAttempts->isNotEmpty()
                 ? (int) round($currentTryoutAttempts->avg('total_score'))
                 : (int) $attempt->total_score,
         ];
 
         // 4. Susun Payload JSON Terstruktur untuk Tom Select (Dropdown Tryout & Percobaan)
-        $tryoutOptgroups   = [];
-        $tryoutOptions     = [];
+        $tryoutOptgroups = [];
+        $tryoutOptions = [];
         $selectedTryoutUrl = null;
 
         foreach ($ownedTryoutGroups as $gIdx => $group) {
-            $groupKey          = 'grp_' . $gIdx;
+            $groupKey = 'grp_'.$gIdx;
             $tryoutOptgroups[] = [
                 'value' => $groupKey,
                 'label' => $group->group_name,
             ];
 
             foreach ($group->tryouts as $to) {
-                $hasAttempts = ((int) $to->attempts_count > 0) && !empty($to->latest_attempt_id);
-                $targetUrl   = $hasAttempts
+                $hasAttempts = ((int) $to->attempts_count > 0) && ! empty($to->latest_attempt_id);
+                $targetUrl = $hasAttempts
                     ? route('dashboard.analysis', $to->latest_attempt_id)
                     : route('cat.show', $to->id);
 
@@ -1429,25 +1911,25 @@ class DashboardController extends Controller
                 }
 
                 $tryoutOptions[] = [
-                    'value'           => $targetUrl,
-                    'text'            => $to->title,
-                    'optgroup'        => $groupKey,
-                    'id'              => (int) $to->id,
-                    'title'           => $to->title,
-                    'group'           => $group->group_name,
-                    'type'            => strtoupper(str_replace('_', ' ', $to->type ?? 'SIMULASI CBT')),
-                    'attempts'        => (int) $to->attempts_count,
-                    'best_score'      => (int) $to->best_score,
-                    'best_is_passed'  => (bool) ($to->best_is_passed ?? false),
-                    'has_attempts'    => $hasAttempts,
-                    'duration'        => (int) ($to->duration_minutes ?? 0),
+                    'value' => $targetUrl,
+                    'text' => $to->title,
+                    'optgroup' => $groupKey,
+                    'id' => (int) $to->id,
+                    'title' => $to->title,
+                    'group' => $group->group_name,
+                    'type' => strtoupper(str_replace('_', ' ', $to->type ?? 'SIMULASI CBT')),
+                    'attempts' => (int) $to->attempts_count,
+                    'best_score' => (int) $to->best_score,
+                    'best_is_passed' => (bool) ($to->best_is_passed ?? false),
+                    'has_attempts' => $hasAttempts,
+                    'duration' => (int) ($to->duration_minutes ?? 0),
                     'total_questions' => (int) ($to->total_questions ?? 0),
-                    'is_current'      => (bool) $to->is_current,
+                    'is_current' => (bool) $to->is_current,
                 ];
             }
         }
 
-        $attemptOptions     = [];
+        $attemptOptions = [];
         $selectedAttemptUrl = route('dashboard.analysis', $attempt->id);
 
         foreach ($currentTryoutAttempts as $attItem) {
@@ -1457,30 +1939,30 @@ class DashboardController extends Controller
             $attUrl = route('dashboard.analysis', $attItem->id);
 
             $attemptOptions[] = [
-                'value'          => $attUrl,
-                'text'           => 'Percobaan #' . $attItem->attempt_number . ' — ' . $attItem->total_score . ' Poin (' . $formattedDate . ')',
-                'id'             => (int) $attItem->id,
+                'value' => $attUrl,
+                'text' => 'Percobaan #'.$attItem->attempt_number.' — '.$attItem->total_score.' Poin ('.$formattedDate.')',
+                'id' => (int) $attItem->id,
                 'attempt_number' => (int) $attItem->attempt_number,
-                'score'          => (int) $attItem->total_score,
-                'is_passed'      => (bool) $attItem->is_passed,
-                'is_latest'      => (bool) $attItem->is_latest,
-                'is_best'        => (bool) $attItem->is_best,
-                'score_diff'     => $attItem->score_diff,
-                'date'           => $formattedDate,
-                'status_text'    => $attItem->is_passed ? 'Lulus PG' : 'Belum Lulus',
-                'is_current'     => ((int) $attItem->id === (int) $attempt->id),
+                'score' => (int) $attItem->total_score,
+                'is_passed' => (bool) $attItem->is_passed,
+                'is_latest' => (bool) $attItem->is_latest,
+                'is_best' => (bool) $attItem->is_best,
+                'score_diff' => $attItem->score_diff,
+                'date' => $formattedDate,
+                'status_text' => $attItem->is_passed ? 'Lulus PG' : 'Belum Lulus',
+                'is_current' => ((int) $attItem->id === (int) $attempt->id),
             ];
         }
 
         $switcherData = [
             'tryout' => [
-                'selected'  => $selectedTryoutUrl,
+                'selected' => $selectedTryoutUrl,
                 'optgroups' => $tryoutOptgroups,
-                'options'   => $tryoutOptions,
+                'options' => $tryoutOptions,
             ],
             'attempt' => [
                 'selected' => $selectedAttemptUrl,
-                'options'  => $attemptOptions,
+                'options' => $attemptOptions,
             ],
         ];
 
@@ -1555,7 +2037,7 @@ class DashboardController extends Controller
         }
 
         // 6. Ambil Semua Opsi Jawaban (A-E) + Normalisasi URL Gambar Opsi (Google Drive / Lokal)
-        $questionIds       = $rawAnswers->pluck('question_id')->unique()->filter()->values();
+        $questionIds = $rawAnswers->pluck('question_id')->unique()->filter()->values();
         $optionsByQuestion = $questionIds->isNotEmpty()
             ? DB::table('question_options')
                 ->whereIn('question_id', $questionIds)
@@ -1563,6 +2045,7 @@ class DashboardController extends Controller
                 ->get()
                 ->map(function ($opt) {
                     $opt->option_image = $this->normalizeImageUrl($opt->option_image ?? null);
+
                     return $opt;
                 })
                 ->groupBy('question_id')
@@ -1570,42 +2053,42 @@ class DashboardController extends Controller
 
         // 7. Susun Objek Lengkap Per Butir Soal
         $questionLogs = $rawAnswers->values()->map(function ($row, $idx) use ($optionsByQuestion) {
-            $options        = $optionsByQuestion->get($row->question_id, collect());
-            $maxWeight      = (int) ($options->max('score_weight') ?? 5);
-            $correctOption  = $options->sortByDesc('score_weight')->first();
+            $options = $optionsByQuestion->get($row->question_id, collect());
+            $maxWeight = (int) ($options->max('score_weight') ?? 5);
+            $correctOption = $options->sortByDesc('score_weight')->first();
             $selectedOption = $options->firstWhere('id', $row->selected_option_id);
 
             // Normalisasi URL gambar soal & gambar pembahasan (termasuk link Google Drive)
-            $row->question_image   = $this->normalizeImageUrl($row->question_image ?? null);
+            $row->question_image = $this->normalizeImageUrl($row->question_image ?? null);
             $row->discussion_image = $this->normalizeImageUrl($row->discussion_image ?? null);
 
-            $category     = $row->ans_category ?: ($row->q_category ?: ($row->subject_code ?: 'TIU'));
+            $category = $row->ans_category ?: ($row->q_category ?: ($row->subject_code ?: 'TIU'));
             $idealSeconds = (int) ($row->ideal_time_seconds ?: 54);
             $spentSeconds = (int) ($row->time_spent_seconds ?: 0);
-            $scoreEarned  = (int) ($row->score_earned ?: 0);
+            $scoreEarned = (int) ($row->score_earned ?: 0);
 
-            $isAnswered = !is_null($row->selected_option_id);
-            $isCorrect  = $isAnswered && ($scoreEarned >= $maxWeight && $maxWeight > 0);
-            $isPartial  = $isAnswered && !$isCorrect && ($scoreEarned > 0);
+            $isAnswered = ! is_null($row->selected_option_id);
+            $isCorrect = $isAnswered && ($scoreEarned >= $maxWeight && $maxWeight > 0);
+            $isPartial = $isAnswered && ! $isCorrect && ($scoreEarned > 0);
             $isOvertime = $spentSeconds > $idealSeconds;
 
-            $row->slide_index        = $idx;
-            $row->display_number     = $row->assigned_number ?: ($row->question_number ?: ($idx + 1));
-            $row->category           = strtoupper(trim($category));
-            $row->chapter            = $row->chapter ?: ($row->subject_name ?: 'Kompetensi Utama');
-            $row->sub_chapter        = $row->sub_chapter ?: ($row->topic_name ?: 'Sub-Topik Umum');
-            $row->topic_name         = $row->topic_name ?: $row->sub_chapter;
+            $row->slide_index = $idx;
+            $row->display_number = $row->assigned_number ?: ($row->question_number ?: ($idx + 1));
+            $row->category = strtoupper(trim($category));
+            $row->chapter = $row->chapter ?: ($row->subject_name ?: 'Kompetensi Utama');
+            $row->sub_chapter = $row->sub_chapter ?: ($row->topic_name ?: 'Sub-Topik Umum');
+            $row->topic_name = $row->topic_name ?: $row->sub_chapter;
             $row->ideal_time_seconds = $idealSeconds;
             $row->time_spent_seconds = $spentSeconds;
-            $row->visit_count        = max(1, (int) $row->visit_count);
-            $row->is_doubtful        = (bool) $row->is_doubtful;
-            $row->is_overtime        = $isOvertime;
-            $row->is_answered        = $isAnswered;
-            $row->is_answer_correct  = $isCorrect;
-            $row->is_partial         = $isPartial;
-            $row->max_weight         = $maxWeight;
+            $row->visit_count = max(1, (int) $row->visit_count);
+            $row->is_doubtful = (bool) $row->is_doubtful;
+            $row->is_overtime = $isOvertime;
+            $row->is_answered = $isAnswered;
+            $row->is_answer_correct = $isCorrect;
+            $row->is_partial = $isPartial;
+            $row->max_weight = $maxWeight;
 
-            if (!$isAnswered) {
+            if (! $isAnswered) {
                 $row->answer_status = 'empty';
             } elseif ($isCorrect) {
                 $row->answer_status = 'correct';
@@ -1615,15 +2098,15 @@ class DashboardController extends Controller
                 $row->answer_status = 'wrong';
             }
 
-            $row->options         = $options;
+            $row->options = $options;
             $row->selected_option = $selectedOption;
-            $row->correct_option  = $correctOption;
+            $row->correct_option = $correctOption;
 
             return $row;
         });
 
         $questionGroupsByCategory = $questionLogs->groupBy('category');
-        $questionCategories       = $questionGroupsByCategory->keys()->values();
+        $questionCategories = $questionGroupsByCategory->keys()->values();
 
         // 8. Evaluasi Passing Grade Per Kategori
         $categoryRules = DB::getSchemaBuilder()->hasTable('tryout_category_rules')
@@ -1635,24 +2118,24 @@ class DashboardController extends Controller
             : collect();
 
         $categoryBreakdown = $questionGroupsByCategory->map(function ($items, $cat) use ($categoryRules) {
-            $rule             = $categoryRules->get(strtoupper($cat));
-            $passingGrade     = $rule ? (int) $rule->passing_grade : ($cat === 'TWK' ? 65 : ($cat === 'TIU' ? 80 : ($cat === 'TKP' ? 166 : 65)));
-            $earnedScore      = (int) $items->sum('score_earned');
+            $rule = $categoryRules->get(strtoupper($cat));
+            $passingGrade = $rule ? (int) $rule->passing_grade : ($cat === 'TWK' ? 65 : ($cat === 'TIU' ? 80 : ($cat === 'TKP' ? 166 : 65)));
+            $earnedScore = (int) $items->sum('score_earned');
             $maxPossibleScore = (int) $items->sum('max_weight');
-            $correctCount     = $items->where('is_answer_correct', true)->count();
-            $totalCount       = $items->count();
+            $correctCount = $items->where('is_answer_correct', true)->count();
+            $totalCount = $items->count();
 
             return (object) [
-                'category'        => $cat,
-                'score_earned'    => $earnedScore,
-                'max_score'       => $maxPossibleScore > 0 ? $maxPossibleScore : ($totalCount * 5),
-                'passing_grade'   => $passingGrade,
-                'pg_diff'         => $earnedScore - $passingGrade,
-                'is_passed'       => $earnedScore >= $passingGrade,
-                'correct_count'   => $correctCount,
+                'category' => $cat,
+                'score_earned' => $earnedScore,
+                'max_score' => $maxPossibleScore > 0 ? $maxPossibleScore : ($totalCount * 5),
+                'passing_grade' => $passingGrade,
+                'pg_diff' => $earnedScore - $passingGrade,
+                'is_passed' => $earnedScore >= $passingGrade,
+                'correct_count' => $correctCount,
                 'total_questions' => $totalCount,
-                'avg_time'        => $totalCount > 0 ? round($items->avg('time_spent_seconds')) : 0,
-                'percentage'      => $maxPossibleScore > 0 ? min(100, round(($earnedScore / $maxPossibleScore) * 100)) : 0,
+                'avg_time' => $totalCount > 0 ? round($items->avg('time_spent_seconds')) : 0,
+                'percentage' => $maxPossibleScore > 0 ? min(100, round(($earnedScore / $maxPossibleScore) * 100)) : 0,
             ];
         })->values();
 
@@ -1660,30 +2143,30 @@ class DashboardController extends Controller
         $attemptTopics = $questionLogs
             ->groupBy(function ($row) {
                 return $row->topic_id
-                    ? 'topic_' . $row->topic_id
-                    : 'sub_' . strtolower(trim($row->category . '_' . $row->sub_chapter));
+                    ? 'topic_'.$row->topic_id
+                    : 'sub_'.strtolower(trim($row->category.'_'.$row->sub_chapter));
             })
             ->map(function ($items) {
-                $first         = $items->first();
+                $first = $items->first();
                 $totalAnswered = $items->count();
-                $totalCorrect  = $items->where('is_answer_correct', true)->count();
-                $accuracy      = $totalAnswered > 0 ? round(($totalCorrect / $totalAnswered) * 100, 1) : 0;
-                $avgTime       = $totalAnswered > 0 ? round($items->avg('time_spent_seconds'), 0) : 0;
+                $totalCorrect = $items->where('is_answer_correct', true)->count();
+                $accuracy = $totalAnswered > 0 ? round(($totalCorrect / $totalAnswered) * 100, 1) : 0;
+                $avgTime = $totalAnswered > 0 ? round($items->avg('time_spent_seconds'), 0) : 0;
 
                 $statusLabel = $accuracy >= 75 ? 'Unggul' : ($accuracy >= 50 ? 'Cukup' : 'Lemah');
 
                 return (object) [
-                    'topic_id'            => $first->topic_id,
-                    'category'            => $first->category,
-                    'subject_name'        => $first->subject_name ?: $first->category,
-                    'chapter'             => $first->chapter,
-                    'topic_name'          => $first->sub_chapter ?: $first->topic_name,
-                    'topic_desc'          => $first->topic_desc ?: ('Evaluasi sub-bab ' . ($first->sub_chapter ?: $first->topic_name)),
-                    'total_answered'      => $totalAnswered,
-                    'total_correct'       => $totalCorrect,
+                    'topic_id' => $first->topic_id,
+                    'category' => $first->category,
+                    'subject_name' => $first->subject_name ?: $first->category,
+                    'chapter' => $first->chapter,
+                    'topic_name' => $first->sub_chapter ?: $first->topic_name,
+                    'topic_desc' => $first->topic_desc ?: ('Evaluasi sub-bab '.($first->sub_chapter ?: $first->topic_name)),
+                    'total_answered' => $totalAnswered,
+                    'total_correct' => $totalCorrect,
                     'accuracy_percentage' => $accuracy,
-                    'avg_time_seconds'    => $avgTime,
-                    'status_label'        => $statusLabel,
+                    'avg_time_seconds' => $avgTime,
+                    'status_label' => $statusLabel,
                 ];
             })
             ->sortBy('accuracy_percentage')
@@ -1691,47 +2174,47 @@ class DashboardController extends Controller
 
         $attemptTopicsByCategory = $attemptTopics->groupBy('category')->map(function ($items, $cat) {
             return (object) [
-                'category'     => $cat,
-                'topics'       => $items->values(),
+                'category' => $cat,
+                'topics' => $items->values(),
                 'avg_accuracy' => $items->count() > 0 ? round($items->avg('accuracy_percentage')) : 0,
-                'unggul'       => $items->where('status_label', 'Unggul')->count(),
-                'cukup'        => $items->where('status_label', 'Cukup')->count(),
-                'lemah'        => $items->where('status_label', 'Lemah')->count(),
+                'unggul' => $items->where('status_label', 'Unggul')->count(),
+                'cukup' => $items->where('status_label', 'Cukup')->count(),
+                'lemah' => $items->where('status_label', 'Lemah')->count(),
             ];
         })->values();
 
         // 10. Metrik Utama Sesi Tryout
         $totalQuestionsCount = $questionLogs->count();
-        $totalCorrectCount   = $questionLogs->where('is_answer_correct', true)->count();
-        $totalTimeSpent      = (int) $questionLogs->sum('time_spent_seconds');
+        $totalCorrectCount = $questionLogs->where('is_answer_correct', true)->count();
+        $totalTimeSpent = (int) $questionLogs->sum('time_spent_seconds');
 
         $attemptMetrics = [
-            'total_questions'    => $totalQuestionsCount,
-            'total_answered'     => $questionLogs->where('is_answered', true)->count(),
-            'total_correct'      => $totalCorrectCount,
-            'total_partial'      => $questionLogs->where('is_partial', true)->count(),
-            'total_wrong'        => $questionLogs->where('answer_status', 'wrong')->count(),
-            'total_empty'        => $questionLogs->where('answer_status', 'empty')->count(),
-            'accuracy'           => $totalQuestionsCount > 0 ? round(($totalCorrectCount / $totalQuestionsCount) * 100) : 0,
-            'avg_speed'          => $totalQuestionsCount > 0 ? round($questionLogs->avg('time_spent_seconds')) : 0,
-            'avg_ideal'          => $totalQuestionsCount > 0 ? round($questionLogs->avg('ideal_time_seconds')) : 54,
+            'total_questions' => $totalQuestionsCount,
+            'total_answered' => $questionLogs->where('is_answered', true)->count(),
+            'total_correct' => $totalCorrectCount,
+            'total_partial' => $questionLogs->where('is_partial', true)->count(),
+            'total_wrong' => $questionLogs->where('answer_status', 'wrong')->count(),
+            'total_empty' => $questionLogs->where('answer_status', 'empty')->count(),
+            'accuracy' => $totalQuestionsCount > 0 ? round(($totalCorrectCount / $totalQuestionsCount) * 100) : 0,
+            'avg_speed' => $totalQuestionsCount > 0 ? round($questionLogs->avg('time_spent_seconds')) : 0,
+            'avg_ideal' => $totalQuestionsCount > 0 ? round($questionLogs->avg('ideal_time_seconds')) : 54,
             'total_time_minutes' => round($totalTimeSpent / 60, 1),
-            'overtime_count'     => $questionLogs->where('is_overtime', true)->count(),
-            'doubtful_count'     => $questionLogs->where('is_doubtful', true)->count(),
-            'unggul_count'       => $attemptTopics->where('status_label', 'Unggul')->count(),
-            'cukup_count'        => $attemptTopics->where('status_label', 'Cukup')->count(),
-            'lemah_count'        => $attemptTopics->where('status_label', 'Lemah')->count(),
+            'overtime_count' => $questionLogs->where('is_overtime', true)->count(),
+            'doubtful_count' => $questionLogs->where('is_doubtful', true)->count(),
+            'unggul_count' => $attemptTopics->where('status_label', 'Unggul')->count(),
+            'cukup_count' => $attemptTopics->where('status_label', 'Cukup')->count(),
+            'lemah_count' => $attemptTopics->where('status_label', 'Lemah')->count(),
         ];
 
         // 11. Rekomendasi Video & Modul Penguatan (Terproteksi — Tanpa Mencetak content_url ke Blade)
         $accessibleMaterialIds = $this->getAccessibleMaterialIds($user->id);
-        $weakTopicIds          = $attemptTopics
+        $weakTopicIds = $attemptTopics
             ->whereIn('status_label', ['Lemah', 'Cukup'])
             ->pluck('topic_id')
             ->filter()
             ->unique()
             ->values();
-        $weakCategories        = $attemptTopics
+        $weakCategories = $attemptTopics
             ->whereIn('status_label', ['Lemah', 'Cukup'])
             ->pluck('category')
             ->filter()
@@ -1771,9 +2254,10 @@ class DashboardController extends Controller
             if (($user->role ?? null) === 'admin') {
                 return $query;
             }
+
             return $query->where(function ($q) use ($accessibleMaterialIds) {
                 $q->where('m.is_free_preview', 1);
-                if (!empty($accessibleMaterialIds)) {
+                if (! empty($accessibleMaterialIds)) {
                     $q->orWhereIn('m.id', $accessibleMaterialIds);
                 }
             });
@@ -1814,9 +2298,9 @@ class DashboardController extends Controller
 
         $recommendedMaterials = $recommendedRaw->unique('id')->values()->map(function ($mat) use ($user, $accessibleMaterialIds) {
             $duration = max(1, (int) ($mat->duration ?? 60));
-            $watched  = (int) ($mat->last_watched_second ?? 0);
-            $type     = strtolower(trim((string) ($mat->type ?? 'video')));
-            if (!in_array($type, ['video', 'pdf', 'text'], true)) {
+            $watched = (int) ($mat->last_watched_second ?? 0);
+            $type = strtolower(trim((string) ($mat->type ?? 'video')));
+            if (! in_array($type, ['video', 'pdf', 'text'], true)) {
                 $type = 'video';
             }
 
@@ -1825,32 +2309,32 @@ class DashboardController extends Controller
                 || (bool) ($mat->is_free_preview ?? false)
                 || in_array((int) $mat->id, $accessibleMaterialIds, true);
 
-            $mat->type             = $type;
-            $mat->category         = $category;
-            $mat->category_slug    = strtolower(preg_replace('/[^a-z0-9]+/i', '', $category));
-            $mat->chapter          = $mat->chapter ?: ($mat->subject_name ?: $category);
-            $mat->sub_chapter      = $mat->sub_chapter ?: ($mat->topic_name ?: 'Sub-Bab Umum');
+            $mat->type = $type;
+            $mat->category = $category;
+            $mat->category_slug = strtolower(preg_replace('/[^a-z0-9]+/i', '', $category));
+            $mat->chapter = $mat->chapter ?: ($mat->subject_name ?: $category);
+            $mat->sub_chapter = $mat->sub_chapter ?: ($mat->topic_name ?: 'Sub-Bab Umum');
             $mat->duration_minutes = (int) ceil($duration / 60);
-            $mat->is_completed     = (bool) ($mat->is_completed ?? false);
-            $mat->is_free_preview  = (bool) ($mat->is_free_preview ?? false);
+            $mat->is_completed = (bool) ($mat->is_completed ?? false);
+            $mat->is_free_preview = (bool) ($mat->is_free_preview ?? false);
             $mat->progress_percent = $mat->is_completed ? 100 : min(99, (int) round(($watched / $duration) * 100));
-            $mat->has_access       = $hasAccess;
-            $mat->access_url       = route('dashboard.materials.access', $mat->id);
-            $mat->progress_url     = route('dashboard.materials.progress', $mat->id);
+            $mat->has_access = $hasAccess;
+            $mat->access_url = route('dashboard.materials.access', $mat->id);
+            $mat->progress_url = route('dashboard.materials.progress', $mat->id);
 
             return $mat;
         });
 
         $recommendedSummary = [
-            'total'       => $recommendedMaterials->count(),
+            'total' => $recommendedMaterials->count(),
             'video_count' => $recommendedMaterials->where('type', 'video')->count(),
             'modul_count' => $recommendedMaterials->whereIn('type', ['pdf', 'text'])->count(),
         ];
 
         $viewerWatermark = [
-            'name'  => $user->name,
+            'name' => $user->name,
             'email' => $user->email,
-            'uid'   => 'ID-' . str_pad((string) $user->id, 5, '0', STR_PAD_LEFT),
+            'uid' => 'ID-'.str_pad((string) $user->id, 5, '0', STR_PAD_LEFT),
         ];
 
         return response()
@@ -1883,12 +2367,12 @@ class DashboardController extends Controller
         $request->validate([
             'new_password' => 'required|string|min:6|confirmed',
         ], [
-            'new_password.min'       => 'Password minimal harus terdiri dari 6 karakter.',
+            'new_password.min' => 'Password minimal harus terdiri dari 6 karakter.',
             'new_password.confirmed' => 'Konfirmasi password tidak cocok.',
         ]);
 
         DB::table('users')->where('id', Auth::id())->update([
-            'password'   => Hash::make($request->new_password),
+            'password' => Hash::make($request->new_password),
             'updated_at' => now(),
         ]);
 

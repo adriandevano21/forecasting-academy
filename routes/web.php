@@ -1,7 +1,10 @@
 <?php
 
-use App\Http\Controllers\AdminAcademicController;
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AdminCurriculumController;
+use App\Http\Controllers\AdminMaterialController;
+use App\Http\Controllers\AdminQuestionController;
+use App\Http\Controllers\AdminTryoutController;
 use App\Http\Controllers\AdminTryoutMonitorController;
 use App\Http\Controllers\BerandaController;
 use App\Http\Controllers\CatExamController;
@@ -54,51 +57,54 @@ Route::middleware(['auth'])->group(function () {
 
         // =====================================================================
         // A1. AKSES BERSAMA: ADMIN & INSTRUKTUR
-        //     - AKADEMIK & SMART CBT -> AdminAcademicController
+        //     - MASTER TRYOUT -> AdminTryoutController
+        //     - BANK SOAL -> AdminQuestionController
+        //     - VIDEO & MODUL MATERI -> AdminMaterialController
+        //     - KURIKULUM -> AdminCurriculumController
         //     - MONITORING HASIL & PERINGKAT TO -> AdminTryoutMonitorController
         //     - Universal Toggle & Delete -> AdminController (dibatasi per role)
         // =====================================================================
         Route::middleware(['role:admin,instructor'])->group(function () {
             // 1) Master Tryout, Aturan Kategori & Composer Kolam Soal
-            Route::get('/tryouts', [AdminAcademicController::class, 'tryouts'])->name('tryouts.index');
-            Route::post('/tryouts/save', [AdminAcademicController::class, 'saveTryout'])->name('tryouts.save');
-            Route::post('/tryouts/{id}/sync-questions', [AdminAcademicController::class, 'syncTryoutQuestions'])
+            Route::get('/tryouts', [AdminTryoutController::class, 'tryouts'])->name('tryouts.index');
+            Route::post('/tryouts/save', [AdminTryoutController::class, 'saveTryout'])->name('tryouts.save');
+            Route::post('/tryouts/{id}/sync-questions', [AdminTryoutController::class, 'syncTryoutQuestions'])
                 ->whereNumber('id')
                 ->name('tryouts.sync-questions');
-            Route::post('/tryouts/{tryoutId}/detach-question/{questionId}', [AdminAcademicController::class, 'detachTryoutQuestion'])
+            Route::post('/tryouts/{tryoutId}/detach-question/{questionId}', [AdminTryoutController::class, 'detachTryoutQuestion'])
                 ->whereNumber(['tryoutId', 'questionId'])
                 ->name('tryouts.detach-question');
 
             // 2) Bank Soal Terpusat & Import Massal Spreadsheet
-            Route::get('/questions', [AdminAcademicController::class, 'questions'])->name('questions.index');
-            Route::post('/questions/save', [AdminAcademicController::class, 'saveQuestion'])->name('questions.save');
-            Route::post('/questions/bulk-import', [AdminAcademicController::class, 'bulkImportQuestions'])->name('questions.bulk-import');
-            Route::post('/questions/bulk-delete', [AdminAcademicController::class, 'bulkDeleteQuestions'])->name('questions.bulk-delete');
+            Route::get('/questions', [AdminQuestionController::class, 'questions'])->name('questions.index');
+            Route::post('/questions/save', [AdminQuestionController::class, 'saveQuestion'])->name('questions.save');
+            Route::post('/questions/bulk-import', [AdminQuestionController::class, 'bulkImportQuestions'])->name('questions.bulk-import');
+            Route::post('/questions/bulk-delete', [AdminQuestionController::class, 'bulkDeleteQuestions'])->name('questions.bulk-delete');
 
             // 3) Video Materi & Modul PDF
-            Route::get('/materials', [AdminAcademicController::class, 'materials'])->name('materials.index');
-            Route::post('/materials/save', [AdminAcademicController::class, 'saveMaterial'])->name('materials.save');
+            Route::get('/materials', [AdminMaterialController::class, 'materials'])->name('materials.index');
+            Route::post('/materials/save', [AdminMaterialController::class, 'saveMaterial'])->name('materials.save');
 
             // 4) Kurikulum (Program, Mata Uji, Bab & Sub-Bab — AJAX, Multi-Row Bulk Insert & Safe Delete)
-            Route::get('/curriculum', [AdminAcademicController::class, 'curriculum'])->name('curriculum.index');
-            Route::get('/curriculum/data', [AdminAcademicController::class, 'curriculumData'])->name('curriculum.data');
+            Route::get('/curriculum', [AdminCurriculumController::class, 'curriculum'])->name('curriculum.index');
+            Route::get('/curriculum/data', [AdminCurriculumController::class, 'curriculumData'])->name('curriculum.data');
 
-            Route::post('/programs/save', [AdminAcademicController::class, 'saveProgram'])->name('programs.save');
-            Route::post('/programs/bulk-save', [AdminAcademicController::class, 'bulkSavePrograms'])->name('programs.bulk-save');
+            Route::post('/programs/save', [AdminCurriculumController::class, 'saveProgram'])->name('programs.save');
+            Route::post('/programs/bulk-save', [AdminCurriculumController::class, 'bulkSavePrograms'])->name('programs.bulk-save');
 
-            Route::post('/subjects/save', [AdminAcademicController::class, 'saveSubject'])->name('subjects.save');
-            Route::post('/subjects/bulk-save', [AdminAcademicController::class, 'bulkSaveSubjects'])->name('subjects.bulk-save');
+            Route::post('/subjects/save', [AdminCurriculumController::class, 'saveSubject'])->name('subjects.save');
+            Route::post('/subjects/bulk-save', [AdminCurriculumController::class, 'bulkSaveSubjects'])->name('subjects.bulk-save');
 
-            Route::post('/topics/save', [AdminAcademicController::class, 'saveTopic'])->name('topics.save');
-            Route::post('/topics/bulk-save', [AdminAcademicController::class, 'bulkSaveTopics'])->name('topics.bulk-save');
+            Route::post('/topics/save', [AdminCurriculumController::class, 'saveTopic'])->name('topics.save');
+            Route::post('/topics/bulk-save', [AdminCurriculumController::class, 'bulkSaveTopics'])->name('topics.bulk-save');
 
-            Route::post('/curriculum/toggle/{table}/{id}/{column}', [AdminAcademicController::class, 'toggleCurriculumStatus'])
+            Route::post('/curriculum/toggle/{table}/{id}/{column}', [AdminCurriculumController::class, 'toggleCurriculumStatus'])
                 ->whereNumber('id')
                 ->name('curriculum.toggle');
-            Route::delete('/curriculum/delete/{table}/{id}', [AdminAcademicController::class, 'deleteCurriculumRecord'])
+            Route::delete('/curriculum/delete/{table}/{id}', [AdminCurriculumController::class, 'deleteCurriculumRecord'])
                 ->whereNumber('id')
                 ->name('curriculum.delete');
-            Route::post('/curriculum/bulk-delete', [AdminAcademicController::class, 'bulkDeleteCurriculum'])
+            Route::post('/curriculum/bulk-delete', [AdminCurriculumController::class, 'bulkDeleteCurriculum'])
                 ->name('curriculum.bulk-delete');
 
             // 5) Monitoring Hasil Tryout, Peringkat & Rapor Peserta

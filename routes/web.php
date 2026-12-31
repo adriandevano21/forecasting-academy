@@ -79,11 +79,27 @@ Route::middleware(['auth'])->group(function () {
             Route::get('/materials', [AdminAcademicController::class, 'materials'])->name('materials.index');
             Route::post('/materials/save', [AdminAcademicController::class, 'saveMaterial'])->name('materials.save');
 
-            // 4) Kurikulum (Program, Mata Uji, Bab & Sub-Bab)
+            // 4) Kurikulum (Program, Mata Uji, Bab & Sub-Bab — AJAX, Multi-Row Bulk Insert & Safe Delete)
             Route::get('/curriculum', [AdminAcademicController::class, 'curriculum'])->name('curriculum.index');
+            Route::get('/curriculum/data', [AdminAcademicController::class, 'curriculumData'])->name('curriculum.data');
+
             Route::post('/programs/save', [AdminAcademicController::class, 'saveProgram'])->name('programs.save');
+            Route::post('/programs/bulk-save', [AdminAcademicController::class, 'bulkSavePrograms'])->name('programs.bulk-save');
+
             Route::post('/subjects/save', [AdminAcademicController::class, 'saveSubject'])->name('subjects.save');
+            Route::post('/subjects/bulk-save', [AdminAcademicController::class, 'bulkSaveSubjects'])->name('subjects.bulk-save');
+
             Route::post('/topics/save', [AdminAcademicController::class, 'saveTopic'])->name('topics.save');
+            Route::post('/topics/bulk-save', [AdminAcademicController::class, 'bulkSaveTopics'])->name('topics.bulk-save');
+
+            Route::post('/curriculum/toggle/{table}/{id}/{column}', [AdminAcademicController::class, 'toggleCurriculumStatus'])
+                ->whereNumber('id')
+                ->name('curriculum.toggle');
+            Route::delete('/curriculum/delete/{table}/{id}', [AdminAcademicController::class, 'deleteCurriculumRecord'])
+                ->whereNumber('id')
+                ->name('curriculum.delete');
+            Route::post('/curriculum/bulk-delete', [AdminAcademicController::class, 'bulkDeleteCurriculum'])
+                ->name('curriculum.bulk-delete');
 
             // 5) Monitoring Hasil Tryout, Peringkat & Rapor Peserta
             //    (Admin: semua TO | Instruktur: hanya TO pada paket bimbingannya)

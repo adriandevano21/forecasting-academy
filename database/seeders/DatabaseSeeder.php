@@ -2,10 +2,10 @@
 
 namespace Database\Seeders;
 
+use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Carbon\Carbon;
 
 class DatabaseSeeder extends Seeder
 {
@@ -15,101 +15,210 @@ class DatabaseSeeder extends Seeder
         $defaultPassword = Hash::make('password123');
 
         // =====================================================================
-        // 1. SEED USERS (ADMIN, 2 MENTOR, & 3 PESERTA)
+        // 1. USERS (Admin, Pengajar / Mentor & Peserta)
         // =====================================================================
         $adminId = DB::table('users')->insertGetId([
-            'name' => 'Adrian Devano',
-            'email' => 'adrian2106ok@gmail.com',
-            'password' => $defaultPassword,
-            'role' => 'admin',
+            'name'       => 'Admin Forecasting Academy',
+            'email'      => 'admin@forecasting-ac.com',
+            'google_id'  => null,
+            'avatar'     => null,
+            'password'   => $defaultPassword,
+            'role'       => 'admin',
             'created_at' => $now,
             'updated_at' => $now,
         ]);
 
-        $mentorStisId = DB::table('users')->insertGetId([
-            'name' => 'Budi Santoso, M.Stat (Mentor STIS & TIU)',
-            'email' => 'budi.mentor@gmail.com',
-            'google_id' => '10928374651029384756',
-            'password' => $defaultPassword,
-            'role' => 'instructor',
+        $mentorTiuId = DB::table('users')->insertGetId([
+            'name'       => 'Mentor TIU Numerik (Pengajar 1)',
+            'email'      => 'pengajar@gmail.com',
+            'google_id'  => null,
+            'avatar'     => null,
+            'password'   => $defaultPassword,
+            'role'       => 'instructor',
             'created_at' => $now,
             'updated_at' => $now,
         ]);
 
-        $mentorPsiId = DB::table('users')->insertGetId([
-            'name' => 'Mentor',
-            'email' => 'mentor@gmail.com',
-            'google_id' => '10928374651029389999',
-            'password' => $defaultPassword,
-            'role' => 'instructor',
+        $mentorDeretId = DB::table('users')->insertGetId([
+            'name'       => 'Mentor TIU Logika & Deret',
+            'email'      => 'mentor.tiu@forecasting-ac.com',
+            'google_id'  => null,
+            'avatar'     => null,
+            'password'   => $defaultPassword,
+            'role'       => 'instructor',
             'created_at' => $now,
             'updated_at' => $now,
         ]);
 
-        $studentAndiId = DB::table('users')->insertGetId([
-            'name' => 'Siswa',
-            'email' => 'siswa@gmail.com',
-            'google_id' => '98765432101234567890',
-            'password' => $defaultPassword,
-            'role' => 'student',
+        $mentorTwkId = DB::table('users')->insertGetId([
+            'name'       => 'Mentor TWK & TKP',
+            'email'      => 'mentor.twk@forecasting-ac.com',
+            'google_id'  => null,
+            'avatar'     => null,
+            'password'   => $defaultPassword,
+            'role'       => 'instructor',
             'created_at' => $now,
             'updated_at' => $now,
         ]);
 
-        $studentCitraId = DB::table('users')->insertGetId([
-            'name' => 'Citra Lestari',
-            'email' => 'citra.peserta@gmail.com',
-            'password' => $defaultPassword,
-            'role' => 'student',
+        $studentId = DB::table('users')->insertGetId([
+            'name'       => 'Siswa Demo FAC',
+            'email'      => 'siswa@gmail.com',
+            'google_id'  => '100987654321098765432',
+            'avatar'     => null,
+            'password'   => $defaultPassword,
+            'role'       => 'student',
             'created_at' => $now,
             'updated_at' => $now,
         ]);
 
-        $studentDimasId = DB::table('users')->insertGetId([
-            'name' => 'Dimas Anggara',
-            'email' => 'dimas.baru@gmail.com',
-            'password' => $defaultPassword,
-            'role' => 'student',
+        $student2Id = DB::table('users')->insertGetId([
+            'name'       => 'Murid Simulasi SKD',
+            'email'      => 'murid@gmail.com',
+            'google_id'  => null,
+            'avatar'     => null,
+            'password'   => $defaultPassword,
+            'role'       => 'student',
             'created_at' => $now,
             'updated_at' => $now,
         ]);
 
         // =====================================================================
-        // 2. SEED SITE SETTINGS, MENUS, & FEATURES (UNTUK BERANDA)
+        // 2. CMS BERANDA: SITE SETTINGS, LANDING MENUS & LANDING FEATURES
         // =====================================================================
         DB::table('site_settings')->insert([
-            ['key' => 'brand_name', 'group' => 'general', 'label' => 'Nama Brand Utama', 'type' => 'text', 'value' => 'Forecasting', 'is_displayed' => true, 'sort_order' => 1, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'brand_subname', 'group' => 'general', 'label' => 'Sub Nama Brand', 'type' => 'text', 'value' => 'Academy', 'is_displayed' => true, 'sort_order' => 2, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'hero_badge', 'group' => 'hero', 'label' => 'Badge Atas Hero', 'type' => 'text', 'value' => 'Platform E-Learning & Smart CBT #1 Persiapan Kedinasan', 'is_displayed' => true, 'sort_order' => 1, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'hero_title_prefix', 'group' => 'hero', 'label' => 'Judul Hero Awal', 'type' => 'text', 'value' => 'Petakan Kompetensimu, Taklukkan', 'is_displayed' => true, 'sort_order' => 2, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'hero_title_highlight', 'group' => 'hero', 'label' => 'Judul Hero Highlight', 'type' => 'text', 'value' => 'SKD, STIS & Psikotes', 'is_displayed' => true, 'sort_order' => 3, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'hero_title_suffix', 'group' => 'hero', 'label' => 'Judul Hero Akhir', 'type' => 'text', 'value' => 'Lebih Cepat!', 'is_displayed' => true, 'sort_order' => 4, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'hero_description', 'group' => 'hero', 'label' => 'Deskripsi Hero', 'type' => 'text', 'value' => 'Forecasting Academy menggabungkan Video Pembelajaran, Simulasi CBT dengan Pengacakan Berurutan per Kategori (TWK, TIU, TKP), serta teknologi Competency Diagnostic & Time-Spent Analytics.', 'is_displayed' => true, 'sort_order' => 5, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'hero_primary_btn', 'group' => 'hero', 'label' => 'Teks Tombol Utama Hero', 'type' => 'text', 'value' => 'Lihat Paket Belajar', 'is_displayed' => true, 'sort_order' => 6, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'hero_secondary_btn', 'group' => 'hero', 'label' => 'Teks Tombol Kedua Hero', 'type' => 'text', 'value' => 'Pelajari Cara Kerja', 'is_displayed' => true, 'sort_order' => 7, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'hero_stats', 'group' => 'hero', 'label' => 'Statistik Hero', 'type' => 'json', 'value' => json_encode([
-                ['number' => '54', 'unit' => 'dtk', 'label' => 'Pelacakan Waktu Ideal/Soal'],
-                ['number' => '3', 'unit' => 'Level', 'label' => 'Hirarki (Kategori, Bab, Sub-Bab)'],
-                ['number' => '24/7', 'unit' => '', 'label' => 'Akses Fleksibel Kapan Saja'],
-            ]), 'is_displayed' => true, 'sort_order' => 8, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'feature_section_tag', 'group' => 'section_headers', 'label' => 'Tag Section Fitur', 'type' => 'text', 'value' => 'Mengapa Forecasting Academy?', 'is_displayed' => true, 'sort_order' => 1, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'feature_section_title', 'group' => 'section_headers', 'label' => 'Judul Section Fitur', 'type' => 'text', 'value' => 'Fitur Cerdas yang Dirancang untuk Kelulusanmu', 'is_displayed' => true, 'sort_order' => 2, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'feature_section_subtitle', 'group' => 'section_headers', 'label' => 'Subjudul Section Fitur', 'type' => 'text', 'value' => 'Semua fitur terintegrasi langsung dengan riwayat pengerjaan soal dan progres belajarmu.', 'is_displayed' => true, 'sort_order' => 3, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'program_section_tag', 'group' => 'section_headers', 'label' => 'Tag Section Program', 'type' => 'text', 'value' => 'Kurikulum Terstruktur', 'is_displayed' => true, 'sort_order' => 4, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'program_section_title', 'group' => 'section_headers', 'label' => 'Judul Section Program', 'type' => 'text', 'value' => 'Fokus Program & Ambang Batas (Passing Grade)', 'is_displayed' => true, 'sort_order' => 5, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'program_section_subtitle', 'group' => 'section_headers', 'label' => 'Subjudul Section Program', 'type' => 'text', 'value' => 'Kurikulum yang disusun spesifik mengikuti standar seleksi terbaru CPNS, Kedinasan STIS, dan Tes Psikologi.', 'is_displayed' => true, 'sort_order' => 6, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'package_section_tag', 'group' => 'section_headers', 'label' => 'Tag Section Paket', 'type' => 'text', 'value' => 'Investasi Masa Depan', 'is_displayed' => true, 'sort_order' => 7, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'package_section_title', 'group' => 'section_headers', 'label' => 'Judul Section Paket', 'type' => 'text', 'value' => 'Pilih Paket Belajar Sesuai Kebutuhanmu', 'is_displayed' => true, 'sort_order' => 8, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'package_section_subtitle', 'group' => 'section_headers', 'label' => 'Subjudul Section Paket', 'type' => 'text', 'value' => 'Mulai dari latihan per sub-bab, paket khusus Tes Psikologi, hingga bundling lengkap video + modul + tryout.', 'is_displayed' => true, 'sort_order' => 9, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'footer_about', 'group' => 'footer_general', 'label' => 'Deskripsi Singkat Footer', 'type' => 'text', 'value' => 'Platform E-Learning & Smart CBT persiapan SKD, Kedinasan Politeknik Statistika STIS, SKB BPS, dan Tes Psikologi berbasis analitik.', 'is_displayed' => true, 'sort_order' => 1, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'footer_copyright', 'group' => 'footer_general', 'label' => 'Teks Hak Cipta', 'type' => 'text', 'value' => 'Forecasting Academy. All rights reserved.', 'is_displayed' => true, 'sort_order' => 2, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'footer_address', 'group' => 'footer_contact', 'label' => 'Alamat Kantor', 'type' => 'text', 'value' => 'Jl. Otto Iskandardinata No. 64C, Jatinegara, Jakarta Timur 13330', 'is_displayed' => true, 'sort_order' => 1, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'footer_whatsapp', 'group' => 'footer_contact', 'label' => 'WhatsApp CS', 'type' => 'text', 'value' => '+62 812-3456-7890 (Chat Only)', 'is_displayed' => true, 'sort_order' => 2, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'footer_email', 'group' => 'footer_contact', 'label' => 'Email Resmi', 'type' => 'text', 'value' => 'halo@forecasting-academy.test', 'is_displayed' => true, 'sort_order' => 3, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'footer_hours', 'group' => 'footer_contact', 'label' => 'Jam Operasional', 'type' => 'text', 'value' => 'Senin - Sabtu: 08.00 - 21.00 WIB (CBT Online 24 Jam)', 'is_displayed' => true, 'sort_order' => 4, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'social_instagram', 'group' => 'footer_social', 'label' => 'Instagram', 'type' => 'url', 'value' => 'https://instagram.com/forecasting.academy', 'is_displayed' => true, 'sort_order' => 1, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'social_youtube', 'group' => 'footer_social', 'label' => 'YouTube Channel', 'type' => 'url', 'value' => 'https://youtube.com/@forecastingacademy', 'is_displayed' => true, 'sort_order' => 2, 'created_at' => $now, 'updated_at' => $now],
-            ['key' => 'social_telegram', 'group' => 'footer_social', 'label' => 'Grup Telegram Diskusi', 'type' => 'url', 'value' => 'https://t.me/forecasting_academy', 'is_displayed' => true, 'sort_order' => 3, 'created_at' => $now, 'updated_at' => $now],
+            [
+                'key'          => 'brand_name',
+                'group'        => 'general',
+                'label'        => 'Nama Brand Utama',
+                'type'         => 'text',
+                'value'        => 'Forecasting',
+                'is_displayed' => true,
+                'sort_order'   => 1,
+                'created_at'   => $now,
+                'updated_at'   => $now,
+            ],
+            [
+                'key'          => 'brand_subname',
+                'group'        => 'general',
+                'label'        => 'Sub Nama Brand',
+                'type'         => 'text',
+                'value'        => 'Academy',
+                'is_displayed' => true,
+                'sort_order'   => 2,
+                'created_at'   => $now,
+                'updated_at'   => $now,
+            ],
+            [
+                'key'          => 'hero_badge',
+                'group'        => 'hero',
+                'label'        => 'Badge Atas Hero',
+                'type'         => 'text',
+                'value'        => 'Platform E-Learning & Smart CBT',
+                'is_displayed' => true,
+                'sort_order'   => 1,
+                'created_at'   => $now,
+                'updated_at'   => $now,
+            ],
+            [
+                'key'          => 'hero_title',
+                'group'        => 'hero',
+                'label'        => 'Judul Utama Hero',
+                'type'         => 'text',
+                'value'        => 'Taklukkan SKD CPNS & Kedinasan Berbasis Data Diagnostik',
+                'is_displayed' => true,
+                'sort_order'   => 2,
+                'created_at'   => $now,
+                'updated_at'   => $now,
+            ],
+            [
+                'key'          => 'hero_subtitle',
+                'group'        => 'hero',
+                'label'        => 'Subjudul Hero',
+                'type'         => 'text',
+                'value'        => 'Latihan CAT berbasis pemetaan kompetensi per Bab & Sub-Bab, pelacakan waktu per soal, dan pendampingan intensif bersama mentor.',
+                'is_displayed' => true,
+                'sort_order'   => 3,
+                'created_at'   => $now,
+                'updated_at'   => $now,
+            ],
+            [
+                'key'          => 'footer_about',
+                'group'        => 'general',
+                'label'        => 'Deskripsi Singkat Footer',
+                'type'         => 'text',
+                'value'        => 'Forecasting Academy adalah platform bimbingan belajar dan Smart CBT yang berfokus pada analisis diagnostik kompetensi peserta CPNS & Sekolah Kedinasan.',
+                'is_displayed' => true,
+                'sort_order'   => 10,
+                'created_at'   => $now,
+                'updated_at'   => $now,
+            ],
+            [
+                'key'          => 'footer_copyright',
+                'group'        => 'general',
+                'label'        => 'Teks Hak Cipta Footer',
+                'type'         => 'text',
+                'value'        => 'Forecasting Academy. Seluruh hak cipta dilindungi.',
+                'is_displayed' => true,
+                'sort_order'   => 11,
+                'created_at'   => $now,
+                'updated_at'   => $now,
+            ],
+            [
+                'key'          => 'contact_whatsapp',
+                'group'        => 'footer_contact',
+                'label'        => 'WhatsApp Admin',
+                'type'         => 'text',
+                'value'        => '+62 812-3456-7890',
+                'is_displayed' => true,
+                'sort_order'   => 1,
+                'created_at'   => $now,
+                'updated_at'   => $now,
+            ],
+            [
+                'key'          => 'contact_email',
+                'group'        => 'footer_contact',
+                'label'        => 'Email Resmi',
+                'type'         => 'text',
+                'value'        => 'support@forecasting-ac.com',
+                'is_displayed' => true,
+                'sort_order'   => 2,
+                'created_at'   => $now,
+                'updated_at'   => $now,
+            ],
+            [
+                'key'          => 'contact_hours',
+                'group'        => 'footer_contact',
+                'label'        => 'Jam Layanan',
+                'type'         => 'text',
+                'value'        => 'Senin – Minggu, 08.00 – 21.00 WIB',
+                'is_displayed' => true,
+                'sort_order'   => 3,
+                'created_at'   => $now,
+                'updated_at'   => $now,
+            ],
+            [
+                'key'          => 'social_instagram',
+                'group'        => 'footer_social',
+                'label'        => 'Instagram',
+                'type'         => 'url',
+                'value'        => 'https://instagram.com/forecastingacademy',
+                'is_displayed' => true,
+                'sort_order'   => 1,
+                'created_at'   => $now,
+                'updated_at'   => $now,
+            ],
+            [
+                'key'          => 'social_youtube',
+                'group'        => 'footer_social',
+                'label'        => 'YouTube',
+                'type'         => 'url',
+                'value'        => 'https://youtube.com/@forecastingacademy',
+                'is_displayed' => true,
+                'sort_order'   => 2,
+                'created_at'   => $now,
+                'updated_at'   => $now,
+            ],
         ]);
 
         DB::table('landing_menus')->insert([
@@ -118,753 +227,944 @@ class DatabaseSeeder extends Seeder
             ['title' => 'Program & Silabus', 'url' => '#program', 'location' => 'navbar', 'is_displayed' => true, 'sort_order' => 3, 'created_at' => $now, 'updated_at' => $now],
             ['title' => 'Paket Belajar', 'url' => '#paket', 'location' => 'navbar', 'is_displayed' => true, 'sort_order' => 4, 'created_at' => $now, 'updated_at' => $now],
             ['title' => 'Katalog Paket Bundling', 'url' => '#paket', 'location' => 'footer_quicklink', 'is_displayed' => true, 'sort_order' => 1, 'created_at' => $now, 'updated_at' => $now],
-            ['title' => 'Simulasi Tryout SKD & STIS', 'url' => '#program', 'location' => 'footer_quicklink', 'is_displayed' => true, 'sort_order' => 2, 'created_at' => $now, 'updated_at' => $now],
+            ['title' => 'Simulasi Tryout SKD & SKB', 'url' => '#program', 'location' => 'footer_quicklink', 'is_displayed' => true, 'sort_order' => 2, 'created_at' => $now, 'updated_at' => $now],
             ['title' => 'Cara Kerja Competency Diagnostic', 'url' => '#fitur', 'location' => 'footer_quicklink', 'is_displayed' => true, 'sort_order' => 3, 'created_at' => $now, 'updated_at' => $now],
         ]);
 
         DB::table('landing_features')->insert([
-            ['title' => 'Competency Diagnostic Mapping', 'description' => 'Evaluasi mendalam pasca-tryout yang memetakan penguasaanmu di setiap Kategori, Bab, dan Sub-Bab menjadi status Unggul (≥75%), Cukup, atau Lemah (<50%).', 'icon_key' => 'chart', 'color_theme' => 'blue', 'is_displayed' => true, 'sort_order' => 1, 'created_at' => $now, 'updated_at' => $now],
-            ['title' => 'Pengacakan Berurutan per Kategori', 'description' => 'Soal diacak secara dinamis sesuai kuota tiap kategori namun tetap menjaga urutan baku ujian (misal: 10 TWK acak dulu, disusul 10 TIU acak, lalu 10 TKP acak).', 'icon_key' => 'layers', 'color_theme' => 'cyan', 'is_displayed' => true, 'sort_order' => 2, 'created_at' => $now, 'updated_at' => $now],
-            ['title' => 'Time-Spent Tracker per Soal', 'description' => 'Mencatat akurat berapa detik waktu yang kamu habiskan pada tiap butir soal dan berapa kali soal dikunjungi ulang dibanding waktu ideal.', 'icon_key' => 'clock', 'color_theme' => 'amber', 'is_displayed' => true, 'sort_order' => 3, 'created_at' => $now, 'updated_at' => $now],
-            ['title' => 'Simulasi Tes Psikologi Khusus', 'description' => 'Dilengkapi modul interaktif khusus untuk Tes Koran (Pauli/Kraepelin), Ganjil Genap, serta ujian 2 fase memorisasi untuk Tes Hafal Denah.', 'icon_key' => 'brain', 'color_theme' => 'emerald', 'is_displayed' => true, 'sort_order' => 4, 'created_at' => $now, 'updated_at' => $now],
-            ['title' => 'Video Materi & Pembahasan', 'description' => 'Akses ratusan video konsep dasar dan trik cepat dari mentor berpengalaman lengkap dengan pelacak progres tontonan.', 'icon_key' => 'video', 'color_theme' => 'purple', 'is_displayed' => true, 'sort_order' => 5, 'created_at' => $now, 'updated_at' => $now],
-            ['title' => 'Sesi Private 1-on-1 Mentoring', 'description' => 'Booking sesi konsultasi privat 1-on-1 langsung bersama pengajar ahli statistika atau psikolog pilihanmu.', 'icon_key' => 'users', 'color_theme' => 'rose', 'is_displayed' => true, 'sort_order' => 6, 'created_at' => $now, 'updated_at' => $now],
-        ]);
-
-        // =====================================================================
-        // 3. SEED PROGRAMS, SUBJECTS, & TOPICS
-        // =====================================================================
-        $progSkdId = DB::table('programs')->insertGetId([
-            'name' => 'Seleksi Kompetensi Dasar (SKD)',
-            'slug' => 'skd-cpns-kedinasan',
-            'badge_text' => 'Fokus Utama • CPNS & Kedinasan',
-            'description' => 'Program persiapan intensif TWK, TIU, dan TKP untuk CPNS & Sekolah Kedinasan dengan pemetaan Bab & Sub-Bab akurat.',
-            'show_on_homepage' => true,
-            'sort_order' => 1,
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-
-        $progStisId = DB::table('programs')->insertGetId([
-            'name' => 'Kedinasan Politeknik Statistika STIS',
-            'slug' => 'kedinasan-stis',
-            'badge_text' => 'Spesialisasi • Statistik & Matematika',
-            'description' => 'Fokus pendalaman Matematika Lanjutan, Kalkulus, Peluang, dan Statistika Dasar khusus seleksi SPMB STIS.',
-            'show_on_homepage' => true,
-            'sort_order' => 2,
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-
-        $progPsiId = DB::table('programs')->insertGetId([
-            'name' => 'Tes Psikologi & Ketahanan Kerja',
-            'slug' => 'tes-psikologi',
-            'badge_text' => 'Simulasi Interaktif • Non-Kognitif',
-            'description' => 'Simulasi khusus Tes Koran (Pauli/Kraepelin), Ganjil Genap, dan ujian memorisasi 2 fase untuk Tes Hafal Denah.',
-            'custom_stat_label' => 'Simulasi Tes Koran, Ganjil Genap & Hafal Denah (Realtime Speed)',
-            'show_on_homepage' => true,
-            'sort_order' => 3,
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-
-        $subjTwkId      = DB::table('subjects')->insertGetId(['program_id' => $progSkdId, 'name' => 'Tes Wawasan Kebangsaan (TWK)', 'code' => 'TWK', 'passing_grade' => 65, 'is_displayed' => true, 'created_at' => $now, 'updated_at' => $now]);
-        $subjTiuId      = DB::table('subjects')->insertGetId(['program_id' => $progSkdId, 'name' => 'Tes Intelegensia Umum (TIU)', 'code' => 'TIU', 'passing_grade' => 80, 'is_displayed' => true, 'created_at' => $now, 'updated_at' => $now]);
-        $subjTkpId      = DB::table('subjects')->insertGetId(['program_id' => $progSkdId, 'name' => 'Tes Karakteristik Pribadi (TKP)', 'code' => 'TKP', 'passing_grade' => 166, 'is_displayed' => true, 'created_at' => $now, 'updated_at' => $now]);
-        $subjMathStisId = DB::table('subjects')->insertGetId(['program_id' => $progStisId, 'name' => 'Matematika SPMB STIS (MTK)', 'code' => 'MTK', 'passing_grade' => 75, 'is_displayed' => true, 'created_at' => $now, 'updated_at' => $now]);
-        $subjPsikotesId = DB::table('subjects')->insertGetId(['program_id' => $progPsiId, 'name' => 'Ketahanan & Memorisasi Psikotes', 'code' => 'PSIKOTES', 'passing_grade' => 70, 'is_displayed' => true, 'created_at' => $now, 'updated_at' => $now]);
-
-        // Topics: Kategori -> Bab (chapter) -> Sub Bab (name)
-        $topicBelaNegaraId = DB::table('topics')->insertGetId([
-            'subject_id' => $subjTwkId,
-            'category' => 'TWK',
-            'chapter' => 'Nasionalisme & Bela Negara',
-            'name' => 'Bela Negara & Integritas Nasional',
-            'description' => 'Implementasi sikap bela negara dan pilar kebangsaan.',
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-
-        $topicPilarNegaraId = DB::table('topics')->insertGetId([
-            'subject_id' => $subjTwkId,
-            'category' => 'TWK',
-            'chapter' => 'Pilar Kebangsaan',
-            'name' => 'Pancasila, UUD 1945 & Bhinneka Tunggal Ika',
-            'description' => 'Pengamalan sila-sila Pancasila dan pasal konstitusi UUD 1945.',
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-
-        $topicAnalogiId = DB::table('topics')->insertGetId([
-            'subject_id' => $subjTiuId,
-            'category' => 'TIU',
-            'chapter' => 'Kemampuan Verbal',
-            'name' => 'Analogi Kata',
-            'description' => 'Padanan hubungan kata dan korelasi makna antar konsep.',
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-
-        $topicSilogismeId = DB::table('topics')->insertGetId([
-            'subject_id' => $subjTiuId,
-            'category' => 'TIU',
-            'chapter' => 'Kemampuan Verbal',
-            'name' => 'Penalaran Logis (Silogisme)',
-            'description' => 'Penarikan kesimpulan dari premis mayor, minor, dan ekuivalensi.',
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-
-        $topicHitungCepatId = DB::table('topics')->insertGetId([
-            'subject_id' => $subjTiuId,
-            'category' => 'TIU',
-            'chapter' => 'Kemampuan Numerik',
-            'name' => 'Hitung Cepat & Kesetaraan Bilangan',
-            'description' => 'Operasi aljabar pecahan, desimal, persentase, dan pola barisan.',
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-
-        $topicKuantitasId = DB::table('topics')->insertGetId([
-            'subject_id' => $subjTiuId,
-            'category' => 'TIU',
-            'chapter' => 'Kemampuan Numerik',
-            'name' => 'Hubungan Kuantitas (X dan Y)',
-            'description' => 'Analisis perbandingan nilai variabel kuantitatif X dan Y.',
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-
-        $topicFiguralId = DB::table('topics')->insertGetId([
-            'subject_id' => $subjTiuId,
-            'category' => 'TIU',
-            'chapter' => 'Kemampuan Figural',
-            'name' => 'Analogi & Rotasi Gambar',
-            'description' => 'Analisis perubahan pola ruang, serial gambar, dan jaring-jaring bangun.',
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-
-        $topicPelayananId = DB::table('topics')->insertGetId([
-            'subject_id' => $subjTkpId,
-            'category' => 'TKP',
-            'chapter' => 'Karakteristik Kepribadian',
-            'name' => 'Pelayanan Publik & Jejaring Kerja',
-            'description' => 'Orientasi solusi cepat dan empati terhadap masyarakat.',
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-
-        $topicProfesionalismeId = DB::table('topics')->insertGetId([
-            'subject_id' => $subjTkpId,
-            'category' => 'TKP',
-            'chapter' => 'Karakteristik Kepribadian',
-            'name' => 'Profesionalisme & Anti Radikalisme',
-            'description' => 'Keteguhan memegang prinsip etika profesi ASN di bawah tekanan.',
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-
-        $topicPeluangStisId = DB::table('topics')->insertGetId([
-            'subject_id' => $subjMathStisId,
-            'category' => 'MTK',
-            'chapter' => 'Statistika & Peluang',
-            'name' => 'Peluang, Kombinatorika & Distribusi',
-            'description' => 'Distribusi peluang, permutasi, kombinasi, dan kuartil data.',
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-
-        $topicDenahPsiId = DB::table('topics')->insertGetId([
-            'subject_id' => $subjPsikotesId,
-            'category' => 'PSIKOTES',
-            'chapter' => 'Ketelitian & Memorisasi Visual',
-            'name' => 'Memorisasi Hafal Denah & Tes Koran',
-            'description' => 'Daya ingat visual peta arah mata angin dan ketelitian hitung cepat.',
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-
-        // =====================================================================
-        // 4. SEED VIDEO MATERI & MODUL PEMBELAJARAN
-        // =====================================================================
-        $mat1 = DB::table('materials')->insertGetId(['topic_id' => $topicSilogismeId, 'instructor_id' => $mentorStisId, 'category' => 'TIU', 'chapter' => 'Kemampuan Verbal', 'sub_chapter' => 'Penalaran Logis (Silogisme)', 'title' => 'Trik Cepat Taklukkan Silogisme & Analogi Kata dalam 10 Detik', 'type' => 'video', 'content_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'duration' => 900, 'is_free_preview' => true, 'created_at' => $now, 'updated_at' => $now]);
-        $mat2 = DB::table('materials')->insertGetId(['topic_id' => $topicHitungCepatId, 'instructor_id' => $mentorStisId, 'category' => 'TIU', 'chapter' => 'Kemampuan Numerik', 'sub_chapter' => 'Hitung Cepat & Kesetaraan Bilangan', 'title' => 'Pola Rahasia Hitung Cepat & Hubungan Kuantitas (X dan Y)', 'type' => 'video', 'content_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'duration' => 1200, 'is_free_preview' => false, 'created_at' => $now, 'updated_at' => $now]);
-        $mat3 = DB::table('materials')->insertGetId(['topic_id' => $topicPeluangStisId, 'instructor_id' => $mentorStisId, 'category' => 'MTK', 'chapter' => 'Statistika & Peluang', 'sub_chapter' => 'Peluang, Kombinatorika & Distribusi', 'title' => 'Bedah Soal Peluang & Distribusi Binomial SPMB STIS', 'type' => 'video', 'content_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'duration' => 1500, 'is_free_preview' => false, 'created_at' => $now, 'updated_at' => $now]);
-        $mat4 = DB::table('materials')->insertGetId(['topic_id' => $topicDenahPsiId, 'instructor_id' => $mentorPsiId, 'category' => 'PSIKOTES', 'chapter' => 'Ketelitian & Memorisasi Visual', 'sub_chapter' => 'Memorisasi Hafal Denah & Tes Koran', 'title' => 'Teknik Jembatan Keledai Menghafal Denah & Grafik Koran', 'type' => 'video', 'content_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'duration' => 1080, 'is_free_preview' => true, 'created_at' => $now, 'updated_at' => $now]);
-        $mat5 = DB::table('materials')->insertGetId(['topic_id' => $topicPelayananId, 'instructor_id' => $mentorPsiId, 'category' => 'TKP', 'chapter' => 'Karakteristik Kepribadian', 'sub_chapter' => 'Pelayanan Publik & Jejaring Kerja', 'title' => 'Strategi Menebak Opsi Poin 5 pada Soal TKP HOTS', 'type' => 'video', 'content_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'duration' => 840, 'is_free_preview' => false, 'created_at' => $now, 'updated_at' => $now]);
-        $mat6 = DB::table('materials')->insertGetId(['topic_id' => $topicFiguralId, 'instructor_id' => $mentorStisId, 'category' => 'TIU', 'chapter' => 'Kemampuan Figural', 'sub_chapter' => 'Analogi & Rotasi Gambar', 'title' => 'Modul PDF Ringkasan Rumus & Rotasi Bangun Ruang Figural', 'type' => 'pdf', 'content_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'duration' => 600, 'is_free_preview' => false, 'created_at' => $now, 'updated_at' => $now]);
-
-        // =====================================================================
-        // 5. KONFIGURASI 6 PAKET TRYOUT BESERTA ATURAN ACAK PER KATEGORI
-        // =====================================================================
-        // Sub-topik per kategori agar soal yang di-generate kaya variasi Bab & Sub-Bab
-        $categorySubTopics = [
-            'TWK' => [
-                ['topic_id' => $topicBelaNegaraId, 'chapter' => 'Nasionalisme & Bela Negara', 'sub_chapter' => 'Bela Negara & Integritas Nasional'],
-                ['topic_id' => $topicPilarNegaraId, 'chapter' => 'Pilar Kebangsaan', 'sub_chapter' => 'Pancasila, UUD 1945 & Bhinneka Tunggal Ika'],
+            [
+                'title'        => 'Competency Diagnostic Mapping',
+                'description'  => 'Evaluasi mendalam pasca-tryout yang memetakan penguasaanmu di setiap Kategori, Bab, dan Sub-Bab menjadi status Unggul (≥75%), Cukup, atau Lemah (<50%).',
+                'icon_key'     => 'chart',
+                'color_theme'  => 'blue',
+                'is_displayed' => true,
+                'sort_order'   => 1,
+                'created_at'   => $now,
+                'updated_at'   => $now,
             ],
-            'TIU' => [
-                ['topic_id' => $topicAnalogiId, 'chapter' => 'Kemampuan Verbal', 'sub_chapter' => 'Analogi Kata'],
-                ['topic_id' => $topicSilogismeId, 'chapter' => 'Kemampuan Verbal', 'sub_chapter' => 'Penalaran Logis (Silogisme)'],
-                ['topic_id' => $topicHitungCepatId, 'chapter' => 'Kemampuan Numerik', 'sub_chapter' => 'Hitung Cepat & Kesetaraan Bilangan'],
-                ['topic_id' => $topicKuantitasId, 'chapter' => 'Kemampuan Numerik', 'sub_chapter' => 'Hubungan Kuantitas (X dan Y)'],
-                ['topic_id' => $topicFiguralId, 'chapter' => 'Kemampuan Figural', 'sub_chapter' => 'Analogi & Rotasi Gambar'],
+            [
+                'title'        => 'Pengacakan Berurutan per Kategori',
+                'description'  => 'Soal diacak secara dinamis sesuai kuota tiap kategori namun tetap menjaga urutan baku ujian (misal: 10 TWK acak dulu, disusul 10 TIU acak, lalu 10 TKP acak).',
+                'icon_key'     => 'layers',
+                'color_theme'  => 'cyan',
+                'is_displayed' => false,
+                'sort_order'   => 2,
+                'created_at'   => $now,
+                'updated_at'   => $now,
             ],
-            'TKP' => [
-                ['topic_id' => $topicPelayananId, 'chapter' => 'Karakteristik Kepribadian', 'sub_chapter' => 'Pelayanan Publik & Jejaring Kerja'],
-                ['topic_id' => $topicProfesionalismeId, 'chapter' => 'Karakteristik Kepribadian', 'sub_chapter' => 'Profesionalisme & Anti Radikalisme'],
+            [
+                'title'        => 'Time-Spent Tracker per Soal',
+                'description'  => 'Mencatat akurat berapa detik waktu yang kamu habiskan pada tiap butir soal dan berapa kali soal dikunjungi ulang dibanding waktu ideal.',
+                'icon_key'     => 'clock',
+                'color_theme'  => 'amber',
+                'is_displayed' => true,
+                'sort_order'   => 3,
+                'created_at'   => $now,
+                'updated_at'   => $now,
             ],
-            'MTK' => [
-                ['topic_id' => $topicPeluangStisId, 'chapter' => 'Statistika & Peluang', 'sub_chapter' => 'Peluang, Kombinatorika & Distribusi'],
+            [
+                'title'        => 'Simulasi Tes Psikologi Khusus',
+                'description'  => 'Dilengkapi modul interaktif khusus untuk Tes Koran (Pauli/Kraepelin), Ganjil Genap, serta ujian 2 fase memorisasi untuk Tes Hafal Denah.',
+                'icon_key'     => 'brain',
+                'color_theme'  => 'emerald',
+                'is_displayed' => true,
+                'sort_order'   => 4,
+                'created_at'   => $now,
+                'updated_at'   => $now,
             ],
-            'PSIKOTES' => [
-                ['topic_id' => $topicDenahPsiId, 'chapter' => 'Ketelitian & Memorisasi Visual', 'sub_chapter' => 'Memorisasi Hafal Denah & Tes Koran'],
+            [
+                'title'        => 'Video Materi & Pembahasan',
+                'description'  => 'Akses ratusan video konsep dasar dan trik cepat dari mentor berpengalaman lengkap dengan pelacak progres tontonan.',
+                'icon_key'     => 'video',
+                'color_theme'  => 'purple',
+                'is_displayed' => true,
+                'sort_order'   => 5,
+                'created_at'   => $now,
+                'updated_at'   => $now,
             ],
+            [
+                'title'        => 'Sesi Private 1-on-1 Mentoring',
+                'description'  => 'Booking sesi konsultasi privat 1-on-1 langsung bersama pengajar ahli statistika atau psikolog pilihanmu.',
+                'icon_key'     => 'users',
+                'color_theme'  => 'rose',
+                'is_displayed' => true,
+                'sort_order'   => 6,
+                'created_at'   => $now,
+                'updated_at'   => $now,
+            ],
+        ]);
+
+        // =====================================================================
+        // 3. KURIKULUM: PROGRAMS, SUBJECTS & TOPICS (SESUAI SQL DUMP)
+        // =====================================================================
+        $programSkdId = DB::table('programs')->insertGetId([
+            'name'              => 'Seleksi Kompetensi Dasar (SKD)',
+            'slug'              => 'seleksi-kompetensi-dasar-skd',
+            'badge_text'        => 'Fokus Utama • CPNS',
+            'description'       => 'Program persiapan intensif TWK, TIU, dan TKP untuk CPNS & Sekolah Kedinasan dengan pemetaan Bab & Sub-Bab akurat.',
+            'custom_stat_label' => null,
+            'show_on_homepage'  => true,
+            'sort_order'        => 1,
+            'created_at'        => $now,
+            'updated_at'        => $now,
+        ]);
+
+        $subjTwkId = DB::table('subjects')->insertGetId([
+            'program_id'    => $programSkdId,
+            'name'          => 'Tes Wawasan Kebangsaan (TWK)',
+            'code'          => 'TWK',
+            'passing_grade' => 65,
+            'is_displayed'  => true,
+            'created_at'    => $now,
+            'updated_at'    => $now,
+        ]);
+
+        $subjTiuId = DB::table('subjects')->insertGetId([
+            'program_id'    => $programSkdId,
+            'name'          => 'Tes Intelegensia Umum (TIU)',
+            'code'          => 'TIU',
+            'passing_grade' => 80,
+            'is_displayed'  => true,
+            'created_at'    => $now,
+            'updated_at'    => $now,
+        ]);
+
+        $subjTkpId = DB::table('subjects')->insertGetId([
+            'program_id'    => $programSkdId,
+            'name'          => 'Tes Karakteristik Pribadi (TKP)',
+            'code'          => 'TKP',
+            'passing_grade' => 166,
+            'is_displayed'  => true,
+            'created_at'    => $now,
+            'updated_at'    => $now,
+        ]);
+
+        $topicDefinitions = [
+            // TWK
+            'twk_integritas'        => [$subjTwkId, 'TWK', 'Integritas', 'Transparansi, Akuntabilitas, & Anti-Korupsi'],
+            'twk_nasionalisme_sej'  => [$subjTwkId, 'TWK', 'Nasionalisme', 'Konsep Dasar & Sejarah Perjuangan'],
+            'twk_nasionalisme_eko'  => [$subjTwkId, 'TWK', 'Nasionalisme', 'Nasionalisme Ekonomi & Kultural'],
+            'twk_bela_teritorial'   => [$subjTwkId, 'TWK', 'Bela Negara', 'Kedaulatan Teritorial & Wilayah Strategis'],
+            'twk_bela_profesi'      => [$subjTwkId, 'TWK', 'Bela Negara', 'Kontribusi Nyata & Pengabdian Profesi'],
+            'twk_pilar_pancasila'   => [$subjTwkId, 'TWK', 'Pilar Negara', 'Pancasila'],
+            'twk_pilar_uud'         => [$subjTwkId, 'TWK', 'Pilar Negara', 'UUD NRI Tahun 1945'],
+            'twk_pilar_bhinneka'    => [$subjTwkId, 'TWK', 'Pilar Negara', 'Bhinneka Tunggal Ika'],
+            'twk_pilar_nkri'        => [$subjTwkId, 'TWK', 'Pilar Negara', 'Negara Kesatuan Republik Indonesia (NKRI)'],
+            'twk_bindo_teks'        => [$subjTwkId, 'TWK', 'Bahasa Indonesia', 'Penalaran Teks & Ide Pokok'],
+            'twk_bindo_diksi'       => [$subjTwkId, 'TWK', 'Bahasa Indonesia', 'Makna Kata & Diksi'],
+            'twk_bindo_ejaan'       => [$subjTwkId, 'TWK', 'Bahasa Indonesia', 'Ejaan & Tanda Baca'],
+
+            // TIU
+            'tiu_silogisme'         => [$subjTiuId, 'TIU', 'Kemampuan Verbal', 'Silogisme'],
+            'tiu_analogi'           => [$subjTiuId, 'TIU', 'Kemampuan Verbal', 'Analogi Kata'],
+            'tiu_analitis'          => [$subjTiuId, 'TIU', 'Kemampuan Verbal', 'Penalaran Analitis'],
+            'tiu_hitung_cepat'      => [$subjTiuId, 'TIU', 'Kemampuan Numerik', 'Hitung Cepat (Pecahan, Desimal & Persen)'],
+            'tiu_perbandingan'      => [$subjTiuId, 'TIU', 'Kemampuan Numerik', 'Perbandingan Kuantitatif'],
+            'tiu_deret'             => [$subjTiuId, 'TIU', 'Kemampuan Numerik', 'Deret Angka'],
+            'tiu_kecukupan'         => [$subjTiuId, 'TIU', 'Kemampuan Numerik', 'Kecukupan Data'],
+            'tiu_figural_beda'      => [$subjTiuId, 'TIU', 'Kemampuan Figural', 'Ketidaksamaan'],
+            'tiu_figural_serial'    => [$subjTiuId, 'TIU', 'Kemampuan Figural', 'Serial Gambar'],
+            'tiu_figural_9kotak'    => [$subjTiuId, 'TIU', 'Kemampuan Figural', 'Figural 9 Kotak'],
+
+            // TKP
+            'tkp_pelayanan'         => [$subjTkpId, 'TKP', 'Pelayanan Publik', 'Pelayanan Publik'],
+            'tkp_profesionalisme'   => [$subjTkpId, 'TKP', 'Profesionalisme', 'Profesionalisme'],
+            'tkp_jejaring'          => [$subjTkpId, 'TKP', 'Jejaring Kerja', 'Jejaring Kerja'],
+            'tkp_sosbud'            => [$subjTkpId, 'TKP', 'Sosial Budaya', 'Sosial Budaya'],
+            'tkp_tik'               => [$subjTkpId, 'TKP', 'Teknologi Informasi dan Komunikasi (TIK)', 'Teknologi Informasi dan Komunikasi (TIK)'],
+            'tkp_antiradikalisme'   => [$subjTkpId, 'TKP', 'Anti Radikalisme', 'Anti Radikalisme'],
         ];
 
-        $tryoutPackagesData = [
-            [
-                // SESUAI CONTOH PERMINTAAN USER:
-                // Pool: 15 TWK + 17 TIU + 13 TKP = 45 Soal di Bank Soal Tryout
-                // Tampil Acak Berurutan: 10 TWK dulu (No 1-10), lalu 10 TIU (No 11-20), lalu 10 TKP (No 21-30) = 30 Soal
-                'program_id' => $progSkdId,
-                'code' => 'TO-SKD-01',
-                'title' => 'Paket Tryout 1: Simulasi Akbar SKD CPNS & Kedinasan Batch #1',
-                'type' => 'full_skd',
-                'duration_minutes' => 60,
-                'instruction' => 'Kolam soal berisi 45 soal (15 TWK, 17 TIU, 13 TKP). Sistem otomatis mengacak dan menampilkan 30 soal dengan urutan: 10 TWK (No. 1-10), disusul 10 TIU (No. 11-20), dan 10 TKP (No. 21-30).',
-                'rules' => [
-                    ['category' => 'TWK', 'pool_count' => 15, 'display_quota' => 10, 'passing_grade' => 30, 'sort_order' => 1],
-                    ['category' => 'TIU', 'pool_count' => 17, 'display_quota' => 10, 'passing_grade' => 35, 'sort_order' => 2],
-                    ['category' => 'TKP', 'pool_count' => 13, 'display_quota' => 10, 'passing_grade' => 38, 'sort_order' => 3],
-                ],
-            ],
-            [
-                // Pool: 15 TWK + 17 TIU + 13 TKP = 45 Soal -> Tampil: 10 TWK + 10 TIU + 10 TKP = 30 Soal
-                'program_id' => $progSkdId,
-                'code' => 'TO-SKD-02',
-                'title' => 'Paket Tryout 2: Simulasi Akbar SKD Kedinasan STIS Batch #2 (HOTS)',
-                'type' => 'full_skd',
-                'duration_minutes' => 60,
-                'instruction' => 'Standar soal HOTS terbaru BKN. Menampilkan 10 TWK acak, diikuti 10 TIU acak, dan 10 TKP acak dari total 45 soal di bank soal.',
-                'rules' => [
-                    ['category' => 'TWK', 'pool_count' => 15, 'display_quota' => 10, 'passing_grade' => 30, 'sort_order' => 1],
-                    ['category' => 'TIU', 'pool_count' => 17, 'display_quota' => 10, 'passing_grade' => 35, 'sort_order' => 2],
-                    ['category' => 'TKP', 'pool_count' => 13, 'display_quota' => 10, 'passing_grade' => 38, 'sort_order' => 3],
-                ],
-            ],
-            [
-                // Spesialisasi TIU: Pool 25 Soal TIU -> Tampil 15 Soal TIU Acak
-                'program_id' => $progSkdId,
-                'code' => 'TO-TIU-03',
-                'title' => 'Paket Tryout 3: Spesialisasi Kemampuan Verbal, Numerik & Figural TIU',
-                'type' => 'per_materi',
-                'duration_minutes' => 30,
-                'instruction' => 'Terdiri dari 25 soal di kolam Bank Soal TIU, diambil 15 soal secara acak setiap sesi.',
-                'rules' => [
-                    ['category' => 'TIU', 'pool_count' => 25, 'display_quota' => 15, 'passing_grade' => 50, 'sort_order' => 1],
-                ],
-            ],
-            [
-                // Spesialisasi MTK STIS: Pool 25 Soal MTK -> Tampil 15 Soal MTK Acak
-                'program_id' => $progStisId,
-                'code' => 'TO-STIS-04',
-                'title' => 'Paket Tryout 4: Spesialisasi Matematika Lanjutan & Statistika SPMB STIS',
-                'type' => 'per_materi',
-                'duration_minutes' => 45,
-                'instruction' => 'Terdiri dari 25 soal Matematika STIS di kolam soal, ditampilkan 15 soal acak.',
-                'rules' => [
-                    ['category' => 'MTK', 'pool_count' => 25, 'display_quota' => 15, 'passing_grade' => 50, 'sort_order' => 1],
-                ],
-            ],
-            [
-                'program_id' => $progPsiId,
-                'code' => 'TO-KORAN-05',
-                'title' => 'Paket Tryout 5: Lab Psikotes Kecepatan Hitung Koran & Ganjil Genap',
-                'type' => 'psikologi_koran',
-                'duration_minutes' => 20,
-                'instruction' => 'Dari 20 soal psikotes kecepatan koran di kolam soal, ditampilkan 15 soal acak.',
-                'rules' => [
-                    ['category' => 'PSIKOTES', 'pool_count' => 20, 'display_quota' => 15, 'passing_grade' => 50, 'sort_order' => 1],
-                ],
-            ],
-            [
-                'program_id' => $progPsiId,
-                'code' => 'TO-DENAH-06',
-                'title' => 'Paket Tryout 6: Simulasi Psikotes 2 Fase Memorisasi Hafal Denah Kota',
-                'type' => 'hafal_denah',
-                'duration_minutes' => 25,
-                'instruction' => 'Dari 20 soal memorisasi denah di kolam soal, ditampilkan 15 soal acak.',
-                'rules' => [
-                    ['category' => 'PSIKOTES', 'pool_count' => 20, 'display_quota' => 15, 'passing_grade' => 50, 'sort_order' => 1],
-                ],
-            ],
-        ];
-
-        $tryoutIds = [];
-        // Menyimpan sampel soal TO-SKD-01 per kategori untuk disimulasikan ke tryout_attempts Andi Pratama
-        $firstTryoutPoolByCategory = [
-            'TWK' => [],
-            'TIU' => [],
-            'TKP' => [],
-        ];
-
-        // =====================================================================
-        // 6. GENERATE POOL SOAL & ATURAN KUOTA ACAK PER KATEGORI (`tryout_category_rules`)
-        // =====================================================================
-        foreach ($tryoutPackagesData as $pIdx => $toData) {
-            $totalPool    = collect($toData['rules'])->sum('pool_count');
-            $totalDisplay = collect($toData['rules'])->sum('display_quota');
-
-            $tryoutId = DB::table('tryouts')->insertGetId([
-                'program_id'                 => $toData['program_id'],
-                'code'                       => $toData['code'],
-                'title'                      => $toData['title'],
-                'type'                       => $toData['type'],
-                'duration_minutes'           => $toData['duration_minutes'],
-                'total_pool_questions'       => $totalPool,
-                'total_questions'            => $totalDisplay,
-                'is_randomized_per_category' => true,
-                'instruction'                => $toData['instruction'],
-                'is_active'                  => true,
-                'created_at'                 => $now,
-                'updated_at'                 => $now,
+        $topics = [];
+        foreach ($topicDefinitions as $key => [$subjectId, $category, $chapter, $name]) {
+            $topics[$key] = DB::table('topics')->insertGetId([
+                'subject_id'  => $subjectId,
+                'category'    => $category,
+                'chapter'     => $chapter,
+                'name'        => $name,
+                'description' => "Sub-bab {$name} ({$chapter})",
+                'created_at'  => $now,
+                'updated_at'  => $now,
             ]);
-            $tryoutIds[] = $tryoutId;
-
-            $runningQuestionNo = 1;
-
-            foreach ($toData['rules'] as $rule) {
-                $cat = $rule['category'];
-
-                // Simpan aturan kuota acak & urutan kategori ke tabel `tryout_category_rules`
-                DB::table('tryout_category_rules')->insert([
-                    'tryout_id'            => $tryoutId,
-                    'category'             => $cat,
-                    'available_pool_count' => $rule['pool_count'],
-                    'display_quota'        => $rule['display_quota'],
-                    'passing_grade'        => $rule['passing_grade'],
-                    'sort_order'           => $rule['sort_order'],
-                    'is_randomized'        => true,
-                    'created_at'           => $now,
-                    'updated_at'           => $now,
-                ]);
-
-                $subTopics = $categorySubTopics[$cat];
-
-                // Buat butir soal sejumlah `pool_count` (misal: 15 TWK, 17 TIU, 13 TKP)
-                for ($cNo = 1; $cNo <= $rule['pool_count']; $cNo++) {
-                    $st         = $subTopics[($cNo - 1) % count($subTopics)];
-                    $topicId    = $st['topic_id'];
-                    $chapter    = $st['chapter'];
-                    $subChapter = $st['sub_chapter'];
-
-                    $hasImage = ($runningQuestionNo % 3 === 0) || ($toData['type'] === 'hafal_denah');
-                    $questionImgUrl = $hasImage
-                        ? "https://placehold.co/720x320/EFF6FF/1E40AF?text=" . urlencode("{$toData['code']}+{$cat}+Pool+No+{$cNo}")
-                        : null;
-                    $discussionImgUrl = $hasImage
-                        ? "https://placehold.co/720x300/ECFDF5/065F46?text=" . urlencode("Skema+Pembahasan+{$cat}+No+{$cNo}")
-                        : null;
-
-                    if ($subChapter === 'Analogi Kata') {
-                        $qText = "[{$cat} • {$chapter} • {$subChapter} - Pool #{$cNo}] STATISTIKA : DATA = METEOROLOGI : ... Pilihlah pasangan kata yang memiliki hubungan paling setara!";
-                        $ansCorrect = "CUACA (Statistika mengolah data, Meteorologi mengkaji cuaca)";
-                        $discText = "Pembahasan: Hubungan kata bersifat Ilmu dan Objek Kajian Utamanya.";
-                        $idealSec = 30;
-                    } elseif ($subChapter === 'Hitung Cepat & Kesetaraan Bilangan') {
-                        $base = $cNo * 2;
-                        $qText = "[{$cat} • {$chapter} • {$subChapter} - Pool #{$cNo}] Nilai dari (" . ($base + 12) . " × 25%) + (" . ($base) . ",5 × 2) dan suku berikutnya dari deret " . ($base) . ", " . ($base + 4) . ", " . ($base + 12) . ", " . ($base + 28) . ", ... adalah?";
-                        $ansCorrect = (string) ($base + 60);
-                        $discText = "Pembahasan: Selisih antar suku adalah +4, +8, +16, +32. Maka suku berikutnya = " . ($base + 28) . " + 32 = " . ($base + 60) . ".";
-                        $idealSec = 45;
-                    } elseif ($subChapter === 'Hubungan Kuantitas (X dan Y)') {
-                        $xVal = $cNo + 15;
-                        $qText = "[{$cat} • {$chapter} • {$subChapter} - Pool #{$cNo}] Diketahui X adalah 35% dari " . ($xVal * 20) . " dan Y adalah 70% dari " . ($xVal * 10) . ". Manakah hubungan yang tepat antara kuantitas X dan Y?";
-                        $ansCorrect = "X = Y (Nilai kuantitas X sama persis dengan nilai kuantitas Y)";
-                        $discText = "Pembahasan: Sifat komutatif persentase: 35% × 20 = 70% × 10, sehingga nilai X = Y.";
-                        $idealSec = 40;
-                    } elseif ($subChapter === 'Penalaran Logis (Silogisme)') {
-                        $qText = "[{$cat} • {$chapter} • {$subChapter} - Pool #{$cNo}] Premis 1: Semua peserta yang lulus seleksi kedinasan STIS memiliki ketelitian tinggi. Premis 2: Sebagian peserta yang memiliki ketelitian tinggi gemar berlatih Tryout CBT setiap pekan. Simpulan yang sah adalah...";
-                        $ansCorrect = "Sebagian peserta yang gemar berlatih Tryout CBT memiliki ketelitian tinggi dan lulus seleksi.";
-                        $discText = "Pembahasan: Berdasarkan hukum Silogisme Kategorik, simpulan wajib memuat kuantor 'Sebagian'.";
-                        $idealSec = 50;
-                    } elseif ($cat === 'MTK') {
-                        $qText = "[{$cat} • {$chapter} • {$subChapter} - Pool #{$cNo}] Dalam sebuah kotak terdapat " . ($cNo + 3) . " bola biru dan 4 bola merah. Jika diambil 2 bola sekaligus secara acak, berapakah peluang terambilnya minimal 1 bola berwarna biru?";
-                        $ansCorrect = "1 - [C(4,2) / C(" . ($cNo + 7) . ",2)]";
-                        $discText = "Pembahasan: Gunakan prinsip komplemen peluang: P(Minimal 1 Biru) = 1 - P(Keduanya Merah).";
-                        $idealSec = 65;
-                    } elseif ($cat === 'PSIKOTES' || $subChapter === 'Analogi & Rotasi Gambar') {
-                        $qText = "[{$cat} • {$chapter} • {$subChapter} - Pool #{$cNo}] Perhatikan gambar denah/diagram visual yang terlampir! Jika Anda bergerak dari Gedung Utama menuju arah Timur Laut sejauh 2 blok, bangunan apakah yang berada tepat di sebelah kiri Anda?";
-                        $ansCorrect = "Gedung Pusat Komputasi Statistik (Blok C-" . $cNo . ")";
-                        $discText = "Pembahasan: Saat menghadap Timur Laut, sisi kiri Anda adalah arah Barat Laut.";
-                        $idealSec = 35;
-                    } elseif ($cat === 'TKP') {
-                        $qText = "[{$cat} • {$chapter} • {$subChapter} - Pool #{$cNo}] Anda sedang bertugas melayani masyarakat di loket pelayanan publik, namun sistem jaringan tiba-tiba melambat ketika antrean cukup panjang. Tindakan paling profesional yang Anda ambil adalah...";
-                        $ansCorrect = "Menyampaikan permohonan maaf secara sopan, memberi penjelasan transparan, dan berkoordinasi dengan tim IT sembari melayani pencatatan manual.";
-                        $discText = "Pembahasan: Soal TKP menuntut inisiatif solutif (Skor 5) tanpa menyalahkan pihak lain.";
-                        $idealSec = 45;
-                    } else {
-                        $qText = "[{$cat} • {$chapter} • {$subChapter} - Pool #{$cNo}] Sikap mempertahankan integritas nasional dan pengamalan nilai Pancasila di era transformasi digital bagi seorang ASN diwujudkan melalui...";
-                        $ansCorrect = "Menjaga kerahasiaan data negara dan menangkal disinformasi dengan berbasis data statistik yang valid.";
-                        $discText = "Pembahasan: Bela negara non-fisik bagi ASN fokus pada kedaulatan data, integritas profesi, dan pelayanan masyarakat.";
-                        $idealSec = 40;
-                    }
-
-                    $qId = DB::table('questions')->insertGetId([
-                        'tryout_id'            => $tryoutId,
-                        'topic_id'             => $topicId,
-                        'category'             => $cat,
-                        'chapter'              => $chapter,
-                        'sub_chapter'          => $subChapter,
-                        'question_number'      => $runningQuestionNo,
-                        'question_text'        => $qText,
-                        'question_image'       => $questionImgUrl,
-                        'ideal_time_seconds'   => $idealSec,
-                        'discussion_text'      => $discText,
-                        'discussion_image'     => $discussionImgUrl,
-                        'discussion_video_url' => ($cNo <= 2) ? 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' : null,
-                        'created_at'           => $now,
-                        'updated_at'           => $now,
-                    ]);
-
-                    DB::table('tryout_questions')->insert([
-                        'tryout_id'           => $tryoutId,
-                        'question_id'         => $qId,
-                        'category'            => $cat,
-                        'category_sort_order' => $rule['sort_order'],
-                        'question_number'     => $runningQuestionNo,
-                        'created_at'          => $now,
-                        'updated_at'          => $now,
-                    ]);
-
-                    $isTkp = ($cat === 'TKP');
-                    $hasOptionImage = ($subChapter === 'Analogi & Rotasi Gambar' || ($toData['type'] === 'hafal_denah' && $cNo % 4 === 0));
-
-                    $optionsData = [
-                        ['label' => 'A', 'text' => 'Opsi A untuk soal #' . $runningQuestionNo, 'weight' => $isTkp ? 2 : 0],
-                        ['label' => 'B', 'text' => $ansCorrect, 'weight' => 5], // Kunci Jawaban (Skor 5)
-                        ['label' => 'C', 'text' => 'Opsi C untuk soal #' . $runningQuestionNo, 'weight' => $isTkp ? 4 : 0],
-                        ['label' => 'D', 'text' => 'Opsi D untuk soal #' . $runningQuestionNo, 'weight' => $isTkp ? 3 : 0],
-                        ['label' => 'E', 'text' => 'Opsi E untuk soal #' . $runningQuestionNo, 'weight' => $isTkp ? 1 : 0],
-                    ];
-
-                    $correctOptId = null;
-                    $wrongOptId   = null;
-                    foreach ($optionsData as $opt) {
-                        $optImgUrl = $hasOptionImage
-                            ? "https://placehold.co/220x140/E0F2FE/0369A1?text=" . urlencode("Gambar+Opsi+{$opt['label']}+No+{$runningQuestionNo}")
-                            : null;
-
-                        $optId = DB::table('question_options')->insertGetId([
-                            'question_id'  => $qId,
-                            'option_label' => $opt['label'],
-                            'option_text'  => $opt['text'],
-                            'option_image' => $optImgUrl,
-                            'score_weight' => $opt['weight'],
-                            'created_at'   => $now,
-                            'updated_at'   => $now,
-                        ]);
-                        if ($opt['weight'] === 5) $correctOptId = $optId;
-                        if ($opt['label'] === 'A') $wrongOptId = $optId;
-                    }
-
-                    // Simpan ke kolam kategori untuk simulasi pengacakan 10 TWK + 10 TIU + 10 TKP pada TO-SKD-01
-                    if ($pIdx === 0 && isset($firstTryoutPoolByCategory[$cat])) {
-                        $firstTryoutPoolByCategory[$cat][] = [
-                            'question_id' => $qId,
-                            'category'    => $cat,
-                            'correct_opt' => $correctOptId,
-                            'wrong_opt'   => $wrongOptId,
-                        ];
-                    }
-
-                    $runningQuestionNo++;
-                }
-            }
         }
 
         // =====================================================================
-        // 7. SEED PACKAGES & PACKAGE_ITEMS
+        // 4. MATERI PEMBELAJARAN (SAMPEL RIIL DARI SQL DUMP)
         // =====================================================================
-        $pkgBundlingUtama = DB::table('packages')->insertGetId([
-            'name' => 'Paket Bundling Intensif SKD & STIS 2026 (Video + Modul + 4 Paket Tryout)',
-            'slug' => 'bundling-intensif-skd-stis-2026',
-            'type' => 'bundling',
-            'badge_text' => 'Terlaris • Bundling Lengkap',
-            'short_description' => 'Gabungan akses penuh Video Materi, Modul PDF, beserta 4 Paket Tryout SKD & Matematika STIS dengan sistem acak per kategori.',
-            'features' => json_encode([
-                'Termasuk 4 Paket Tryout (Pengacakan Berurutan TWK, TIU, TKP & MTK STIS)',
-                'Termasuk Video Pembelajaran & Modul PDF Ringkasan Rumus',
-                'Rapor Competency Diagnostic per Kategori, Bab & Sub-Bab',
-                'Pembahasan Teks + Gambar Skema & Pelacak Detik per Soal',
-            ]),
-            'private_sessions_count' => 0,
-            'price' => 250000,
-            'discount_price' => 149000,
-            'active_period_days' => 365,
-            'is_featured' => true,
-            'show_on_homepage' => true,
-            'sort_order' => 1,
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
+        $materialsSeed = [
+            ['tiu_hitung_cepat', $mentorTiuId, '[22122026] Zoom TIU Hitung Cepat', 'video', 'https://drive.google.com/file/d/1nV7jvnFJ6PwwnBCsg25VnKPZLS839HrW/view', 5828, false],
+            ['tiu_hitung_cepat', $mentorTiuId, '[22122026] Modul TIU Hitung Cepat', 'pdf', 'https://drive.google.com/file/d/1jMGr7AAvYX9O1clrbDIR5Cwm3YP-e909/view?usp=sharing', 0, false],
+            ['tiu_hitung_cepat', $mentorTiuId, '[22122026] Catatan TIU Hitung Cepat', 'text', 'https://drive.google.com/file/d/1ya7tShYvWY_WedlUproGLl2rsf--bYXq/view?usp=sharing', 0, false],
+            ['tiu_deret', $mentorDeretId, '[23122026] Modul TIU Deret Angka', 'pdf', 'https://drive.google.com/file/d/1rq_BsSAmnWDRoHamQLJUMWUfA-_73S8K/view?usp=sharing', 0, false],
+            ['tiu_deret', $mentorDeretId, '[23122026] Zoom TIU Deret Angka', 'video', 'https://drive.google.com/file/d/1TuBzMK2JmXupqLSpGtOzucZ9ar7yp9kv/view?usp=sharing', 5752, false],
+            ['twk_nasionalisme_eko', $mentorTwkId, '[24122026] Zoom TWK Nasionalisme dan Bela Negara', 'video', 'https://drive.google.com/file/d/1Q7VhF24ZKcVDBbwOi6T5mo_mF0PSbeVH/view?usp=sharing', 4947, false],
+            ['twk_integritas', $mentorTwkId, '[25122026] Zoom TWK Integritas', 'video', 'https://drive.google.com/file/d/14kmED8Za0J3q5vL0MbDaL0CcIxKBQ-dc/view?usp=sharing', 5841, false],
+            ['tiu_perbandingan', $mentorTiuId, '[26122026] Zoom TIU Perbandingan Kuantitatif', 'video', 'https://drive.google.com/file/d/1Ny2IPMcJm2MWKiWGKORqoPOb7zKL_-V6/view?usp=sharing', 5937, true],
+        ];
 
-        $pkgPsikologiLengkap = DB::table('packages')->insertGetId([
-            'name' => 'Paket Spesialis Tes Psikologi (Tryout Koran + Hafal Denah + Video)',
-            'slug' => 'paket-spesialis-tes-psikologi-lengkap',
-            'type' => 'bundling',
-            'badge_text' => 'Favorit • Lab Psikotes',
-            'short_description' => 'Bundling khusus Paket Tryout 5 (Tes Koran), Paket Tryout 6 (Hafal Denah) beserta Video Trik Psikotes.',
-            'features' => json_encode([
-                'Termasuk Paket Tryout 5 (Tes Koran) & Paket Tryout 6 (Hafal Denah)',
-                'Termasuk Video Teknik Menghafal Denah & TKP HOTS',
-                'Ilustrasi Gambar Peta Denah & Gambar Pembahasan',
-            ]),
-            'private_sessions_count' => 0,
-            'price' => 150000,
-            'discount_price' => 89000,
-            'active_period_days' => 365,
-            'is_featured' => true,
-            'show_on_homepage' => true,
-            'sort_order' => 2,
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
+        $materialIds = [];
+        foreach ($materialsSeed as [$topicKey, $instructorId, $title, $type, $url, $duration, $isFree]) {
+            [, $cat, $chap, $subChap] = $topicDefinitions[$topicKey];
+            $id = DB::table('materials')->insertGetId([
+                'topic_id'        => $topics[$topicKey],
+                'instructor_id'   => $instructorId,
+                'category'        => $cat,
+                'chapter'         => $chap,
+                'sub_chapter'     => $subChap,
+                'title'           => $title,
+                'type'            => $type,
+                'content_url'     => $url,
+                'duration'        => $duration,
+                'is_free_preview' => $isFree,
+                'created_at'      => $now,
+                'updated_at'      => $now,
+            ]);
+            $materialIds[] = ['id' => $id, 'type' => $type];
+        }
 
-        $pkgToFullSkd = DB::table('packages')->insertGetId([
-            'name' => 'Paket Tryout Murni: Full SKD & Matematika STIS',
-            'slug' => 'tryout-akbar-full-skd-stis',
-            'type' => 'to_full',
-            'badge_text' => 'Simulasi Utuh • TO Full',
-            'short_description' => 'Berisi kumpulan Paket Tryout SKD #1, SKD #2, dan Matematika STIS tanpa video materi.',
-            'features' => json_encode([
-                'Termasuk Paket Tryout 1, Paket Tryout 2, dan Paket Tryout 4',
-                'Pengacakan Soal per Kategori (10 TWK, 10 TIU, 10 TKP)',
-                'Pelacakan Waktu Ideal per Butir Soal',
-            ]),
-            'private_sessions_count' => 0,
-            'price' => 120000,
-            'discount_price' => 79000,
-            'active_period_days' => 365,
-            'is_featured' => false,
-            'show_on_homepage' => true,
-            'sort_order' => 3,
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-
-        $pkgMiniTiu = DB::table('packages')->insertGetId([
-            'name' => 'Mini Paket Spesialisasi TIU: Kemampuan Verbal & Numerik',
-            'slug' => 'mini-to-spesialisasi-tiu',
-            'type' => 'to_materi',
-            'badge_text' => 'Spesialisasi • TO Per Materi',
-            'short_description' => 'Fokus perbaiki Sub-Bab Analogi Kata, Hitung Cepat, dan Hubungan Kuantitas (X dan Y) yang masih Lemah.',
-            'features' => json_encode([
-                'Termasuk Paket Tryout 3 (Pool 25 Soal TIU -> Tampil 15 Soal Acak)',
-                'Termasuk Video Trik Cepat Kemampuan Verbal & Numerik',
-                'Evaluasi Akurasi & Rata-rata Kecepatan Menjawab',
-            ]),
-            'private_sessions_count' => 0,
-            'price' => 45000,
-            'discount_price' => 25000,
-            'active_period_days' => 180,
-            'is_featured' => false,
-            'show_on_homepage' => true,
-            'sort_order' => 4,
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-
-        $pkgPrivate = DB::table('packages')->insertGetId([
-            'name' => 'VIP Private Mentoring 1-on-1 + Semua Paket Tryout & Video',
-            'slug' => 'private-mentoring-1on1-stis',
-            'type' => 'private_1on1',
-            'badge_text' => 'Eksklusif • Private 1-on-1',
-            'short_description' => 'Bimbingan tatap muka online 4x Sesi Private 1-on-1 bersama Mentor ditambah akses seluruh Paket Tryout.',
-            'features' => json_encode([
-                '4x Sesi Live Mentoring Private 1-on-1 via Zoom/Google Meet',
-                'Buka Semua 6 Paket Tryout',
-                'Buka Semua Video Materi Pembelajaran & Modul PDF',
-            ]),
-            'private_sessions_count' => 4,
-            'price' => 350000,
-            'discount_price' => 249000,
-            'active_period_days' => 365,
-            'is_featured' => false,
-            'show_on_homepage' => true,
-            'sort_order' => 5,
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
-
-        DB::table('package_items')->insert([
-            ['package_id' => $pkgBundlingUtama, 'item_type' => 'tryout', 'item_id' => $tryoutIds[0], 'custom_note' => 'Tryout SKD #1', 'created_at' => $now, 'updated_at' => $now],
-            ['package_id' => $pkgBundlingUtama, 'item_type' => 'tryout', 'item_id' => $tryoutIds[1], 'custom_note' => 'Tryout SKD #2', 'created_at' => $now, 'updated_at' => $now],
-            ['package_id' => $pkgBundlingUtama, 'item_type' => 'tryout', 'item_id' => $tryoutIds[2], 'custom_note' => 'Tryout Spesialisasi TIU', 'created_at' => $now, 'updated_at' => $now],
-            ['package_id' => $pkgBundlingUtama, 'item_type' => 'tryout', 'item_id' => $tryoutIds[3], 'custom_note' => 'Tryout Matematika STIS', 'created_at' => $now, 'updated_at' => $now],
-            ['package_id' => $pkgBundlingUtama, 'item_type' => 'video', 'item_id' => $mat1, 'custom_note' => 'Video Verbal TIU', 'created_at' => $now, 'updated_at' => $now],
-            ['package_id' => $pkgBundlingUtama, 'item_type' => 'video', 'item_id' => $mat2, 'custom_note' => 'Video Numerik TIU', 'created_at' => $now, 'updated_at' => $now],
-            ['package_id' => $pkgBundlingUtama, 'item_type' => 'video', 'item_id' => $mat3, 'custom_note' => 'Video Peluang STIS', 'created_at' => $now, 'updated_at' => $now],
-            ['package_id' => $pkgBundlingUtama, 'item_type' => 'pdf', 'item_id' => $mat6, 'custom_note' => 'Modul PDF Figural', 'created_at' => $now, 'updated_at' => $now],
-
-            ['package_id' => $pkgPsikologiLengkap, 'item_type' => 'tryout', 'item_id' => $tryoutIds[4], 'custom_note' => null, 'created_at' => $now, 'updated_at' => $now],
-            ['package_id' => $pkgPsikologiLengkap, 'item_type' => 'tryout', 'item_id' => $tryoutIds[5], 'custom_note' => null, 'created_at' => $now, 'updated_at' => $now],
-            ['package_id' => $pkgPsikologiLengkap, 'item_type' => 'video', 'item_id' => $mat4, 'custom_note' => null, 'created_at' => $now, 'updated_at' => $now],
-            ['package_id' => $pkgPsikologiLengkap, 'item_type' => 'video', 'item_id' => $mat5, 'custom_note' => null, 'created_at' => $now, 'updated_at' => $now],
-
-            ['package_id' => $pkgToFullSkd, 'item_type' => 'tryout', 'item_id' => $tryoutIds[0], 'custom_note' => null, 'created_at' => $now, 'updated_at' => $now],
-            ['package_id' => $pkgToFullSkd, 'item_type' => 'tryout', 'item_id' => $tryoutIds[1], 'custom_note' => null, 'created_at' => $now, 'updated_at' => $now],
-            ['package_id' => $pkgToFullSkd, 'item_type' => 'tryout', 'item_id' => $tryoutIds[3], 'custom_note' => null, 'created_at' => $now, 'updated_at' => $now],
-
-            ['package_id' => $pkgMiniTiu, 'item_type' => 'tryout', 'item_id' => $tryoutIds[2], 'custom_note' => null, 'created_at' => $now, 'updated_at' => $now],
-            ['package_id' => $pkgMiniTiu, 'item_type' => 'video', 'item_id' => $mat1, 'custom_note' => null, 'created_at' => $now, 'updated_at' => $now],
-            ['package_id' => $pkgMiniTiu, 'item_type' => 'video', 'item_id' => $mat2, 'custom_note' => null, 'created_at' => $now, 'updated_at' => $now],
-
-            ['package_id' => $pkgPrivate, 'item_type' => 'private_1on1', 'item_id' => $mentorStisId, 'custom_note' => '4x Sesi Live Mentoring 1-on-1 Matematika STIS & TIU', 'created_at' => $now, 'updated_at' => $now],
-            ['package_id' => $pkgPrivate, 'item_type' => 'private_1on1', 'item_id' => $mentorPsiId, 'custom_note' => 'Konsultasi Personal Evaluasi Psikotes & Manajemen Waktu', 'created_at' => $now, 'updated_at' => $now],
-            ['package_id' => $pkgPrivate, 'item_type' => 'tryout', 'item_id' => $tryoutIds[0], 'custom_note' => null, 'created_at' => $now, 'updated_at' => $now],
-            ['package_id' => $pkgPrivate, 'item_type' => 'tryout', 'item_id' => $tryoutIds[3], 'custom_note' => null, 'created_at' => $now, 'updated_at' => $now],
-            ['package_id' => $pkgPrivate, 'item_type' => 'tryout', 'item_id' => $tryoutIds[5], 'custom_note' => null, 'created_at' => $now, 'updated_at' => $now],
-            ['package_id' => $pkgPrivate, 'item_type' => 'video', 'item_id' => $mat1, 'custom_note' => null, 'created_at' => $now, 'updated_at' => $now],
-            ['package_id' => $pkgPrivate, 'item_type' => 'video', 'item_id' => $mat3, 'custom_note' => null, 'created_at' => $now, 'updated_at' => $now],
+        // Progres menonton materi untuk siswa demo
+        DB::table('user_material_progress')->insert([
+            'user_id'             => $studentId,
+            'material_id'         => $materialIds[0]['id'],
+            'is_completed'        => true,
+            'last_watched_second' => 5828,
+            'created_at'          => $now,
+            'updated_at'          => $now,
         ]);
 
         // =====================================================================
-        // 8. SEED TRANSAKSI, AKSES & SIMULASI PENGERJAAN (10 TWK ACAK -> 10 TIU ACAK -> 10 TKP ACAK)
+        // 5. MASTER TRYOUT & BANK SOAL (SAMPEL RIIL DARI SQL DUMP)
+        // =====================================================================
+        $tryoutFullId = DB::table('tryouts')->insertGetId([
+            'program_id'                 => $programSkdId,
+            'title'                      => 'Tryout 1 SKD CPNS Kelas A',
+            'code'                       => 'TO-SKD-01',
+            'type'                       => 'full_skd',
+            'duration_minutes'           => 100,
+            'total_pool_questions'       => 15,
+            'total_questions'            => 12,
+            'is_randomized_per_category' => true,
+            'instruction'                => 'Kerjakan seluruh soal sesuai urutan kategori TWK, TIU, dan TKP. TWK & TIU: Benar +5, Salah 0. TKP: Rentang skor 1 sampai 5.',
+            'is_active'                  => true,
+            'created_at'                 => $now,
+            'updated_at'                 => $now,
+        ]);
+
+        $tryoutMateriId = DB::table('tryouts')->insertGetId([
+            'program_id'                 => $programSkdId,
+            'title'                      => 'Drill TIU: Berrel Hitung Cepat Pecahan',
+            'code'                       => 'TO-TIU-HC01',
+            'type'                       => 'per_materi',
+            'duration_minutes'           => 15,
+            'total_pool_questions'       => 4,
+            'total_questions'            => 4,
+            'is_randomized_per_category' => true,
+            'instruction'                => 'Latihan fokus Sub-Bab Hitung Cepat (Pecahan, Desimal & Persen). Target waktu ideal 50 detik/soal.',
+            'is_active'                  => true,
+            'created_at'                 => $now,
+            'updated_at'                 => $now,
+        ]);
+
+        // Daftar sampel soal asli (TWK, TIU, TKP untuk TO Full SKD)
+        $skdQuestionsData = [
+            // --- 5 SOAL TWK ---
+            [
+                'topic_key'  => 'twk_nasionalisme_eko',
+                'text'       => 'Pada Desember 2026, UNESCO memasukkan Budaya Tempe dari Indonesia ke dalam Daftar Representatif Warisan Budaya Takbenda Kemanusiaan. Di sebuah kampung perajin tempe, sebagian besar perajin sudah berusia lanjut dan sulit memperoleh penerus. Sikap warga muda yang paling mencerminkan cinta tanah air adalah ....',
+                'image'      => null,
+                'discussion' => 'Jawaban: B. Mempelajari keterampilan para perajin dan ikut meneruskannya agar tradisi tersebut tetap hidup. Cinta tanah air diwujudkan melalui keterlibatan langsung menjaga keberlanjutan warisan budaya bangsa.',
+                'disc_image' => null,
+                'options'    => [
+                    ['A', 'Menyebarluaskan berita pengakuan tersebut agar masyarakat semakin bangga terhadap budaya bangsa.', 0],
+                    ['B', 'Mempelajari keterampilan para perajin dan ikut meneruskannya agar tradisi tersebut tetap hidup.', 5],
+                    ['C', 'Mengonsumsi tempe buatan perajin setempat agar usaha mereka memperoleh penghasilan yang stabil.', 0],
+                    ['D', 'Mengembangkan kemasan tempe yang modern agar produk tersebut mampu bersaing di pasar luar negeri.', 0],
+                    ['E', 'Mengusulkan festival tempe tahunan agar kampung perajin semakin dikenal oleh masyarakat luas.', 0],
+                ],
+            ],
+            [
+                'topic_key'  => 'twk_bela_profesi',
+                'text'       => 'Laporan pemerintah pada 2026 menyebutkan sekitar 200 ribu anak Indonesia terpapar judi online. Seorang guru bersama orang tua murid kemudian membentuk kelompok pendampingan digital untuk mengenali dan mencegah paparan tersebut di lingkungan sekolah. Prinsip bela negara yang paling tepat tercermin dalam tindakan tersebut adalah ....',
+                'image'      => null,
+                'discussion' => 'Jawaban: E. Bela negara dapat dilakukan sesuai peran untuk mencegah ancaman terhadap generasi bangsa (ancaman nonmiliter).',
+                'disc_image' => null,
+                'options'    => [
+                    ['A', 'Bela negara dilakukan dengan membantu aparat menindak pelaku kejahatan di ruang digital.', 0],
+                    ['B', 'Bela negara diwujudkan melalui penguatan kerja sama antara sekolah dan keluarga murid.', 0],
+                    ['C', 'Bela negara diarahkan pada peningkatan kemampuan anak dalam menggunakan teknologi digital.', 0],
+                    ['D', 'Bela negara dilaksanakan melalui kepatuhan masyarakat terhadap aturan penggunaan internet.', 0],
+                    ['E', 'Bela negara dapat dilakukan sesuai peran untuk mencegah ancaman terhadap generasi bangsa.', 5],
+                ],
+            ],
+            [
+                'topic_key'  => 'twk_nasionalisme_sej',
+                'text'       => 'Pada masa awal kemerdekaan, aturan peninggalan kolonial menetapkan laut teritorial hanya sejauh 3 mil dari pantai setiap pulau sehingga terdapat laut bebas di antara pulau-pulau Indonesia. Pemerintah kemudian mengumumkan Deklarasi Djuanda pada 13 Desember 1957, dan prinsip negara kepulauan akhirnya diakui dalam Konvensi Hukum Laut PBB 1982. Pelajaran strategis yang paling tepat dari peristiwa tersebut adalah ....',
+                'image'      => null,
+                'discussion' => 'Jawaban: C. Keutuhan wilayah dapat diperkuat melalui ketegasan sikap nasional (Deklarasi Djuanda) dan diplomasi hukum yang konsisten hingga diakui UNCLOS 1982.',
+                'disc_image' => null,
+                'options'    => [
+                    ['A', 'Penguatan armada laut menjadi syarat utama agar klaim wilayah suatu negara diakui oleh negara lain.', 0],
+                    ['B', 'Pengakuan internasional perlu diperoleh lebih dahulu sebelum negara menyatakan kepentingan wilayahnya.', 0],
+                    ['C', 'Keutuhan wilayah dapat diperkuat melalui ketegasan sikap nasional dan diplomasi hukum yang konsisten.', 5],
+                    ['D', 'Perubahan aturan kolonial cukup dilakukan melalui pernyataan sepihak pemerintah yang telah merdeka.', 0],
+                    ['E', 'Penguasaan laut perlu diutamakan daripada daratan karena menentukan kemajuan ekonomi negara kepulauan.', 0],
+                ],
+            ],
+            [
+                'topic_key'  => 'twk_pilar_pancasila',
+                'text'       => 'Seorang pria tertangkap mengambil bahan makanan di posko pengungsian banjir. Sejumlah warga yang marah mulai memukulinya. Tindakan yang paling mencerminkan sila ke-2 Pancasila adalah ....',
+                'image'      => null,
+                'discussion' => 'Jawaban: D. Menghentikan pemukulan, memastikan keselamatannya, lalu menyerahkannya kepada petugas (beradab dan adil sesuai proses hukum).',
+                'disc_image' => null,
+                'options'    => [
+                    ['A', 'Meminta warga menunggu keputusan pengelola posko sebelum memberikan hukuman.', 0],
+                    ['B', 'Merekam kejadian tersebut agar tindakan warga dapat dipertanggungjawabkan nantinya.', 0],
+                    ['C', 'Mengganti bahan makanan yang diambil agar permasalahan segera dapat diselesaikan.', 0],
+                    ['D', 'Menghentikan pemukulan, memastikan keselamatannya, lalu menyerahkannya kepada petugas.', 5],
+                    ['E', 'Menanyakan alasan perbuatannya agar warga dapat mempertimbangkan pemberian maaf.', 0],
+                ],
+            ],
+            [
+                'topic_key'  => 'twk_integritas',
+                'text'       => 'Menjelang akhir tahun, sebuah bingkisan bernilai cukup besar dikirim kurir ke rumah seorang pejabat pengadaan. Pengirimnya adalah perusahaan yang sedang mengikuti tender, dan bingkisan itu tidak dapat dikembalikan karena kurir sudah pergi serta berisi makanan yang mudah rusak. Tindakan yang paling mencerminkan integritas adalah ....',
+                'image'      => null,
+                'discussion' => 'Jawaban: B. Melaporkan penerimaan bingkisan melalui mekanisme gratifikasi (KPK/UPG instansi) dan mengikuti arahannya.',
+                'disc_image' => null,
+                'options'    => [
+                    ['A', 'Menyalurkan bingkisan ke panti asuhan agar tidak dinikmati secara pribadi oleh dirinya.', 0],
+                    ['B', 'Melaporkan penerimaan bingkisan melalui mekanisme gratifikasi dan mengikuti arahannya.', 5],
+                    ['C', 'Menyimpan bingkisan di kantor sampai proses tender selesai dan pemenangnya diumumkan.', 0],
+                    ['D', 'Mengirimkan uang pengganti kepada perusahaan agar tidak timbul utang budi di antara mereka.', 0],
+                    ['E', 'Memberitahukan bingkisan tersebut kepada rekan panitia agar tidak menimbulkan kecurigaan.', 0],
+                ],
+            ],
+
+            // --- 5 SOAL TIU ---
+            [
+                'topic_key'  => 'tiu_silogisme',
+                'text'       => "Tidak ada dokter yang sedang bertugas di ruang operasi yang diperbolehkan menerima panggilan telepon pribadi. Seorang dokter baru saja menerima panggilan telepon pribadi dari keluarganya dan membahas rencana makan malam.\nKesimpulan yang paling tepat adalah ...",
+                'image'      => null,
+                'discussion' => 'Kunci Jawaban: B. Dokter tersebut tidak sedang bertugas di ruang operasi (modus tollens dari premis pertama).',
+                'disc_image' => null,
+                'options'    => [
+                    ['A', 'Semua dokter yang membahas rencana makan malam tidak bertugas di ruang operasi.', 0],
+                    ['B', 'Dokter tersebut tidak sedang bertugas di ruang operasi.', 5],
+                    ['C', 'Semua dokter yang tidak bertugas di ruang operasi selalu menerima panggilan pribadi.', 0],
+                    ['D', 'Tidak ada dokter yang boleh menerima panggilan telepon dari keluarga.', 0],
+                    ['E', 'Sebagian dokter yang bertugas di ruang operasi menerima panggilan penting.', 0],
+                ],
+            ],
+            [
+                'topic_key'  => 'tiu_analogi',
+                'text'       => 'KEDELAI : TEMPE = ...',
+                'image'      => null,
+                'discussion' => 'Kunci Jawaban: C. Tebu : Gula. Kedelai adalah bahan baku utama pembuat tempe, setara dengan tebu sebagai bahan baku utama gula.',
+                'disc_image' => null,
+                'options'    => [
+                    ['A', 'Beras : Sawah', 0],
+                    ['B', 'Ayam : Telur', 0],
+                    ['C', 'Tebu : Gula', 5],
+                    ['D', 'Kelapa : Pohon', 0],
+                    ['E', 'Susu : Sapi', 0],
+                ],
+            ],
+            [
+                'topic_key'  => 'tiu_kecukupan',
+                'text'       => "Diketahui x dan y bilangan real memenuhi x + y = 10. Berapakah nilai 3x + y?\n(1) x - y = 2;\n(2) 2x - y = 8.",
+                'image'      => null,
+                'discussion' => 'Kunci Jawaban: D. Salah satu pernyataan SAJA cukup. Baik pernyataan (1) maupun (2) masing-masing menghasilkan x = 6, y = 4 sehingga 3x + y = 22.',
+                'disc_image' => null,
+                'options'    => [
+                    ['A', 'Pernyataan (1) SAJA cukup', 0],
+                    ['B', 'Pernyataan (2) SAJA cukup', 0],
+                    ['C', 'Dua pernyataan BERSAMA-SAMA cukup', 0],
+                    ['D', 'Salah satu pernyataan SAJA cukup', 5],
+                    ['E', 'Pernyataan (1) dan (2) tidak cukup', 0],
+                ],
+            ],
+            [
+                'topic_key'  => 'tiu_perbandingan',
+                'text'       => 'Jarak antara Kota A dan Kota B adalah 240 km. Pada pukul 07.30, sebuah mobil berangkat dari Kota A menuju Kota B dengan kecepatan rata-rata 55 km/jam. Di waktu yang sama, mobil lain berangkat dari Kota B menuju Kota A dengan kecepatan rata-rata 65 km/jam. Jika keduanya melalui jalur yang sama dan tidak berhenti di perjalanan, pada pukul berapa kedua mobil tersebut akan saling berpapasan?',
+                'image'      => null,
+                'discussion' => 'Kunci Jawaban: C. 09.30. Waktu berpapasan = 240 / (55 + 65) = 240 / 120 = 2 jam. Jadi 07.30 + 2 jam = 09.30.',
+                'disc_image' => null,
+                'options'    => [
+                    ['A', '09.00', 0],
+                    ['B', '09.15', 0],
+                    ['C', '09.30', 5],
+                    ['D', '09.45', 0],
+                    ['E', '10.00', 0],
+                ],
+            ],
+            [
+                'topic_key'  => 'tiu_figural_beda',
+                'text'       => 'Perhatikan Gambar Berikut',
+                'image'      => 'https://drive.google.com/file/d/1mwdIyG1AQWzHj9bWeuPsdexa8eJgDnrG/view?usp=drive_link',
+                'discussion' => null,
+                'disc_image' => 'https://drive.google.com/file/d/1F97FrmkEX0GcWGOs0dTOFyW-29IE1Hm6/view?usp=drive_link',
+                'options'    => [
+                    ['A', 'A', 0],
+                    ['B', 'B', 0],
+                    ['C', 'C', 0],
+                    ['D', 'D', 0],
+                    ['E', 'E', 5],
+                ],
+            ],
+
+            // --- 5 SOAL TKP (SKOR BERTINGKAT 1-5) ---
+            [
+                'topic_key'  => 'tkp_pelayanan',
+                'text'       => 'Konflik di Timur Tengah pada 2026 membuat sejumlah warga negara Indonesia dipulangkan ke tanah air. Anda bertugas di meja layanan kedatangan bandara. Seorang ibu yang kelelahan mengaku paspor dan kartu identitasnya hilang saat evakuasi, sedangkan antrean di belakangnya masih panjang. Tindakan Anda adalah…',
+                'image'      => null,
+                'discussion' => 'Jawaban: B (Skor 5). Empati, verifikasi data evakuasi, dan kelancaran antrean terpenuhi dalam satu tindakan nyata.',
+                'disc_image' => null,
+                'options'    => [
+                    ['A', 'Memintanya menghubungi keluarga agar mengirimkan salinan dokumen sebelum kembali ke meja layanan.', 2],
+                    ['B', 'Menenangkannya, memverifikasi identitasnya lewat data evakuasi, dan meminta rekan melanjutkan antrean.', 5],
+                    ['C', 'Mengantarnya ke meja khusus dokumen hilang dan menjelaskan persoalannya kepada petugas di sana agar ia tidak perlu mengulang cerita.', 4],
+                    ['D', 'Mempersilakannya langsung keluar karena ia sudah pasti merupakan korban konflik yang perlu ditolong.', 1],
+                    ['E', 'Mencatat datanya dengan ramah dan memintanya menunggu di ruang tunggu hingga seluruh penumpang dalam antrean selesai dilayani.', 3],
+                ],
+            ],
+            [
+                'topic_key'  => 'tkp_profesionalisme',
+                'text'       => 'Menjelang pemilihan kepala daerah, atasan Anda mengirim pesan di grup kantor yang meminta seluruh pegawai menyukai dan membagikan unggahan salah satu bakal calon. Beberapa rekan langsung melakukannya karena khawatir penilaian kinerjanya terpengaruh. Sikap Anda adalah…',
+                'image'      => null,
+                'discussion' => 'Jawaban: E (Skor 5). Berani, santun, dan bertahap dalam menjaga netralitas ASN.',
+                'disc_image' => null,
+                'options'    => [
+                    ['A', 'Tidak mengikuti permintaan tersebut dan langsung melaporkannya kepada lembaga pengawas pemilihan disertai tangkapan layar sebagai bukti.', 4],
+                    ['B', 'Menyukai unggahan itu tanpa membagikannya karena dampaknya dianggap tidak seberapa.', 1],
+                    ['C', 'Tidak mengikuti permintaan tersebut dan menyarankan rekan terdekat melakukan hal yang sama.', 3],
+                    ['D', 'Mendiamkan pesan tersebut dan berpura-pura belum membacanya agar tidak timbul masalah.', 2],
+                    ['E', 'Tidak mengikutinya, mengingatkan atasan secara pribadi, dan melapor lewat kanal resmi bila permintaan itu berlanjut.', 5],
+                ],
+            ],
+            [
+                'topic_key'  => 'tkp_jejaring',
+                'text'       => 'Bantuan bencana mengalir dari instansi, relawan, perusahaan, dan pembuat konten. Akibatnya, satu posko kelebihan pakaian, sedangkan posko lain kekurangan air bersih. Anda ditugaskan sebagai penghubung antarpihak. Langkah Anda adalah…',
+                'image'      => null,
+                'discussion' => 'Jawaban: C (Skor 5). Menyatukan satu data kebutuhan dan pembagian peran sehingga kolaborasi berjalan efektif.',
+                'disc_image' => null,
+                'options'    => [
+                    ['A', 'Memindahkan kelebihan pakaian ke posko lain dengan kendaraan operasional yang tersedia.', 2],
+                    ['B', 'Meminta seluruh bantuan dikirim ke gudang instansi Anda untuk dibagikan secara merata.', 3],
+                    ['C', 'Mengajak semua pihak menyepakati satu data kebutuhan dan pembagian wilayah penyaluran.', 5],
+                    ['D', 'Membatasi penyaluran hanya bagi instansi resmi agar bantuan lebih mudah diatur.', 1],
+                    ['E', 'Membuat daftar kebutuhan setiap posko dan membagikannya kepada seluruh pemberi bantuan.', 4],
+                ],
+            ],
+            [
+                'topic_key'  => 'tkp_sosbud',
+                'text'       => 'Banjir terjadi beberapa hari sebelum Natal. Di posko yang Anda kelola terdapat pengungsi dari berbagai agama. Sebagian pengungsi ingin beribadah Natal, sedangkan satu-satunya ruang tertutup sudah rutin dipakai untuk salat berjamaah. Anda akan…',
+                'image'      => null,
+                'discussion' => 'Jawaban: C (Skor 5). Adil, melibatkan perwakilan pengungsi melalui musyawarah, dan mempererat kebersamaan.',
+                'disc_image' => null,
+                'options'    => [
+                    ['A', 'Menyediakan tenda terpisah untuk ibadah Natal agar kegiatan ibadah yang sudah berjalan tidak terganggu.', 3],
+                    ['B', 'Menyusun jadwal bergantian penggunaan ruang dan mengumumkannya kepada seluruh pengungsi.', 4],
+                    ['C', 'Mengajak perwakilan pengungsi menyepakati jadwal bergantian dan menyiapkan ruang bersama-sama.', 5],
+                    ['D', 'Menyarankan ibadah dilakukan secara pribadi agar tidak timbul perbedaan di dalam posko.', 1],
+                    ['E', 'Mengantar pengungsi yang ingin beribadah ke gereja terdekat di luar wilayah banjir.', 2],
+                ],
+            ],
+            [
+                'topic_key'  => 'tkp_tik',
+                'text'       => 'Rekan Anda memasukkan daftar nama, NIK, dan riwayat penyakit warga ke aplikasi kecerdasan artifisial umum agar ringkasan laporan selesai lebih cepat. Ia menawarkan cara itu kepada Anda karena tenggatnya sama. Sikap Anda adalah…',
+                'image'      => null,
+                'discussion' => 'Jawaban: C (Skor 5). Melindungi data pribadi warga, bertanggung jawab atas data yang telanjur masuk, dan tetap adaptif memanfaatkan AI secara aman.',
+                'disc_image' => null,
+                'options'    => [
+                    ['A', 'Menolak cara tersebut dan mengerjakan ringkasan laporan Anda sendiri secara manual.', 3],
+                    ['B', 'Menolak cara tersebut dan menyarankan agar seluruh data identitas dihapus terlebih dahulu sebelum menggunakan aplikasi AI apa pun.', 4],
+                    ['C', 'Menjelaskan risikonya, mengajaknya melaporkan data yang telanjur masuk, dan memakai AI tanpa data identitas.', 5],
+                    ['D', 'Memakai aplikasi AI lain yang kebijakan privasinya dianggap lebih baik.', 2],
+                    ['E', 'Mengikuti cara tersebut dan segera menghapus riwayat percakapannya setelah selesai.', 1],
+                ],
+            ],
+        ];
+
+        $catOrderMap = ['TWK' => 1, 'TIU' => 2, 'TKP' => 3];
+        $insertedSkdQuestions = [];
+
+        foreach ($skdQuestionsData as $idx => $qData) {
+            [, $cat, $chap, $subChap] = $topicDefinitions[$qData['topic_key']];
+            $qId = DB::table('questions')->insertGetId([
+                'tryout_id'            => $tryoutFullId,
+                'topic_id'             => $topics[$qData['topic_key']],
+                'category'             => $cat,
+                'chapter'              => $chap,
+                'sub_chapter'          => $subChap,
+                'question_number'      => $idx + 1,
+                'question_text'        => $qData['text'],
+                'question_image'       => $qData['image'],
+                'ideal_time_seconds'   => 50,
+                'discussion_text'      => $qData['discussion'],
+                'discussion_image'     => $qData['disc_image'],
+                'discussion_video_url' => null,
+                'created_at'           => $now,
+                'updated_at'           => $now,
+            ]);
+
+            $optIdsByLabel = [];
+            foreach ($qData['options'] as [$label, $optText, $weight]) {
+                $optId = DB::table('question_options')->insertGetId([
+                    'question_id'  => $qId,
+                    'option_label' => $label,
+                    'option_text'  => $optText,
+                    'option_image' => null,
+                    'score_weight' => $weight,
+                    'created_at'   => $now,
+                    'updated_at'   => $now,
+                ]);
+                $optIdsByLabel[$label] = ['id' => $optId, 'weight' => $weight];
+            }
+
+            DB::table('tryout_questions')->insert([
+                'tryout_id'           => $tryoutFullId,
+                'question_id'         => $qId,
+                'category'            => $cat,
+                'category_sort_order' => $catOrderMap[$cat],
+                'question_number'     => $idx + 1,
+                'created_at'          => $now,
+                'updated_at'          => $now,
+            ]);
+
+            $insertedSkdQuestions[] = [
+                'id'       => $qId,
+                'topic_id' => $topics[$qData['topic_key']],
+                'category' => $cat,
+                'chapter'  => $chap,
+                'sub'      => $subChap,
+                'options'  => $optIdsByLabel,
+            ];
+        }
+
+        // Aturan kuota acak per kategori untuk Tryout 1 SKD CPNS Kelas A
+        // Pool: 5 TWK, 5 TIU, 5 TKP -> Tampil acak berurutan: 4 TWK, 4 TIU, 4 TKP
+        DB::table('tryout_category_rules')->insert([
+            [
+                'tryout_id'            => $tryoutFullId,
+                'category'             => 'TWK',
+                'available_pool_count' => 5,
+                'display_quota'        => 4,
+                'passing_grade'        => 15,
+                'sort_order'           => 1,
+                'is_randomized'        => true,
+                'created_at'           => $now,
+                'updated_at'           => $now,
+            ],
+            [
+                'tryout_id'            => $tryoutFullId,
+                'category'             => 'TIU',
+                'available_pool_count' => 5,
+                'display_quota'        => 4,
+                'passing_grade'        => 15,
+                'sort_order'           => 2,
+                'is_randomized'        => true,
+                'created_at'           => $now,
+                'updated_at'           => $now,
+            ],
+            [
+                'tryout_id'            => $tryoutFullId,
+                'category'             => 'TKP',
+                'available_pool_count' => 5,
+                'display_quota'        => 4,
+                'passing_grade'        => 16,
+                'sort_order'           => 3,
+                'is_randomized'        => true,
+                'created_at'           => $now,
+                'updated_at'           => $now,
+            ],
+        ]);
+
+        // 4 Soal Drill Berrel Hitung Cepat (sampel riil dari SQL dump)
+        $drillQuestionsData = [
+            [
+                'text'       => '[Berrel Hitung Cepat Pecahan - Soal No. 1] Hasil dari (3/4 ÷ 0,5) + (2/3 × 0,75) - 1/5 adalah...',
+                'discussion' => 'Jawaban: C. 1 4/5. (3/4 × 2/1) + (2/3 × 3/4) - 1/5 = 3/2 + 1/2 - 1/5 = 2 - 1/5 = 9/5 = 1 4/5.',
+                'options'    => [['A', '1 2/5', 0], ['B', '1 3/5', 0], ['C', '1 4/5', 5], ['D', '2 1/5', 0], ['E', '2 2/5', 0]],
+            ],
+            [
+                'text'       => '[Berrel Hitung Cepat Pecahan - Soal No. 2] Hasil dari 1/2 + 12 ÷ 18 - 1/6 adalah...',
+                'discussion' => 'Jawaban: C. 1. 1/2 + 2/3 - 1/6 = 3/6 + 4/6 - 1/6 = 6/6 = 1.',
+                'options'    => [['A', '0,33', 0], ['B', '0,66', 0], ['C', '1', 5], ['D', '1,33', 0], ['E', '1,66', 0]],
+            ],
+            [
+                'text'       => '[Berrel Hitung Cepat Pecahan - Soal No. 3] Hasil dari 3/4 + 1,25 - 2/5 × 1 1/2 adalah...',
+                'discussion' => 'Jawaban: A. 1,40. 0,75 + 1,25 - (0,4 × 1,5) = 2,00 - 0,60 = 1,40.',
+                'options'    => [['A', '1,40', 5], ['B', '1,45', 0], ['C', '1,50', 0], ['D', '1,55', 0], ['E', '1,60', 0]],
+            ],
+            [
+                'text'       => '[Berrel Hitung Cepat Pecahan - Soal No. 4] Nilai dari (30% × 20%) / 0,2 adalah...',
+                'discussion' => 'Jawaban: A. 30%. Karena 20% = 0,2, maka (30% × 0,2) / 0,2 = 30%.',
+                'options'    => [['A', '30%', 5], ['B', '20%', 0], ['C', '0,2', 0], ['D', '300%', 0], ['E', '0,4', 0]],
+            ],
+        ];
+
+        [, $hcCat, $hcChap, $hcSub] = $topicDefinitions['tiu_hitung_cepat'];
+        foreach ($drillQuestionsData as $idx => $dData) {
+            $qId = DB::table('questions')->insertGetId([
+                'tryout_id'            => null,
+                'topic_id'             => $topics['tiu_hitung_cepat'],
+                'category'             => $hcCat,
+                'chapter'              => $hcChap,
+                'sub_chapter'          => $hcSub,
+                'question_number'      => $idx + 1,
+                'question_text'        => $dData['text'],
+                'question_image'       => null,
+                'ideal_time_seconds'   => 50,
+                'discussion_text'      => $dData['discussion'],
+                'discussion_image'     => null,
+                'discussion_video_url' => null,
+                'created_at'           => $now,
+                'updated_at'           => $now,
+            ]);
+
+            foreach ($dData['options'] as [$label, $optText, $weight]) {
+                DB::table('question_options')->insert([
+                    'question_id'  => $qId,
+                    'option_label' => $label,
+                    'option_text'  => $optText,
+                    'option_image' => null,
+                    'score_weight' => $weight,
+                    'created_at'   => $now,
+                    'updated_at'   => $now,
+                ]);
+            }
+
+            DB::table('tryout_questions')->insert([
+                'tryout_id'           => $tryoutMateriId,
+                'question_id'         => $qId,
+                'category'            => 'TIU',
+                'category_sort_order' => 1,
+                'question_number'     => $idx + 1,
+                'created_at'          => $now,
+                'updated_at'          => $now,
+            ]);
+        }
+
+        DB::table('tryout_category_rules')->insert([
+            'tryout_id'            => $tryoutMateriId,
+            'category'             => 'TIU',
+            'available_pool_count' => 4,
+            'display_quota'        => 4,
+            'passing_grade'        => 15,
+            'sort_order'           => 1,
+            'is_randomized'        => true,
+            'created_at'           => $now,
+            'updated_at'           => $now,
+        ]);
+
+        // =====================================================================
+        // 6. PAKET PENJUALAN & ISI BUNDLING (SAMPEL RIIL DARI SQL DUMP)
+        // =====================================================================
+        $pkgBundlingId = DB::table('packages')->insertGetId([
+            'name'                   => 'FAC CPNS 2026- A',
+            'thumbnail'              => null,
+            'slug'                   => 'fac-cpns-a-8exx',
+            'type'                   => 'bundling',
+            'badge_text'             => 'Kelas Intensif • Populer',
+            'short_description'      => 'Bundling lengkap kelas live online, rekaman Zoom, modul PDF, tryout CBT, dan sesi konsultasi mentor.',
+            'features'               => json_encode([
+                'Exclusive Class',
+                '25 x Pertemuan Online',
+                'TO Online Berbasis CBT',
+                'Free Akses Rekaman Kelas',
+                'Free Konsultasi',
+            ]),
+            'private_sessions_count' => 25,
+            'price'                  => 500000,
+            'discount_price'         => null,
+            'active_period_days'     => 365,
+            'is_featured'            => true,
+            'show_on_homepage'       => true,
+            'sort_order'             => 1,
+            'created_at'             => $now,
+            'updated_at'             => $now,
+        ]);
+
+        $pkgTryoutId = DB::table('packages')->insertGetId([
+            'name'                   => 'Tryout SKD Paket 1',
+            'thumbnail'              => null,
+            'slug'                   => 'tryout-skd-paket-1-rv7r',
+            'type'                   => 'to_full',
+            'badge_text'             => 'Tryout SKD • CPNS',
+            'short_description'      => 'Simulasi Tryout Full SKD berbasis CAT lengkap dengan analisis kompetensi per Sub-Bab.',
+            'features'               => json_encode([
+                'Simulasi CAT Full SKD',
+                'Analisis Diagnostik Sub-Bab',
+                'Pembahasan Lengkap',
+            ]),
+            'private_sessions_count' => 0,
+            'price'                  => 30000,
+            'discount_price'         => null,
+            'active_period_days'     => 365,
+            'is_featured'            => false,
+            'show_on_homepage'       => true,
+            'sort_order'             => 2,
+            'created_at'             => $now,
+            'updated_at'             => $now,
+        ]);
+
+        // Isi Bundling FAC CPNS 2026- A
+        $bundlingItems = [
+            ['package_id' => $pkgBundlingId, 'item_type' => 'tryout', 'item_id' => $tryoutFullId, 'custom_note' => 'Akses Tryout CAT', 'created_at' => $now, 'updated_at' => $now],
+            ['package_id' => $pkgBundlingId, 'item_type' => 'tryout', 'item_id' => $tryoutMateriId, 'custom_note' => 'Akses Tryout CAT', 'created_at' => $now, 'updated_at' => $now],
+            ['package_id' => $pkgBundlingId, 'item_type' => 'private_1on1', 'item_id' => $mentorTiuId, 'custom_note' => '25x Sesi Private 1-on-1', 'created_at' => $now, 'updated_at' => $now],
+            ['package_id' => $pkgBundlingId, 'item_type' => 'private_1on1', 'item_id' => $mentorDeretId, 'custom_note' => '25x Sesi Private 1-on-1', 'created_at' => $now, 'updated_at' => $now],
+            ['package_id' => $pkgBundlingId, 'item_type' => 'private_1on1', 'item_id' => $mentorTwkId, 'custom_note' => '25x Sesi Private 1-on-1', 'created_at' => $now, 'updated_at' => $now],
+        ];
+
+        foreach ($materialIds as $m) {
+            $bundlingItems[] = [
+                'package_id'  => $pkgBundlingId,
+                'item_type'   => $m['type'] === 'video' ? 'video' : 'pdf',
+                'item_id'     => $m['id'],
+                'custom_note' => $m['type'] === 'video' ? 'Video Pembelajaran' : 'Modul PDF',
+                'created_at'  => $now,
+                'updated_at'  => $now,
+            ];
+        }
+
+        // Isi Paket Tryout SKD Paket 1
+        $bundlingItems[] = [
+            'package_id'  => $pkgTryoutId,
+            'item_type'   => 'tryout',
+            'item_id'     => $tryoutFullId,
+            'custom_note' => 'Akses Tryout CAT',
+            'created_at'  => $now,
+            'updated_at'  => $now,
+        ];
+
+        DB::table('package_items')->insert($bundlingItems);
+
+        // =====================================================================
+        // 7. TRANSAKSI & HAK AKSES AKTIF PESERTA
         // =====================================================================
         DB::table('transactions')->insert([
-            ['user_id' => $studentAndiId, 'package_id' => $pkgBundlingUtama, 'invoice_code' => 'INV-FA-20261001-001', 'total_amount' => 149000, 'payment_status' => 'paid', 'payment_method' => 'QRIS', 'paid_at' => $now->copy()->subDays(15), 'created_at' => $now->copy()->subDays(15), 'updated_at' => $now],
-            ['user_id' => $studentAndiId, 'package_id' => $pkgPsikologiLengkap, 'invoice_code' => 'INV-FA-20261010-002', 'total_amount' => 89000, 'payment_status' => 'paid', 'payment_method' => 'BCA VA', 'paid_at' => $now->copy()->subDays(8), 'created_at' => $now->copy()->subDays(8), 'updated_at' => $now],
-            ['user_id' => $studentCitraId, 'package_id' => $pkgPrivate, 'invoice_code' => 'INV-FA-20261012-003', 'total_amount' => 249000, 'payment_status' => 'paid', 'payment_method' => 'Mandiri VA', 'paid_at' => $now->copy()->subDays(5), 'created_at' => $now->copy()->subDays(5), 'updated_at' => $now],
+            [
+                'user_id'        => $studentId,
+                'package_id'     => $pkgBundlingId,
+                'invoice_code'   => 'INV-FAC-20261227-001',
+                'total_amount'   => 500000,
+                'payment_status' => 'paid',
+                'payment_method' => 'QRIS',
+                'paid_at'        => $now->copy()->subDays(2),
+                'created_at'     => $now->copy()->subDays(2),
+                'updated_at'     => $now->copy()->subDays(2),
+            ],
+            [
+                'user_id'        => $student2Id,
+                'package_id'     => $pkgTryoutId,
+                'invoice_code'   => 'INV-FAC-20261228-002',
+                'total_amount'   => 30000,
+                'payment_status' => 'pending',
+                'payment_method' => 'QRIS',
+                'paid_at'        => null,
+                'created_at'     => $now->copy()->subHours(5),
+                'updated_at'     => $now->copy()->subHours(5),
+            ],
         ]);
 
         DB::table('user_accesses')->insert([
-            ['user_id' => $studentAndiId, 'package_id' => $pkgBundlingUtama, 'expires_at' => $now->copy()->addDays(350), 'created_at' => $now, 'updated_at' => $now],
-            ['user_id' => $studentAndiId, 'package_id' => $pkgPsikologiLengkap, 'expires_at' => $now->copy()->addDays(357), 'created_at' => $now, 'updated_at' => $now],
-            ['user_id' => $studentCitraId, 'package_id' => $pkgPrivate, 'expires_at' => $now->copy()->addDays(360), 'created_at' => $now, 'updated_at' => $now],
+            'user_id'    => $studentId,
+            'package_id' => $pkgBundlingId,
+            'expires_at' => $now->copy()->addDays(365),
+            'created_at' => $now->copy()->subDays(2),
+            'updated_at' => $now->copy()->subDays(2),
         ]);
 
-        // Simulasikan Pengacakan Berurutan per Kategori untuk Sesi Ujian Andi Pratama pada TO-SKD-01:
-        // 1. Ambil 10 TWK acak dari 15 TWK
-        // 2. Ambil 10 TIU acak dari 17 TIU
-        // 3. Ambil 10 TKP acak dari 13 TKP
-        $selectedTwk = collect($firstTryoutPoolByCategory['TWK'])->shuffle()->take(10)->values();
-        $selectedTiu = collect($firstTryoutPoolByCategory['TIU'])->shuffle()->take(10)->values();
-        $selectedTkp = collect($firstTryoutPoolByCategory['TKP'])->shuffle()->take(10)->values();
+        // =====================================================================
+        // 8. SAMPEL ATTEMPT, JAWABAN CAT & COMPETENCY DIAGNOSTICS
+        // =====================================================================
+        // Ambil 12 soal (4 TWK, 4 TIU, 4 TKP) untuk simulasi sesi selesai
+        $selectedForAttempt = array_merge(
+            array_slice($insertedSkdQuestions, 0, 4),
+            array_slice($insertedSkdQuestions, 5, 4),
+            array_slice($insertedSkdQuestions, 10, 4)
+        );
 
-        // Gabungkan dengan urutan baku: 10 TWK dulu, 10 TIU kedua, 10 TKP ketiga (Total 30 soal)
-        $orderedAttemptQuestions = $selectedTwk->concat($selectedTiu)->concat($selectedTkp)->values();
-        $snapshotIds = $orderedAttemptQuestions->pluck('question_id')->toArray();
+        $snapshotIds = array_column($selectedForAttempt, 'id');
 
-        $attAndi1 = DB::table('tryout_attempts')->insertGetId([
-            'user_id'               => $studentAndiId,
-            'tryout_id'             => $tryoutIds[0],
+        // Pola jawaban simulasi (sebagian benar penuh, sebagian salah/skor menengah agar muncul status Unggul, Cukup, Lemah)
+        $chosenLabels = ['B', 'E', 'C', 'A', 'B', 'C', 'A', 'C', 'B', 'E', 'E', 'C'];
+        $spentTimes   = [36, 42, 58, 65, 31, 24, 74, 48, 28, 33, 41, 29];
+
+        $attemptStarted  = $now->copy()->subHours(2);
+        $attemptFinished = $now->copy()->subHours(1)->subMinutes(45);
+
+        $attemptId = DB::table('tryout_attempts')->insertGetId([
+            'user_id'               => $studentId,
+            'tryout_id'             => $tryoutFullId,
             'question_snapshot_ids' => json_encode($snapshotIds),
-            'started_at'            => $now->copy()->subDays(7),
-            'finished_at'           => $now->copy()->subDays(7)->addMinutes(42),
-            'total_score'           => 125,
-            'is_passed'             => true,
-            'created_at'            => $now,
-            'updated_at'            => $now,
+            'started_at'            => $attemptStarted,
+            'finished_at'           => $attemptFinished,
+            'total_score'           => 0,
+            'is_passed'             => false,
+            'created_at'            => $attemptStarted,
+            'updated_at'            => $attemptFinished,
         ]);
 
-        foreach ($orderedAttemptQuestions as $idx => $sq) {
-            $assignedNo = $idx + 1; // Nomor 1-10 = TWK, Nomor 11-20 = TIU, Nomor 21-30 = TKP
-            $isCorrect  = ($idx % 3 !== 0);
+        $totalScore = 0;
+        $diagGroups = [];
+
+        foreach ($selectedForAttempt as $idx => $qInfo) {
+            $chosenLabel = $chosenLabels[$idx];
+            $optData     = $qInfo['options'][$chosenLabel];
+            $score       = $optData['weight'];
+            $spent       = $spentTimes[$idx];
+            $totalScore += $score;
+
             DB::table('tryout_answers')->insert([
-                'tryout_attempt_id'  => $attAndi1,
-                'question_id'        => $sq['question_id'],
-                'question_option_id' => $isCorrect ? $sq['correct_opt'] : $sq['wrong_opt'],
-                'category'           => $sq['category'],
-                'assigned_number'    => $assignedNo,
-                'score_earned'       => $isCorrect ? 5 : ($sq['category'] === 'TKP' ? 2 : 0),
-                'time_spent_seconds' => $isCorrect ? 38 : 85,
-                'visit_count'        => $isCorrect ? 1 : 2,
-                'is_doubtful'        => !$isCorrect,
-                'first_opened_at'    => $now,
-                'last_answered_at'   => $now,
-                'created_at'         => $now,
-                'updated_at'         => $now,
+                'tryout_attempt_id'  => $attemptId,
+                'question_id'        => $qInfo['id'],
+                'question_option_id' => $optData['id'],
+                'category'           => $qInfo['category'],
+                'assigned_number'    => $idx + 1,
+                'score_earned'       => $score,
+                'time_spent_seconds' => $spent,
+                'visit_count'        => $idx % 3 === 0 ? 2 : 1,
+                'is_doubtful'        => $idx === 6,
+                'first_opened_at'    => $attemptStarted->copy()->addSeconds($idx * 45),
+                'last_answered_at'   => $attemptStarted->copy()->addSeconds($idx * 45 + $spent),
+                'created_at'         => $attemptFinished,
+                'updated_at'         => $attemptFinished,
+            ]);
+
+            $tid = $qInfo['topic_id'];
+            if (!isset($diagGroups[$tid])) {
+                $diagGroups[$tid] = [
+                    'topic_id'       => $tid,
+                    'category'       => $qInfo['category'],
+                    'chapter'        => $qInfo['chapter'],
+                    'sub_chapter'    => $qInfo['sub'],
+                    'total_answered' => 0,
+                    'total_correct'  => 0,
+                    'total_time'     => 0,
+                ];
+            }
+
+            $diagGroups[$tid]['total_answered']++;
+            if ($score >= 5) {
+                $diagGroups[$tid]['total_correct']++;
+            }
+            $diagGroups[$tid]['total_time'] += $spent;
+        }
+
+        DB::table('tryout_attempts')->where('id', $attemptId)->update([
+            'total_score' => $totalScore,
+            'is_passed'   => $totalScore >= 46,
+        ]);
+
+        foreach ($diagGroups as $dg) {
+            $acc = round(($dg['total_correct'] / $dg['total_answered']) * 100, 1);
+            $avg = round($dg['total_time'] / $dg['total_answered'], 1);
+            $status = $acc >= 75 ? 'Unggul' : ($acc >= 50 ? 'Cukup' : 'Lemah');
+
+            DB::table('competency_diagnostics')->insert([
+                'user_id'             => $studentId,
+                'topic_id'            => $dg['topic_id'],
+                'category'            => $dg['category'],
+                'chapter'             => $dg['chapter'],
+                'sub_chapter'         => $dg['sub_chapter'],
+                'total_answered'      => $dg['total_answered'],
+                'total_correct'       => $dg['total_correct'],
+                'accuracy_percentage' => $acc,
+                'total_time_seconds'  => $dg['total_time'],
+                'avg_time_seconds'    => $avg,
+                'status_label'        => $status,
+                'created_at'          => $attemptFinished,
+                'updated_at'          => $attemptFinished,
             ]);
         }
 
-        DB::table('competency_diagnostics')->insert([
+        // =====================================================================
+        // 9. SAMPEL LOG AKTIVITAS & ERROR AKSES (UNTUK DASHBOARD AUDIT ADMIN)
+        // =====================================================================
+        DB::table('user_activity_logs')->insert([
             [
-                'user_id' => $studentAndiId,
-                'topic_id' => $topicHitungCepatId,
-                'category' => 'TIU',
-                'chapter' => 'Kemampuan Numerik',
-                'sub_chapter' => 'Hitung Cepat & Kesetaraan Bilangan',
-                'total_answered' => 20,
-                'total_correct' => 18,
-                'accuracy_percentage' => 90.0,
-                'total_time_seconds' => 760,
-                'avg_time_seconds' => 38.0,
-                'status_label' => 'Unggul',
-                'created_at' => $now,
-                'updated_at' => $now,
+                'user_id'      => $studentId,
+                'user_role'    => 'student',
+                'module'       => 'auth',
+                'action'       => 'login_google',
+                'description'  => 'User Siswa Demo FAC (siswa@gmail.com) berhasil login menggunakan Google OAuth.',
+                'subject_type' => 'users',
+                'subject_id'   => $studentId,
+                'http_method'  => 'GET',
+                'route_name'   => 'login.google.callback',
+                'url'          => 'http://forecasting-academy.test/auth/google/callback',
+                'status_code'  => 200,
+                'duration_ms'  => 145,
+                'ip_address'   => '127.0.0.1',
+                'user_agent'   => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0.0.0',
+                'metadata'     => json_encode(['provider' => 'google']),
+                'created_at'   => $now->copy()->subHours(3),
             ],
             [
-                'user_id' => $studentAndiId,
-                'topic_id' => $topicKuantitasId,
-                'category' => 'TIU',
-                'chapter' => 'Kemampuan Numerik',
-                'sub_chapter' => 'Hubungan Kuantitas (X dan Y)',
-                'total_answered' => 20,
-                'total_correct' => 17,
-                'accuracy_percentage' => 85.0,
-                'total_time_seconds' => 600,
-                'avg_time_seconds' => 30.0,
-                'status_label' => 'Unggul',
-                'created_at' => $now,
-                'updated_at' => $now,
+                'user_id'      => $studentId,
+                'user_role'    => 'student',
+                'module'       => 'tryout',
+                'action'       => 'tryout_submitted',
+                'description'  => "Menyelesaikan Tryout 1 SKD CPNS Kelas A dengan skor total {$totalScore}.",
+                'subject_type' => 'tryout_attempts',
+                'subject_id'   => $attemptId,
+                'http_method'  => 'POST',
+                'route_name'   => 'cat.finish',
+                'url'          => "http://forecasting-academy.test/dashboard/tryout/{$attemptId}/finish",
+                'status_code'  => 200,
+                'duration_ms'  => 210,
+                'ip_address'   => '127.0.0.1',
+                'user_agent'   => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0.0.0',
+                'metadata'     => json_encode(['tryout_id' => $tryoutFullId, 'total_score' => $totalScore]),
+                'created_at'   => $attemptFinished,
+            ],
+        ]);
+
+        DB::table('access_error_logs')->insert([
+            [
+                'user_id'         => $student2Id,
+                'user_role'       => 'student',
+                'feature_module'  => 'tryout_cat',
+                'error_type'      => 'access_denied',
+                'http_status'     => 403,
+                'error_code'      => 'TRYOUT_PACKAGE_LOCKED',
+                'error_message'   => "Akses ditolak ke Tryout #{$tryoutFullId} (Tryout 1 SKD CPNS Kelas A): paket belum dibeli atau masa aktif habis.",
+                'exception_class' => null,
+                'file_path'       => null,
+                'line_number'     => null,
+                'route_name'      => 'cat.show',
+                'http_method'     => 'GET',
+                'url'             => "http://forecasting-academy.test/dashboard/tryout/{$tryoutFullId}/exam",
+                'request_payload' => json_encode(['tryout_id' => $tryoutFullId, 'tryout_title' => 'Tryout 1 SKD CPNS Kelas A']),
+                'ip_address'      => '127.0.0.1',
+                'user_agent'      => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0.0.0',
+                'is_resolved'     => false,
+                'resolved_by'     => null,
+                'resolved_at'     => null,
+                'created_at'      => $now->copy()->subHours(1),
             ],
             [
-                'user_id' => $studentAndiId,
-                'topic_id' => $topicAnalogiId,
-                'category' => 'TIU',
-                'chapter' => 'Kemampuan Verbal',
-                'sub_chapter' => 'Analogi Kata',
-                'total_answered' => 20,
-                'total_correct' => 13,
-                'accuracy_percentage' => 65.0,
-                'total_time_seconds' => 960,
-                'avg_time_seconds' => 48.0,
-                'status_label' => 'Cukup',
-                'created_at' => $now,
-                'updated_at' => $now,
-            ],
-            [
-                'user_id' => $studentAndiId,
-                'topic_id' => $topicSilogismeId,
-                'category' => 'TIU',
-                'chapter' => 'Kemampuan Verbal',
-                'sub_chapter' => 'Penalaran Logis (Silogisme)',
-                'total_answered' => 20,
-                'total_correct' => 7,
-                'accuracy_percentage' => 35.0,
-                'total_time_seconds' => 1760,
-                'avg_time_seconds' => 88.0,
-                'status_label' => 'Lemah',
-                'created_at' => $now,
-                'updated_at' => $now,
-            ],
-            [
-                'user_id' => $studentAndiId,
-                'topic_id' => $topicPeluangStisId,
-                'category' => 'MTK',
-                'chapter' => 'Statistika & Peluang',
-                'sub_chapter' => 'Peluang, Kombinatorika & Distribusi',
-                'total_answered' => 20,
-                'total_correct' => 8,
-                'accuracy_percentage' => 40.0,
-                'total_time_seconds' => 1900,
-                'avg_time_seconds' => 95.0,
-                'status_label' => 'Lemah',
-                'created_at' => $now,
-                'updated_at' => $now,
+                'user_id'         => $mentorTiuId,
+                'user_role'       => 'instructor',
+                'feature_module'  => 'auth',
+                'error_type'      => 'auth_error',
+                'http_status'     => 401,
+                'error_code'      => 'INVALID_CREDENTIALS',
+                'error_message'   => 'Percobaan login manual gagal (password salah) untuk email: pengajar@gmail.com',
+                'exception_class' => null,
+                'file_path'       => null,
+                'line_number'     => null,
+                'route_name'      => 'login.post',
+                'http_method'     => 'POST',
+                'url'             => 'http://forecasting-academy.test/login',
+                'request_payload' => json_encode(['email' => 'pengajar@gmail.com']),
+                'ip_address'      => '127.0.0.1',
+                'user_agent'      => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0.0.0',
+                'is_resolved'     => true,
+                'resolved_by'     => $adminId,
+                'resolved_at'     => $now->copy()->subMinutes(20),
+                'created_at'      => $now->copy()->subHours(4),
             ],
         ]);
     }

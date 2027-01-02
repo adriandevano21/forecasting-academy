@@ -1,4 +1,14 @@
 document.addEventListener('DOMContentLoaded', () => {
+    const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function escapeHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
 
     /* ======================================================================
        0. ANTI-BFCACHE (SAFARI iOS / CHROME MOBILE BACK-FORWARD CACHE)
@@ -41,7 +51,7 @@ document.addEventListener('DOMContentLoaded', () => {
        2. ANIMASI BACKGROUND CANVAS HALUS & EFEK KLIK RIPPLE MINIMALIS
        ====================================================================== */
     const canvas = document.getElementById('bg-canvas');
-    if (canvas && canvas.getContext) {
+    if (canvas && canvas.getContext && !prefersReducedMotion) {
         const ctx = canvas.getContext('2d');
         let width = (canvas.width = window.innerWidth);
         let height = (canvas.height = window.innerHeight);
@@ -57,7 +67,7 @@ document.addEventListener('DOMContentLoaded', () => {
             y: Math.random() * height,
             vx: (Math.random() - 0.5) * 0.35,
             vy: (Math.random() - 0.5) * 0.35,
-            radius: Math.random() * 1.8 + 1
+            radius: Math.random() * 1.8 + 1,
         }));
 
         function drawBackground() {
@@ -94,42 +104,116 @@ document.addEventListener('DOMContentLoaded', () => {
         drawBackground();
     }
 
-    // Efek ripple lembut saat klik
-    window.addEventListener('pointerdown', (e) => {
-        const ripple = document.createElement('div');
-        ripple.className = 'click-ripple';
-        ripple.style.left = `${e.clientX}px`;
-        ripple.style.top = `${e.clientY}px`;
-        document.body.appendChild(ripple);
-        setTimeout(() => ripple.remove(), 550);
-    });
+    if (!prefersReducedMotion) {
+        window.addEventListener('pointerdown', (e) => {
+            const ripple = document.createElement('div');
+            ripple.className = 'click-ripple';
+            ripple.style.left = `${e.clientX}px`;
+            ripple.style.top = `${e.clientY}px`;
+            document.body.appendChild(ripple);
+            setTimeout(() => ripple.remove(), 550);
+        });
+    }
 
     /* ======================================================================
-       3. FILTER KATEGORI PAKET PEMBELAJARAN
+       3. FILTER KATEGORI PAKET (DEFAULT: PROMO🔥)
+          Tab: Semua Paket | Promo🔥 | TryOut | Per Materi | Exclusive Class
        ====================================================================== */
-    const filterButtons = document.querySelectorAll('.filter-btn');
-    const packageCards = document.querySelectorAll('.package-card');
+    const packageSection = document.getElementById('paket');
+    const filterButtons = document.querySelectorAll('.package-filters .filter-btn');
+    const packageCards = document.querySelectorAll('#packages-grid .package-card');
+    const emptyStateEl = document.getElementById('pkg-empty-state');
+    const emptyTitleEl = document.getElementById('pkg-empty-title');
+    const emptyDescEl = document.getElementById('pkg-empty-desc');
+    const btnEmptyShowAll = document.getElementById('btn-empty-show-all');
 
-    filterButtons.forEach((btn) => {
-        btn.addEventListener('click', () => {
-            filterButtons.forEach((b) => b.classList.remove('active'));
-            btn.classList.add('active');
+    const emptyCopyMap = {
+        promo: {
+            title: 'Promo spesial sedang diperbarui 🔥',
+            desc: 'Saat ini belum ada paket promo aktif. Lihat semua paket reguler kami untuk tetap mulai belajar hari ini.',
+        },
+        tryout: {
+            title: 'Belum ada paket TryOut aktif',
+            desc: 'Cek kategori lain atau lihat seluruh katalog paket belajar Forecasting Academy.',
+        },
+        per_materi: {
+            title: 'Belum ada paket Per Materi aktif',
+            desc: 'Kamu bisa memilih paket Bundling atau TryOut lengkap melalui tombol di bawah.',
+        },
+        exclusive: {
+            title: 'Belum ada Exclusive Class yang dibuka',
+            desc: 'Hubungi Admin via WhatsApp untuk info gelombang Exclusive Class & Mentoring 1-on-1 berikutnya.',
+        },
+        all: {
+            title: 'Katalog paket belum tersedia',
+            desc: 'Silakan hubungi Admin Forecasting Academy melalui WhatsApp untuk informasi pendaftaran.',
+        },
+    };
 
-            const filterValue = btn.getAttribute('data-filter');
-            packageCards.forEach((card) => {
-                const category = card.getAttribute('data-category');
-                const matchPrivateCustom =
-                    filterValue === 'private_1on1' &&
-                    (category === 'private_1on1' || category === 'custom');
+    function applyPackageFilter(filterValue, animate = true) {
+        let visibleCount = 0;
 
-                if (filterValue === 'all' || category === filterValue || matchPrivateCustom) {
-                    card.style.display = 'flex';
-                } else {
-                    card.style.display = 'none';
+        filterButtons.forEach((btn) => {
+            const isMatch = btn.getAttribute('data-filter') === filterValue;
+            btn.classList.toggle('active', isMatch);
+            btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+
+            if (isMatch && animate && window.innerWidth <= 768) {
+                btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+            }
+        });
+
+        packageCards.forEach((card) => {
+            const tags = (card.getAttribute('data-filters') || 'all').trim().split(/\s+/);
+            const shouldShow = filterValue === 'all' || tags.includes(filterValue);
+
+            card.classList.remove('pkg-pop-in');
+
+            if (shouldShow) {
+                card.classList.remove('pkg-hidden');
+                // Pastikan kartu tidak pernah tertahan animasi reveal saat pindah tab
+                card.classList.add('visible');
+                if (animate && !prefersReducedMotion) {
+                    void card.offsetWidth;
+                    card.classList.add('pkg-pop-in');
                 }
+                visibleCount++;
+            } else {
+                card.classList.add('pkg-hidden');
+            }
+        });
+
+        if (emptyStateEl) {
+            if (visibleCount === 0) {
+                const copy = emptyCopyMap[filterValue] || emptyCopyMap.all;
+                if (emptyTitleEl) emptyTitleEl.textContent = copy.title;
+                if (emptyDescEl) emptyDescEl.textContent = copy.desc;
+                if (btnEmptyShowAll) {
+                    btnEmptyShowAll.style.display = filterValue === 'all' ? 'none' : 'inline-flex';
+                }
+                emptyStateEl.style.display = 'block';
+            } else {
+                emptyStateEl.style.display = 'none';
+            }
+        }
+    }
+
+    if (filterButtons.length > 0) {
+        filterButtons.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const targetFilter = btn.getAttribute('data-filter') || 'all';
+                applyPackageFilter(targetFilter, true);
             });
         });
-    });
+
+        btnEmptyShowAll?.addEventListener('click', () => {
+            applyPackageFilter('all', true);
+        });
+
+        // Terapkan filter default dari Blade (default: 'promo')
+        const defaultFilter = packageSection?.getAttribute('data-default-filter') || 'promo';
+        applyPackageFilter(defaultFilter, false);
+    }
 
     /* ======================================================================
        4. POPUP MODAL LOGIN BERANIMASI & SHOW/HIDE PASSWORD
@@ -141,17 +225,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const pkgTriggers = document.querySelectorAll('.login-modal-trigger');
     const togglePassBtn = document.getElementById('toggle-pass-btn');
     const loginPasswordInput = document.getElementById('login-password');
+    const waTooltip = document.getElementById('wa-tooltip');
 
     function openModal(pkgName = null) {
         if (!loginModal) return;
 
         if (pkgName && modalSelectedPkg) {
-            modalSelectedPkg.innerHTML = `Anda memilih <strong>${pkgName}</strong>. Masuk atau daftar untuk melanjutkan.`;
+            modalSelectedPkg.innerHTML = `Anda memilih <strong>${escapeHtml(pkgName)}</strong>. Masuk atau daftar untuk melanjutkan.`;
         } else if (modalSelectedPkg) {
             modalSelectedPkg.innerHTML = `Akses materi pembelajaran, simulasi CBT, dan laporan kompetensi Anda.`;
         }
 
-        // Reset singkat agar animasi masuk & stagger selalu halus setiap dibuka
+        // Sembunyikan tooltip WA saat modal terbuka agar tampilan fokus
+        waTooltip?.classList.remove('is-visible');
+
         loginModal.classList.remove('active');
         void loginModal.offsetWidth;
         loginModal.classList.add('active');
@@ -199,7 +286,87 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     /* ======================================================================
-       5. NAVBAR SCROLL & REVEAL ANIMATION (AMAN DI SEMUA DEVICE)
+       5. FLOATING WHATSAPP TOOLTIP CONTROLLER (0822-8599-3357)
+       ====================================================================== */
+    const waTooltipClose = document.getElementById('wa-tooltip-close');
+    const WA_TOOLTIP_STORAGE_KEY = 'fac_wa_tooltip_dismissed';
+
+    if (waTooltip) {
+        let isDismissed = false;
+        try {
+            isDismissed = sessionStorage.getItem(WA_TOOLTIP_STORAGE_KEY) === '1';
+        } catch (_) {}
+
+        if (!isDismissed) {
+            setTimeout(() => {
+                if (!loginModal?.classList.contains('active')) {
+                    waTooltip.classList.add('is-visible');
+                }
+            }, 2200);
+        }
+
+        waTooltipClose?.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            waTooltip.classList.remove('is-visible');
+            try {
+                sessionStorage.setItem(WA_TOOLTIP_STORAGE_KEY, '1');
+            } catch (_) {}
+        });
+    }
+
+    /* ======================================================================
+       6. AUTO-FALLBACK THUMBNAIL GOOGLE DRIVE PADA KARTU PAKET BERANDA
+       ====================================================================== */
+    function extractGoogleDriveFileId(rawUrl) {
+        if (!rawUrl || typeof rawUrl !== 'string') return null;
+        const url = rawUrl.trim();
+        if (!/(drive\.google\.com|docs\.google\.com|lh3\.googleusercontent\.com)/i.test(url)) {
+            return null;
+        }
+        const patterns = [
+            /\/file\/d\/([a-zA-Z0-9_-]+)/,
+            /\/d\/([a-zA-Z0-9_-]+)/,
+            /[?&]id=([a-zA-Z0-9_-]+)/,
+        ];
+        for (const regex of patterns) {
+            const match = url.match(regex);
+            if (match && match[1]) return match[1];
+        }
+        return null;
+    }
+
+    document.querySelectorAll('.pkg-cover-img').forEach((img) => {
+        const rawSrc = (img.getAttribute('data-raw-src') || img.getAttribute('src') || '').trim();
+        const driveId = extractGoogleDriveFileId(rawSrc);
+        if (!driveId) return;
+
+        const candidates = [
+            `https://drive.google.com/thumbnail?id=${driveId}&sz=w1600`,
+            `https://lh3.googleusercontent.com/d/${driveId}=w1600`,
+            `https://drive.google.com/uc?export=view&id=${driveId}`,
+        ];
+
+        let idx = 0;
+        img.referrerPolicy = 'no-referrer';
+
+        const tryNextCandidate = () => {
+            idx++;
+            if (idx < candidates.length) {
+                img.src = candidates[idx];
+            }
+        };
+
+        img.addEventListener('error', tryNextCandidate);
+
+        // Tangani jika gambar sempat gagal dimuat sebelum DOMContentLoaded selesai
+        if (img.complete && img.naturalWidth === 0) {
+            tryNextCandidate();
+        }
+    });
+
+    /* ======================================================================
+       7. NAVBAR SCROLL & REVEAL ANIMATION (AMAN DI SEMUA DEVICE)
        ====================================================================== */
     const navbar = document.getElementById('navbar');
     window.addEventListener('scroll', () => {
@@ -211,7 +378,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     const revealItems = document.querySelectorAll('.reveal-up');
-    if ('IntersectionObserver' in window && revealItems.length > 0) {
+    if ('IntersectionObserver' in window && revealItems.length > 0 && !prefersReducedMotion) {
         document.documentElement.classList.add('js-reveal-enabled');
 
         const observer = new IntersectionObserver(

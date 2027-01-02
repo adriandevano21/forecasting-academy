@@ -9,10 +9,16 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 
 class DashboardController extends Controller
 {
+    /**
+     * Nomor WhatsApp default admin Forecasting Academy (format internasional untuk wa.me).
+     */
+    private const DEFAULT_WA_PHONE = '6282285993357';
+
     /**
      * Arahkan otomatis jika user bukan peserta (student) agar alur panel konsisten.
      */
@@ -30,7 +36,7 @@ class DashboardController extends Controller
     }
 
     /**
-     * Normalisasi URL gambar (soal, opsi, pembahasan) agar link Google Drive
+     * Normalisasi URL gambar (soal, opsi, pembahasan, thumbnail paket) agar link Google Drive
      * (/file/d/.../view) maupun path lokal bisa langsung tampil di tag <img>.
      */
     private function normalizeImageUrl(?string $url): ?string
@@ -40,6 +46,9 @@ class DashboardController extends Controller
         }
 
         $url = trim($url);
+        if ($url === '') {
+            return null;
+        }
 
         // Konversi berbagai format link Google Drive ke endpoint thumbnail resolusi tinggi
         if (preg_match('/(?:drive\.google\.com|docs\.google\.com|lh3\.googleusercontent\.com)/i', $url)) {
@@ -63,8 +72,25 @@ class DashboardController extends Controller
             return $url;
         }
 
-        // Jika path lokal (misal: storage/discussions/pembahasan1.png)
+        // Jika path lokal (misal: uploads/packages/cover.png atau storage/discussions/pembahasan1.png)
         return asset(ltrim($url, '/'));
+    }
+
+    /**
+     * Buat tautan WhatsApp wa.me dengan nomor admin aktif dan pesan template aman.
+     */
+    private function buildWaUrl(string $message, ?string $rawPhone = null): string
+    {
+        $digits = preg_replace('/\D+/', '', (string) ($rawPhone ?? ''));
+        if ($digits === '') {
+            $digits = self::DEFAULT_WA_PHONE;
+        } elseif (str_starts_with($digits, '0')) {
+            $digits = '62' . substr($digits, 1);
+        } elseif (!str_starts_with($digits, '62')) {
+            $digits = self::DEFAULT_WA_PHONE;
+        }
+
+        return 'https://wa.me/' . $digits . '?text=' . rawurlencode($message);
     }
 
     /**
@@ -1094,8 +1120,9 @@ class DashboardController extends Controller
 
     /**
      * Fitur 6: Katalog Paket & Riwayat Transaksi (/dashboard/paket)
-     * Dilengkapi penjabaran isi paket lengkap (Tryout, Video, Modul, Private 1-on-1),
-     * deteksi irisan konten yang sudah dimiliki dari paket aktif lain, serta riwayat transaksi.
+     * Dilengkapi cover thumbnail (Google Drive/lokal/URL), kuota peserta, status penuh,
+     * jadwal buka-tutup pendaftaran, urutan otomatis paket tersedia di paling atas,
+     * penjabaran isi paket lengkap, deteksi irisan, & riwayat transaksi dengan opsi hapus.
      */
     public function packages()
     {
@@ -1106,6 +1133,7 @@ class DashboardController extends Controller
 
         $now = Carbon::now();
         $data = $this->getFrameData($user);
+        $waPhoneSetting = $data['settings']['footer_whatsapp'] ?? null;
 
         $packageTypeLabels = [
             'bundling' => 'Bundling Lengkap',
@@ -1279,7 +1307,7 @@ class DashboardController extends Controller
                 ->keyBy(fn ($row) => (int) $row->id);
         }
 
-        // 5. Ambil Riwayat Transaksi milik user (sekalian mendeteksi invoice pending per paket)
+        // 5. Ambil Riwayat Transaksi milik user (sekalian mendeteksi invoice pending & izin hapus)
         $rawTransactions = DB::table('transactions')
             ->leftJoin('packages', 'transactions.package_id', '=', 'packages.id')
             ->where('transactions.user_id', $user->id)
@@ -1287,8 +1315,7 @@ class DashboardController extends Controller
                 'transactions.*',
                 'packages.name as package_name',
                 'packages.type as package_type',
-                'packages.badge_text as package_badge',
-                'packages.active_period_days'
+                'packages.badge_text as package_badge'
             )
             ->orderByDesc('transactions.created_at')
             ->orderByDesc('transactions.id')
@@ -1312,6 +1339,10 @@ class DashboardController extends Controller
             $trx->checkout_url = ! empty($trx->package_id)
                 ? route('dashboard.payment.checkout', $trx->package_id)
                 : null;
+            $trx->can_delete = ($status !== 'paid');
+            $trx->delete_url = Route::has('dashboard.transactions.destroy')
+                ? route('dashboard.transactions.destroy', $trx->id)
+                : url('/dashboard/transaksi/' . $trx->id);
 
             return $trx;
         });
@@ -1321,11 +1352,13 @@ class DashboardController extends Controller
             ->groupBy(fn ($trx) => (int) $trx->package_id)
             ->map(fn ($group) => $group->first());
 
-        // 6. Susun Katalog Paket + Detail Isi + Penanda Irisan + Payload Modal JSON
+        // 6. Susun Katalog Paket + Kolom Baru + Detail Isi + Penanda Irisan + Payload Modal JSON
         $packagesModalPayload = [];
 
         $catalogPackages = $rawCatalogPackages->map(function ($pkg) use (
             $now,
+            $user,
+            $waPhoneSetting,
             $activeAccessByPkgId,
             $itemsByPackage,
             $tryoutItemTypes,
@@ -1353,7 +1386,12 @@ class DashboardController extends Controller
                 ? array_values(array_filter($decodedFeatures, fn ($f) => trim((string) $f) !== ''))
                 : [];
 
-            // Harga & diskon
+            // Thumbnail paket (URL langsung, Google Drive, atau file lokal)
+            $thumbRaw = trim((string) ($pkg->thumbnail ?? ''));
+            $thumbnailRaw = $thumbRaw !== '' ? $thumbRaw : null;
+            $thumbnailUrl = $this->normalizeImageUrl($thumbnailRaw);
+
+            // Harga, Diskon & Deteksi Promo
             $normalPrice = (int) ($pkg->price ?? 0);
             $discountPrice = ! empty($pkg->discount_price) ? (int) $pkg->discount_price : null;
             $hasDiscount = ! is_null($discountPrice) && $discountPrice > 0 && $discountPrice < $normalPrice;
@@ -1362,16 +1400,67 @@ class DashboardController extends Controller
             $discountPct = ($hasDiscount && $normalPrice > 0)
                 ? (int) round(($savingsAmount / $normalPrice) * 100)
                 : 0;
+            $promoTextCheck = strtolower(trim(($pkg->name ?? '') . ' ' . ($pkg->badge_text ?? '')));
+            $isPromo = $hasDiscount || (bool) preg_match('/promo|diskon|hemat|flash|spesial|special|off/i', $promoTextCheck);
 
-            // Label masa aktif jika sudah dimiliki
+            // Kuota, Status Penuh & Jadwal Pendaftaran (Kolom Baru `packages`)
+            $isFullFlag = (bool) ($pkg->is_full ?? false);
+            $maxQuota = (isset($pkg->max_quota) && (int) $pkg->max_quota > 0) ? (int) $pkg->max_quota : null;
+            $enrolledCount = max(0, (int) ($pkg->enrolled_count ?? 0));
+            $fullNote = ! empty($pkg->full_note) ? trim((string) $pkg->full_note) : null;
+
+            $openAt = ! empty($pkg->registration_open_at) ? Carbon::parse($pkg->registration_open_at) : null;
+            $closeAt = ! empty($pkg->registration_close_at) ? Carbon::parse($pkg->registration_close_at) : null;
+
+            $regOpenLabel = $openAt ? $openAt->locale('id')->translatedFormat('d M Y, H:i') . ' WIB' : null;
+            $regCloseLabel = $closeAt ? $closeAt->locale('id')->translatedFormat('d M Y, H:i') . ' WIB' : null;
+
+            $scheduleState = 'always';
+            if ($openAt && $now->lt($openAt)) {
+                $scheduleState = 'upcoming';
+            } elseif ($closeAt && $now->gt($closeAt)) {
+                $scheduleState = 'closed';
+            } elseif ($openAt || $closeAt) {
+                $scheduleState = 'open';
+            }
+
+            $quotaPct = $maxQuota ? min(100, (int) round(($enrolledCount / $maxQuota) * 100)) : null;
+            $remainingQuota = $maxQuota ? max(0, $maxQuota - $enrolledCount) : null;
+            $isQuotaReached = $maxQuota !== null && $enrolledCount >= $maxQuota;
+
+            if ($isFullFlag || $isQuotaReached) {
+                $availabilityState = 'full';
+                $isUnavailable = true;
+            } elseif ($scheduleState === 'upcoming') {
+                $availabilityState = 'upcoming';
+                $isUnavailable = true;
+            } elseif ($scheduleState === 'closed') {
+                $availabilityState = 'closed';
+                $isUnavailable = true;
+            } elseif ($remainingQuota !== null && ($quotaPct >= 80 || $remainingQuota <= 5)) {
+                $availabilityState = 'nearly_full';
+                $isUnavailable = false;
+            } else {
+                $availabilityState = 'available';
+                $isUnavailable = false;
+            }
+
+            $waMsg = match ($availabilityState) {
+                'full' => "Halo Admin Forecasting Academy! 👋 Saya {$user->name} ({$user->email}) tertarik dengan paket *{$pkg->name}* yang saat ini kuotanya penuh. Boleh didaftarkan ke waiting list / info batch berikutnya?",
+                'upcoming' => "Halo Admin Forecasting Academy! 👋 Saya {$user->name} ingin diingatkan saat pendaftaran paket *{$pkg->name}* dibuka. Boleh dibantu infonya?",
+                'closed' => "Halo Admin Forecasting Academy! 👋 Pendaftaran paket *{$pkg->name}* sudah ditutup, apakah akan dibuka kembali di batch selanjutnya?",
+                default => "Halo Admin Forecasting Academy! 👋 Saya {$user->name} ingin bertanya mengenai paket *{$pkg->name}*.",
+            };
+            $waInquiryUrl = $this->buildWaUrl($waMsg, $waPhoneSetting);
+
+            // Label status aktif jika sudah dimiliki (tanpa mencantumkan "Masa aktif 365 hari")
             $ownedExpiresLabel = null;
             if ($isOwned) {
                 if (is_null($activeAcc->expires_at)) {
-                    $ownedExpiresLabel = 'Aktif Selamanya';
+                    $ownedExpiresLabel = 'Akses Aktif';
                 } else {
                     $expCarbon = Carbon::parse($activeAcc->expires_at);
-                    $daysLeft = max(0, (int) $now->diffInDays($expCarbon, false));
-                    $ownedExpiresLabel = 'Aktif s.d. '.$expCarbon->translatedFormat('d M Y').' ('.$daysLeft.' hari lagi)';
+                    $ownedExpiresLabel = 'Aktif s.d. ' . $expCarbon->locale('id')->translatedFormat('d M Y');
                 }
             }
 
@@ -1500,14 +1589,29 @@ class DashboardController extends Controller
             $pendingInvoiceUrl = $pendingTrx ? $pendingTrx->invoice_url : null;
 
             $pkg->features_list = $featuresList;
+            $pkg->thumbnail = $thumbnailRaw;
+            $pkg->thumbnail_url = $thumbnailUrl;
             $pkg->type_label = $typeLabel;
             $pkg->is_owned = $isOwned;
             $pkg->owned_expires_label = $ownedExpiresLabel;
             $pkg->normal_price = $normalPrice;
             $pkg->effective_price = $effectivePrice;
             $pkg->has_discount = $hasDiscount;
+            $pkg->is_promo = $isPromo;
             $pkg->discount_percent = $discountPct;
             $pkg->savings_amount = $savingsAmount;
+            $pkg->is_full = $isFullFlag;
+            $pkg->max_quota = $maxQuota;
+            $pkg->enrolled_count = $enrolledCount;
+            $pkg->remaining_quota = $remainingQuota;
+            $pkg->quota_pct = $quotaPct;
+            $pkg->full_note = $fullNote;
+            $pkg->schedule_state = $scheduleState;
+            $pkg->registration_open_label = $regOpenLabel;
+            $pkg->registration_close_label = $regCloseLabel;
+            $pkg->availability_state = $availabilityState;
+            $pkg->is_unavailable = $isUnavailable;
+            $pkg->wa_inquiry_url = $waInquiryUrl;
             $pkg->checkout_url = $checkoutUrl;
             $pkg->pending_invoice_code = $pendingInvoiceCode;
             $pkg->pending_invoice_url = $pendingInvoiceUrl;
@@ -1527,6 +1631,7 @@ class DashboardController extends Controller
                 $typeLabel.' '.
                 ($pkg->badge_text ?? '').' '.
                 ($pkg->short_description ?? '').' '.
+                ($fullNote ?? '').' '.
                 implode(' ', $featuresList).' '.
                 implode(' ', array_column($pkgTryouts, 'title')).' '.
                 implode(' ', array_column($pkgMaterials, 'title'))
@@ -1536,14 +1641,16 @@ class DashboardController extends Controller
             $packagesModalPayload[$pkgId] = [
                 'id' => $pkgId,
                 'name' => $pkg->name,
+                'thumbnail' => $thumbnailRaw,
+                'thumbnail_url' => $thumbnailUrl,
                 'type' => $typeKey,
                 'type_label' => $typeLabel,
                 'badge_text' => $pkg->badge_text ?: 'Paket Belajar',
                 'short_description' => $pkg->short_description ?: '',
                 'is_featured' => (bool) ($pkg->is_featured ?? false),
+                'is_promo' => $isPromo,
                 'is_owned' => $isOwned,
                 'owned_expires_label' => $ownedExpiresLabel,
-                'active_period_days' => (int) ($pkg->active_period_days ?? 0),
                 'private_sessions_count' => (int) ($pkg->private_sessions_count ?? 0),
                 'price' => $normalPrice,
                 'discount_price' => $hasDiscount ? $discountPrice : null,
@@ -1551,6 +1658,18 @@ class DashboardController extends Controller
                 'has_discount' => $hasDiscount,
                 'discount_percent' => $discountPct,
                 'savings_amount' => $savingsAmount,
+                'is_full' => $isFullFlag,
+                'max_quota' => $maxQuota,
+                'enrolled_count' => $enrolledCount,
+                'remaining_quota' => $remainingQuota,
+                'quota_pct' => $quotaPct,
+                'full_note' => $fullNote,
+                'schedule_state' => $scheduleState,
+                'registration_open_label' => $regOpenLabel,
+                'registration_close_label' => $regCloseLabel,
+                'availability_state' => $availabilityState,
+                'is_unavailable' => $isUnavailable,
+                'wa_inquiry_url' => $waInquiryUrl,
                 'features' => $featuresList,
                 'checkout_url' => $checkoutUrl,
                 'pending_invoice_code' => $pendingInvoiceCode,
@@ -1577,6 +1696,40 @@ class DashboardController extends Controller
             return $pkg;
         });
 
+        // Urutkan otomatis: Tersedia dibeli -> Sudah Aktif -> Segera Dibuka -> Kuota Penuh/Ditutup
+        $catalogPackages = $catalogPackages
+            ->sort(function ($a, $b) {
+                $rank = function ($pkg): int {
+                    if (!$pkg->is_owned && !$pkg->is_unavailable) {
+                        return 0; // Tersedia untuk dibeli
+                    }
+                    if ($pkg->is_owned) {
+                        return 1; // Sudah aktif di akun
+                    }
+
+                    return match ($pkg->availability_state ?? 'closed') {
+                        'upcoming' => 2,
+                        'full'     => 3,
+                        default    => 4, // closed
+                    };
+                };
+
+                $rA = $rank($a);
+                $rB = $rank($b);
+                if ($rA !== $rB) {
+                    return $rA <=> $rB;
+                }
+
+                $sA = (int) ($a->sort_order ?? 9999);
+                $sB = (int) ($b->sort_order ?? 9999);
+                if ($sA !== $sB) {
+                    return $sA <=> $sB;
+                }
+
+                return (int) $a->id <=> (int) $b->id;
+            })
+            ->values();
+
         // 7. Statistik ringkas Katalog & Riwayat Transaksi
         $data['catalogPackages'] = $catalogPackages;
         $data['packageTypes'] = $catalogPackages->pluck('type')->filter()->unique()->values();
@@ -1587,7 +1740,9 @@ class DashboardController extends Controller
         $data['packageStats'] = [
             'total_catalog' => $catalogPackages->count(),
             'owned_count' => $catalogPackages->where('is_owned', true)->count(),
-            'available_count' => $catalogPackages->where('is_owned', false)->count(),
+            'available_count' => $catalogPackages->filter(fn ($p) => ! $p->is_owned && ! $p->is_unavailable)->count(),
+            'unavailable_count' => $catalogPackages->filter(fn ($p) => ! $p->is_owned && $p->is_unavailable)->count(),
+            'promo_count' => $catalogPackages->where('is_promo', true)->count(),
             'overlap_count' => $catalogPackages->where('has_overlap', true)->count(),
             'pending_count' => $transactions->where('status_normalized', 'pending')->count(),
         ];
@@ -1601,6 +1756,73 @@ class DashboardController extends Controller
         ];
 
         return view('dashboard.pages.packages', $data);
+    }
+
+    /**
+     * Hapus riwayat transaksi milik peserta (khusus status non-paid: pending/expired/failed/cancelled).
+     */
+    public function deleteTransaction(Request $request, $id)
+    {
+        $user = Auth::user();
+        if ($redirect = $this->redirectIfNonStudent($user)) {
+            return $redirect;
+        }
+
+        $trx = DB::table('transactions')
+            ->where('id', (int) $id)
+            ->where('user_id', $user->id)
+            ->first();
+
+        if (! $trx) {
+            return redirect()->to(route('dashboard.packages') . '#riwayat-transaksi')
+                ->with('error', 'Data transaksi tidak ditemukan atau bukan milik akun Anda.');
+        }
+
+        $status = strtolower(trim((string) ($trx->payment_status ?? 'pending')));
+        if ($status === 'paid') {
+            return redirect()->to(route('dashboard.packages') . '#riwayat-transaksi')
+                ->with('error', 'Transaksi berstatus Lunas tidak dapat dihapus karena merupakan bukti pembayaran aktif.');
+        }
+
+        DB::beginTransaction();
+        try {
+            if (Schema::hasTable('voucher_usages') && Schema::hasColumn('voucher_usages', 'transaction_id')) {
+                DB::table('voucher_usages')->where('transaction_id', $trx->id)->delete();
+            }
+
+            DB::table('transactions')->where('id', $trx->id)->delete();
+            DB::commit();
+
+            ActivityLogger::log(
+                module: 'transaction',
+                action: 'student_delete_transaction',
+                description: "Peserta menghapus riwayat transaksi {$trx->invoice_code} (Status: {$status}).",
+                subjectType: 'transactions',
+                subjectId: (int) $trx->id,
+                metadata: [
+                    'invoice_code'   => $trx->invoice_code,
+                    'package_id'     => $trx->package_id,
+                    'payment_status' => $status,
+                    'total_amount'   => $trx->total_amount,
+                ]
+            );
+
+            return redirect()->to(route('dashboard.packages') . '#riwayat-transaksi')
+                ->with('success', "Riwayat transaksi {$trx->invoice_code} berhasil dihapus.");
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            ActivityLogger::logError(
+                errorType: 'server_exception',
+                message: "Gagal menghapus riwayat transaksi #{$trx->id}: " . $e->getMessage(),
+                httpStatus: 500,
+                featureModule: 'transaction',
+                errorCode: 'STUDENT_DELETE_TRX_FAILED',
+                exception: $e
+            );
+
+            return redirect()->to(route('dashboard.packages') . '#riwayat-transaksi')
+                ->with('error', 'Gagal menghapus riwayat transaksi. Silakan coba lagi.');
+        }
     }
 
     /**

@@ -60,6 +60,41 @@ class AdminController extends Controller
     }
 
     /**
+     * Konversi link gambar (termasuk Google Drive /file/d/.../view?usp=sharing)
+     * menjadi URL gambar langsung agar dapat tampil pada tag <img>, sambil tetap
+     * mendukung URL eksternal normal, base64 data URI, dan path file lokal.
+     */
+    private function normalizeImageUrl(?string $rawUrl): ?string
+    {
+        $url = trim((string) ($rawUrl ?? ''));
+        if ($url === '') {
+            return null;
+        }
+
+        if (preg_match('/(?:drive\.google\.com|docs\.google\.com|lh3\.googleusercontent\.com)/i', $url)) {
+            $fileId = null;
+
+            if (preg_match('/\/file\/d\/([a-zA-Z0-9_-]+)/', $url, $m)) {
+                $fileId = $m[1];
+            } elseif (preg_match('/\/d\/([a-zA-Z0-9_-]+)/', $url, $m)) {
+                $fileId = $m[1];
+            } elseif (preg_match('/[?&]id=([a-zA-Z0-9_-]+)/', $url, $m)) {
+                $fileId = $m[1];
+            }
+
+            if ($fileId) {
+                return "https://drive.google.com/thumbnail?id={$fileId}&sz=w1600";
+            }
+        }
+
+        if (preg_match('/^(https?:\/\/|data:image\/)/i', $url)) {
+            return $url;
+        }
+
+        return asset(ltrim($url, '/'));
+    }
+
+    /**
      * Ambil daftar user_id yang dikecualikan dari rekap & tabel Activity Logs.
      */
     protected function getExcludedLogUserIds(): array
@@ -232,33 +267,111 @@ class AdminController extends Controller
     public function packages()
     {
         $frame          = $this->getFrameData();
-        $packages       = DB::table('packages')->orderBy('sort_order')->get();
+        $packages       = DB::table('packages')->orderBy('sort_order')->orderBy('id')->get();
         $tryouts        = $this->getEnrichedTryouts();
-        $materials      = DB::table('materials')->orderBy('id')->get();
+        $materials      = DB::table('materials')->orderBy('category')->orderBy('id')->get();
         $mentors        = DB::table('users')->where('role', 'instructor')->orderBy('name')->get();
         $packageItems   = DB::table('package_items')->get()->groupBy('package_id');
         $tryoutMap      = $tryouts->keyBy('id');
         $materialsKeyed = $materials->keyBy('id');
         $mentorsKeyed   = $mentors->keyBy('id');
+        $now            = now();
+
+        $pkgStats = [
+            'total'          => $packages->count(),
+            'homepage'       => 0,
+            'available'      => 0,
+            'full_or_closed' => 0,
+        ];
 
         foreach ($packages as $pkg) {
             $items           = $packageItems->get($pkg->id, collect());
-            $pkg->tryout_ids = $items->where('item_type', 'tryout')->pluck('item_id')->values()->toArray();
-            $pkg->video_ids  = $items->where('item_type', 'video')->pluck('item_id')->values()->toArray();
-            $pkg->pdf_ids    = $items->whereIn('item_type', ['pdf', 'material'])->pluck('item_id')->values()->toArray();
-            $pkg->mentor_ids = $items->where('item_type', 'private_1on1')->pluck('item_id')->values()->toArray();
+            $pkg->tryout_ids = $items->where('item_type', 'tryout')->pluck('item_id')->map(fn ($v) => (int) $v)->values()->toArray();
+            $pkg->video_ids  = $items->where('item_type', 'video')->pluck('item_id')->map(fn ($v) => (int) $v)->values()->toArray();
+            $pkg->pdf_ids    = $items->whereIn('item_type', ['pdf', 'material'])->pluck('item_id')->map(fn ($v) => (int) $v)->values()->toArray();
+            $pkg->mentor_ids = $items->where('item_type', 'private_1on1')->pluck('item_id')->map(fn ($v) => (int) $v)->values()->toArray();
 
             $pkg->bundled_tryouts = collect($pkg->tryout_ids)->map(fn ($id) => isset($tryoutMap[$id]) ? "[{$tryoutMap[$id]->code}] {$tryoutMap[$id]->title}" : null)->filter()->values()->toArray();
             $pkg->bundled_videos  = collect($pkg->video_ids)->map(fn ($id) => $materialsKeyed[$id]->title ?? null)->filter()->values()->toArray();
             $pkg->bundled_pdfs    = collect($pkg->pdf_ids)->map(fn ($id) => $materialsKeyed[$id]->title ?? null)->filter()->values()->toArray();
             $pkg->bundled_mentors = collect($pkg->mentor_ids)->map(fn ($id) => $mentorsKeyed[$id]->name ?? null)->filter()->values()->toArray();
+
+            // Normalisasi kolom baru `packages` (termasuk konversi otomatis link Google Drive)
+            $thumbRaw           = trim((string) ($pkg->thumbnail ?? ''));
+            $pkg->thumbnail     = $thumbRaw !== '' ? $thumbRaw : null;
+            $pkg->thumbnail_url = $this->normalizeImageUrl($pkg->thumbnail);
+
+            $pkg->is_full        = (bool) ($pkg->is_full ?? false);
+            $pkg->max_quota      = (isset($pkg->max_quota) && $pkg->max_quota !== null && (int) $pkg->max_quota > 0)
+                ? (int) $pkg->max_quota
+                : null;
+            $pkg->enrolled_count = max(0, (int) ($pkg->enrolled_count ?? 0));
+            $pkg->full_note      = $pkg->full_note ?? null;
+
+            $openAt  = !empty($pkg->registration_open_at) ? Carbon::parse($pkg->registration_open_at) : null;
+            $closeAt = !empty($pkg->registration_close_at) ? Carbon::parse($pkg->registration_close_at) : null;
+
+            $pkg->registration_open_at_input  = $openAt ? $openAt->format('Y-m-d\TH:i') : '';
+            $pkg->registration_close_at_input = $closeAt ? $closeAt->format('Y-m-d\TH:i') : '';
+            $pkg->registration_open_label     = $openAt ? $openAt->format('d M Y, H:i') : null;
+            $pkg->registration_close_label    = $closeAt ? $closeAt->format('d M Y, H:i') : null;
+
+            // Evaluasi jadwal pendaftaran
+            $scheduleState = 'always';
+            if ($openAt && $now->lt($openAt)) {
+                $scheduleState = 'upcoming';
+            } elseif ($closeAt && $now->gt($closeAt)) {
+                $scheduleState = 'closed';
+            } elseif ($openAt || $closeAt) {
+                $scheduleState = 'open';
+            }
+            $pkg->schedule_state = $scheduleState;
+
+            // Evaluasi kuota & status ketersediaan
+            $pkg->quota_pct       = $pkg->max_quota ? min(100, (int) round(($pkg->enrolled_count / $pkg->max_quota) * 100)) : null;
+            $pkg->remaining_quota = $pkg->max_quota ? max(0, $pkg->max_quota - $pkg->enrolled_count) : null;
+            $isQuotaReached       = $pkg->max_quota !== null && $pkg->enrolled_count >= $pkg->max_quota;
+
+            if ($pkg->is_full || $isQuotaReached) {
+                $pkg->quota_status = 'full';
+            } elseif (in_array($scheduleState, ['upcoming', 'closed'], true)) {
+                $pkg->quota_status = 'scheduled_closed';
+            } elseif ($pkg->remaining_quota !== null && ($pkg->quota_pct >= 80 || $pkg->remaining_quota <= 5)) {
+                $pkg->quota_status = 'nearly_full';
+            } else {
+                $pkg->quota_status = 'available';
+            }
+
+            // Diskon persentase
+            $pkg->discount_pct = ($pkg->discount_price && $pkg->price > 0 && $pkg->discount_price < $pkg->price)
+                ? (int) round((($pkg->price - $pkg->discount_price) / $pkg->price) * 100)
+                : 0;
+
+            // KPI counter
+            if ($pkg->show_on_homepage) {
+                $pkgStats['homepage']++;
+            }
+            if (in_array($pkg->quota_status, ['full', 'scheduled_closed'], true)) {
+                $pkgStats['full_or_closed']++;
+            } else {
+                $pkgStats['available']++;
+            }
         }
 
+        // Opsi kategori unik untuk filter Select2 di dalam Studio Bundling Modal
+        $tryoutPrograms  = $tryouts->pluck('program_name')->filter()->unique()->sort()->values();
+        $videoCategories = $materials->where('type', 'video')->pluck('category')->filter()->map(fn ($c) => strtoupper($c))->unique()->sort()->values();
+        $pdfCategories   = $materials->whereIn('type', ['pdf', 'text'])->pluck('category')->filter()->map(fn ($c) => strtoupper($c))->unique()->sort()->values();
+
         return view('admin.pages.packages', array_merge($frame, [
-            'packages'  => $packages,
-            'tryouts'   => $tryouts,
-            'materials' => $materials,
-            'mentors'   => $mentors,
+            'packages'        => $packages,
+            'pkgStats'        => $pkgStats,
+            'tryouts'         => $tryouts,
+            'materials'       => $materials,
+            'mentors'         => $mentors,
+            'tryoutPrograms'  => $tryoutPrograms,
+            'videoCategories' => $videoCategories,
+            'pdfCategories'   => $pdfCategories,
         ]));
     }
 
@@ -266,24 +379,86 @@ class AdminController extends Controller
     {
         $actor = $this->checkAdmin();
 
-        $request->validate(['name' => 'required|string|max:255', 'price' => 'required|numeric|min:0']);
+        $request->validate([
+            'name'                   => 'required|string|max:255',
+            'type'                   => 'required|in:to_materi,to_full,bundling,custom,private_1on1',
+            'price'                  => 'required|numeric|min:0',
+            'discount_price'         => 'nullable|numeric|min:0',
+            'active_period_days'     => 'nullable|integer|min:1',
+            'sort_order'             => 'nullable|integer|min:0',
+            'private_sessions_count' => 'nullable|integer|min:0',
+            'thumbnail'              => 'nullable|string|max:255',
+            'thumbnail_file'         => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
+            'max_quota'              => 'nullable|integer|min:1',
+            'enrolled_count'         => 'nullable|integer|min:0',
+            'full_note'              => 'nullable|string|max:255',
+            'registration_open_at'   => 'nullable|date',
+            'registration_close_at'  => 'nullable|date|after_or_equal:registration_open_at',
+        ], [
+            'registration_close_at.after_or_equal' => 'Waktu tutup pendaftaran tidak boleh lebih awal dari waktu buka pendaftaran.',
+            'thumbnail_file.image'                 => 'File thumbnail harus berupa gambar (JPG, PNG, atau WEBP).',
+            'thumbnail_file.max'                   => 'Ukuran gambar thumbnail maksimal 2 MB.',
+        ]);
 
         DB::beginTransaction();
         try {
             $id            = $request->input('id');
+            $existing      = $id ? DB::table('packages')->where('id', $id)->first() : null;
             $featuresLines = array_values(array_filter(array_map('trim', explode("\n", (string) $request->input('features_text', '')))));
 
+            // Pengelolaan Thumbnail (prioritas upload file -> input URL/path -> hapus jika dicentang)
+            $thumbnailPath = $request->filled('thumbnail') ? trim((string) $request->input('thumbnail')) : ($existing->thumbnail ?? null);
+
+            if ($request->boolean('remove_thumbnail')) {
+                $thumbnailPath = null;
+            }
+
+            if ($request->hasFile('thumbnail_file')) {
+                $file = $request->file('thumbnail_file');
+                $dir  = public_path('uploads/packages');
+                if (!is_dir($dir)) {
+                    mkdir($dir, 0755, true);
+                }
+                $ext      = strtolower($file->getClientOriginalExtension() ?: 'png');
+                $filename = 'pkg-' . time() . '-' . Str::lower(Str::random(6)) . '.' . $ext;
+                $file->move($dir, $filename);
+                $thumbnailPath = 'uploads/packages/' . $filename;
+            }
+
+            $discountPrice = $request->filled('discount_price') && (int) $request->input('discount_price') > 0
+                ? (int) $request->input('discount_price')
+                : null;
+
+            $maxQuota = $request->filled('max_quota') && (int) $request->input('max_quota') > 0
+                ? (int) $request->input('max_quota')
+                : null;
+
+            $openAt = $request->filled('registration_open_at')
+                ? Carbon::parse($request->input('registration_open_at'))->format('Y-m-d H:i:s')
+                : null;
+
+            $closeAt = $request->filled('registration_close_at')
+                ? Carbon::parse($request->input('registration_close_at'))->format('Y-m-d H:i:s')
+                : null;
+
             $data = [
-                'name'                   => $request->input('name'),
+                'name'                   => trim((string) $request->input('name')),
+                'thumbnail'              => $thumbnailPath,
                 'slug'                   => Str::slug($request->input('name')) . '-' . Str::lower(Str::random(4)),
                 'type'                   => $request->input('type', 'bundling'),
-                'badge_text'             => $request->input('badge_text'),
-                'short_description'      => $request->input('short_description'),
-                'features'               => json_encode($featuresLines),
-                'private_sessions_count' => (int) $request->input('private_sessions_count', 0),
-                'price'                  => (int) $request->input('price', 0),
-                'discount_price'         => $request->filled('discount_price') ? (int) $request->input('discount_price') : null,
-                'active_period_days'     => (int) $request->input('active_period_days', 365),
+                'badge_text'             => $request->filled('badge_text') ? trim((string) $request->input('badge_text')) : null,
+                'short_description'      => $request->filled('short_description') ? trim((string) $request->input('short_description')) : null,
+                'features'               => json_encode($featuresLines, JSON_UNESCAPED_UNICODE),
+                'private_sessions_count' => max(0, (int) $request->input('private_sessions_count', 0)),
+                'price'                  => max(0, (int) $request->input('price', 0)),
+                'discount_price'         => $discountPrice,
+                'active_period_days'     => max(1, (int) $request->input('active_period_days', 365)),
+                'is_full'                => $request->has('is_full') ? 1 : 0,
+                'max_quota'              => $maxQuota,
+                'enrolled_count'         => max(0, (int) $request->input('enrolled_count', 0)),
+                'full_note'              => $request->filled('full_note') ? trim((string) $request->input('full_note')) : null,
+                'registration_open_at'   => $openAt,
+                'registration_close_at'  => $closeAt,
                 'is_featured'            => $request->has('is_featured') ? 1 : 0,
                 'show_on_homepage'       => $request->has('show_on_homepage') ? 1 : 0,
                 'sort_order'             => (int) $request->input('sort_order', 1),
@@ -301,17 +476,32 @@ class AdminController extends Controller
 
             DB::table('package_items')->where('package_id', $packageId)->delete();
 
-            foreach ($request->input('tryout_ids', []) as $tid) {
-                DB::table('package_items')->insert(['package_id' => $packageId, 'item_type' => 'tryout', 'item_id' => (int) $tid, 'custom_note' => 'Akses Tryout CAT', 'created_at' => now(), 'updated_at' => now()]);
+            $now         = now();
+            $insertItems = [];
+
+            foreach (array_unique(array_map('intval', (array) $request->input('tryout_ids', []))) as $tid) {
+                if ($tid > 0) {
+                    $insertItems[] = ['package_id' => $packageId, 'item_type' => 'tryout', 'item_id' => $tid, 'custom_note' => 'Akses Tryout CAT', 'created_at' => $now, 'updated_at' => $now];
+                }
             }
-            foreach ($request->input('video_ids', []) as $vid) {
-                DB::table('package_items')->insert(['package_id' => $packageId, 'item_type' => 'video', 'item_id' => (int) $vid, 'custom_note' => 'Video Pembelajaran', 'created_at' => now(), 'updated_at' => now()]);
+            foreach (array_unique(array_map('intval', (array) $request->input('video_ids', []))) as $vid) {
+                if ($vid > 0) {
+                    $insertItems[] = ['package_id' => $packageId, 'item_type' => 'video', 'item_id' => $vid, 'custom_note' => 'Video Pembelajaran', 'created_at' => $now, 'updated_at' => $now];
+                }
             }
-            foreach ($request->input('pdf_ids', []) as $pid) {
-                DB::table('package_items')->insert(['package_id' => $packageId, 'item_type' => 'pdf', 'item_id' => (int) $pid, 'custom_note' => 'Modul PDF', 'created_at' => now(), 'updated_at' => now()]);
+            foreach (array_unique(array_map('intval', (array) $request->input('pdf_ids', []))) as $pid) {
+                if ($pid > 0) {
+                    $insertItems[] = ['package_id' => $packageId, 'item_type' => 'pdf', 'item_id' => $pid, 'custom_note' => 'Modul PDF', 'created_at' => $now, 'updated_at' => $now];
+                }
             }
-            foreach ($request->input('mentor_ids', []) as $mid) {
-                DB::table('package_items')->insert(['package_id' => $packageId, 'item_type' => 'private_1on1', 'item_id' => (int) $mid, 'custom_note' => $data['private_sessions_count'] . 'x Sesi Private 1-on-1', 'created_at' => now(), 'updated_at' => now()]);
+            foreach (array_unique(array_map('intval', (array) $request->input('mentor_ids', []))) as $mid) {
+                if ($mid > 0) {
+                    $insertItems[] = ['package_id' => $packageId, 'item_type' => 'private_1on1', 'item_id' => $mid, 'custom_note' => $data['private_sessions_count'] . 'x Sesi Private 1-on-1', 'created_at' => $now, 'updated_at' => $now];
+                }
+            }
+
+            if (!empty($insertItems)) {
+                DB::table('package_items')->insert($insertItems);
             }
 
             DB::commit();
@@ -319,12 +509,12 @@ class AdminController extends Controller
             ActivityLogger::log(
                 module: 'admin',
                 action: $id ? 'update_package' : 'create_package',
-                description: "{$this->actorLabel($actor)} " . ($id ? 'memperbarui' : 'menambahkan') . " Paket Belajar: {$data['name']} (Rp" . number_format($data['price'], 0, ',', '.') . ').',
+                description: "{$this->actorLabel($actor)} " . ($id ? 'memperbarui' : 'menambahkan') . " Paket Belajar: {$data['name']} (Rp" . number_format($data['price'], 0, ',', '.') . ', Full: ' . ($data['is_full'] ? 'Ya' : 'Tidak') . ', Kuota: ' . ($data['max_quota'] ? "{$data['enrolled_count']}/{$data['max_quota']}" : 'Unlimited') . ').',
                 subjectType: 'packages',
                 subjectId: $packageId
             );
 
-            return redirect()->route('admin.packages.index')->with('success', 'Paket Belajar & Isi Bundling berhasil disimpan!');
+            return redirect()->route('admin.packages.index')->with('success', 'Paket Belajar, Isi Bundling & Pengaturan Kuota berhasil disimpan!');
         } catch (\Throwable $e) {
             DB::rollBack();
             ActivityLogger::logError(
@@ -806,10 +996,10 @@ class AdminController extends Controller
         });
 
         // 3. KPI Ringkasan & Performa (semua mengecualikan 3 email internal/testing)
-        $today        = Carbon::today();
-        $yesterday    = Carbon::yesterday();
-        $todayStr     = $today->toDateString();
-        $weekStart    = Carbon::today()->subDays(6)->startOfDay();
+        $today     = Carbon::today();
+        $yesterday = Carbon::yesterday();
+        $todayStr  = $today->toDateString();
+        $weekStart = Carbon::today()->subDays(6)->startOfDay();
 
         $baseAct = $this->applyLogExclusion(DB::table('user_activity_logs as ual'), 'ual', $excludedIds);
         $baseErr = $this->applyLogExclusion(DB::table('access_error_logs as ael'), 'ael', $excludedIds);
@@ -942,10 +1132,10 @@ class AdminController extends Controller
         $dailyTrend  = [];
         $maxTrendVal = 1;
         for ($i = 6; $i >= 0; $i--) {
-            $d        = Carbon::today()->subDays($i);
-            $key      = $d->toDateString();
-            $actCount = (int) ($actTrendMap[$key] ?? 0);
-            $errCount = (int) ($errTrendMap[$key] ?? 0);
+            $d           = Carbon::today()->subDays($i);
+            $key         = $d->toDateString();
+            $actCount    = (int) ($actTrendMap[$key] ?? 0);
+            $errCount    = (int) ($errTrendMap[$key] ?? 0);
             $maxTrendVal = max($maxTrendVal, $actCount, $errCount);
 
             $dailyTrend[] = [
@@ -965,8 +1155,8 @@ class AdminController extends Controller
         }
         $users = $usersQuery->get(['id', 'name', 'email', 'role']);
 
-        $defaultModules = ['auth', 'beranda', 'dashboard', 'tryout', 'tryout_cat', 'material', 'psikotes', 'package', 'package_payment', 'transaction', 'diagnostic', 'settings', 'admin', 'system'];
-        $dbModules      = (clone $baseAct)->distinct()->pluck('ual.module')->filter()->toArray();
+        $defaultModules   = ['auth', 'beranda', 'dashboard', 'tryout', 'tryout_cat', 'material', 'psikotes', 'package', 'package_payment', 'transaction', 'diagnostic', 'settings', 'admin', 'system'];
+        $dbModules        = (clone $baseAct)->distinct()->pluck('ual.module')->filter()->toArray();
         $availableModules = array_values(array_unique(array_merge($defaultModules, $dbModules)));
         sort($availableModules);
 
@@ -1266,19 +1456,29 @@ class AdminController extends Controller
             ? self::INSTRUCTOR_TOGGLE_TABLES
             : ['tryouts', 'materials', 'packages', 'programs', 'subjects', 'site_settings', 'landing_menus', 'landing_features', 'user_accesses'];
 
-        if (!in_array($table, $allowed, true)) {
+        $allowedColumns = [
+            'is_active',
+            'is_displayed',
+            'show_on_homepage',
+            'is_featured',
+            'is_full',
+            'is_free_preview',
+            'is_randomized_per_category',
+        ];
+
+        if (!in_array($table, $allowed, true) || !in_array($column, $allowedColumns, true)) {
             ActivityLogger::logError(
                 errorType: 'access_denied',
-                message: "{$this->actorLabel($actor)} mencoba toggle status pada tabel yang tidak diizinkan: {$table}.",
+                message: "{$this->actorLabel($actor)} mencoba toggle status yang tidak diizinkan: {$table}.{$column}.",
                 httpStatus: 403,
                 featureModule: 'admin',
                 errorCode: 'INVALID_TOGGLE_TABLE'
             );
-            return back()->with('error', 'Anda tidak memiliki izin mengubah status pada tabel tersebut.');
+            return back()->with('error', 'Anda tidak memiliki izin mengubah status pada kolom/tabel tersebut.');
         }
 
         $record = DB::table($table)->where('id', $id)->first();
-        if ($record && isset($record->{$column})) {
+        if ($record && property_exists($record, $column)) {
             $newVal = $record->{$column} ? 0 : 1;
             DB::table($table)->where('id', $id)->update([$column => $newVal, 'updated_at' => now()]);
 

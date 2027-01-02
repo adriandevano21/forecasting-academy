@@ -1,5 +1,5 @@
 /* ==========================================================================
-   INTERAKSI HALAMAN KATALOG PAKET, MODAL DETAIL & RIWAYAT TRANSAKSI
+   INTERAKSI HALAMAN KATALOG PAKET, THUMBNAIL GDRIVE, KUOTA & HAPUS TRANSAKSI
    Lokasi: public/assets-dashboard/js/pages/packages.js
    ========================================================================== */
 
@@ -22,7 +22,7 @@
     let currentModalTab = 'all';
 
     // ----------------------------------------------------------------------
-    // 1. HELPER UTILITAS
+    // 1. HELPER UTILITAS & AUTO-FALLBACK THUMBNAIL GOOGLE DRIVE
     // ----------------------------------------------------------------------
     function escapeHtml(str) {
         return String(str ?? '')
@@ -51,6 +51,87 @@
     function formatRupiah(amount) {
         const num = Math.round(Number(amount) || 0);
         return 'Rp ' + num.toLocaleString('id-ID');
+    }
+
+    function extractGoogleDriveFileId(rawUrl) {
+        if (!rawUrl || typeof rawUrl !== 'string') return null;
+        const url = rawUrl.trim();
+        if (!/(drive\.google\.com|docs\.google\.com|lh3\.googleusercontent\.com)/i.test(url)) {
+            return null;
+        }
+        const patterns = [
+            /\/file\/d\/([a-zA-Z0-9_-]+)/,
+            /\/d\/([a-zA-Z0-9_-]+)/,
+            /[?&]id=([a-zA-Z0-9_-]+)/,
+        ];
+        for (const regex of patterns) {
+            const match = url.match(regex);
+            if (match && match[1]) return match[1];
+        }
+        return null;
+    }
+
+    function buildImageCandidates(rawUrl, primaryUrl) {
+        const raw = String(rawUrl || '').trim();
+        const primary = String(primaryUrl || '').trim();
+        const driveId = extractGoogleDriveFileId(raw) || extractGoogleDriveFileId(primary);
+
+        if (driveId) {
+            return [
+                `https://drive.google.com/thumbnail?id=${driveId}&sz=w1600`,
+                `https://lh3.googleusercontent.com/d/${driveId}=w1600`,
+                `https://drive.google.com/uc?export=view&id=${driveId}`,
+            ];
+        }
+
+        const list = [];
+        if (primary) list.push(primary);
+        if (raw && raw !== primary) list.push(raw);
+        return list;
+    }
+
+    function attachDriveFallback(imgEl, rawUrl, primaryUrl, onAllFailed = null) {
+        if (!imgEl) return;
+        const candidates = buildImageCandidates(rawUrl, primaryUrl);
+        if (candidates.length === 0) {
+            if (typeof onAllFailed === 'function') onAllFailed();
+            return;
+        }
+
+        let idx = 0;
+        imgEl.referrerPolicy = 'no-referrer';
+
+        const handleErr = () => {
+            idx++;
+            if (idx < candidates.length) {
+                imgEl.src = candidates[idx];
+            } else {
+                imgEl.removeEventListener('error', handleErr);
+                if (typeof onAllFailed === 'function') onAllFailed();
+            }
+        };
+
+        imgEl.addEventListener('error', handleErr);
+
+        if (imgEl.getAttribute('src') !== candidates[0]) {
+            imgEl.src = candidates[0];
+        } else if (imgEl.complete && imgEl.naturalWidth === 0) {
+            handleErr();
+        }
+    }
+
+    function hydrateCardThumbnails() {
+        document.querySelectorAll('img.js-gdrive-thumb').forEach((img) => {
+            const rawSrc = img.getAttribute('data-raw-src') || '';
+            const curSrc = img.getAttribute('src') || '';
+            attachDriveFallback(img, rawSrc, curSrc, () => {
+                const wrap = img.closest('.pkg-cover-wrap');
+                if (wrap) {
+                    img.style.display = 'none';
+                    wrap.classList.add('is-placeholder');
+                }
+            });
+        });
     }
 
     function showToast(message, isError = false) {
@@ -208,6 +289,60 @@
         return parts.length > 0 ? parts.join(' • ') : 'Rincian sesuai fasilitas paket';
     }
 
+    function buildAvailabilityHtml(pkg) {
+        if (pkg.is_owned) return '';
+
+        const hasInfo = Boolean(
+            pkg.max_quota ||
+            pkg.is_full ||
+            pkg.full_note ||
+            pkg.registration_open_label ||
+            pkg.registration_close_label
+        );
+        if (!hasInfo) return '';
+
+        const state = pkg.availability_state || 'available';
+        let statusLabel = '✅ Kuota Tersedia';
+        if (state === 'full') statusLabel = '🔴 Kuota Penuh';
+        else if (state === 'upcoming') statusLabel = '🕒 Pendaftaran Segera Dibuka';
+        else if (state === 'closed') statusLabel = '⛔ Pendaftaran Ditutup';
+        else if (state === 'nearly_full') statusLabel = `⚡ Sisa ${pkg.remaining_quota ?? 0} Kursi!`;
+
+        const countHtml = pkg.max_quota
+            ? `<span class="pkg-avail-count">${escapeHtml(pkg.enrolled_count ?? 0)}/${escapeHtml(pkg.max_quota)} peserta</span>`
+            : '';
+
+        const barHtml = pkg.max_quota
+            ? `<div class="pkg-avail-bar"><div class="pkg-avail-fill" style="width: ${Number(pkg.quota_pct || 0)}%"></div></div>`
+            : '';
+
+        const noteHtml = pkg.full_note
+            ? `<p class="pkg-avail-note">💬 ${escapeHtml(pkg.full_note)}</p>`
+            : '';
+
+        let schedHtml = '';
+        if (state === 'upcoming' && pkg.registration_open_label) {
+            schedHtml = `<p class="pkg-avail-sched">Mulai dibuka: <strong>${escapeHtml(pkg.registration_open_label)}</strong></p>`;
+        } else if (pkg.registration_open_label || pkg.registration_close_label) {
+            const parts = [];
+            if (pkg.registration_open_label) parts.push(`Buka: <strong>${escapeHtml(pkg.registration_open_label)}</strong>`);
+            if (pkg.registration_close_label) parts.push(`Tutup: <strong>${escapeHtml(pkg.registration_close_label)}</strong>`);
+            schedHtml = `<p class="pkg-avail-sched">${parts.join(' &bull; ')}</p>`;
+        }
+
+        return `
+            <div class="pkg-avail-box state-${escapeHtml(state)}">
+                <div class="pkg-avail-top">
+                    <span class="pkg-avail-status">${statusLabel}</span>
+                    ${countHtml}
+                </div>
+                ${barHtml}
+                ${noteHtml}
+                ${schedHtml}
+            </div>
+        `;
+    }
+
     function renderModalItemsList(pkg, items, tabKey) {
         const listEl = document.getElementById('pkg-modal-items-list');
         if (!listEl) return;
@@ -337,7 +472,9 @@
         const badgesEl = document.getElementById('pkg-modal-badges');
         const titleEl = document.getElementById('pkg-modal-title');
         const descEl = document.getElementById('pkg-modal-desc');
+        const coverEl = document.getElementById('pkg-modal-cover');
         const priceCardEl = document.getElementById('pkg-modal-price-card');
+        const availBoxEl = document.getElementById('pkg-modal-avail-box');
         const overlapEl = document.getElementById('pkg-modal-overlap-banner');
         const pendingEl = document.getElementById('pkg-modal-pending-box');
         const featsSectionEl = document.getElementById('pkg-modal-features-section');
@@ -348,6 +485,8 @@
         const footActionsEl = document.getElementById('pkg-modal-foot-actions');
         const modalBodyEl = modal.querySelector('.pkg-modal-body');
 
+        const isBlocked = !pkg.is_owned && Boolean(pkg.is_unavailable);
+
         // Header Badges
         if (badgesEl) {
             const badges = [`<span class="pkg-type-pill">${escapeHtml(pkg.type_label || 'Paket')}</span>`];
@@ -355,7 +494,7 @@
                 badges.push(`<span class="pkg-tag-pill">${escapeHtml(pkg.badge_text)}</span>`);
             }
             if (pkg.has_discount && Number(pkg.discount_percent) > 0) {
-                badges.push(`<span class="pkg-disc-badge">Hemat ${escapeHtml(pkg.discount_percent)}%</span>`);
+                badges.push(`<span class="pkg-disc-badge">🔥 Hemat ${escapeHtml(pkg.discount_percent)}%</span>`);
             }
             if (pkg.is_owned) {
                 badges.push(`<span class="pkg-owned-tag">✅ Aktif di Akun</span>`);
@@ -373,11 +512,28 @@
             descEl.style.display = desc ? '' : 'none';
         }
 
-        // Ringkasan Harga
+        // Cover Thumbnail di Modal (dengan auto-fallback Google Drive)
+        if (coverEl) {
+            if (pkg.thumbnail_url || pkg.thumbnail) {
+                coverEl.innerHTML = '';
+                const img = document.createElement('img');
+                img.alt = pkg.name || 'Thumbnail Paket';
+                img.referrerPolicy = 'no-referrer';
+                coverEl.appendChild(img);
+                coverEl.style.display = 'block';
+
+                attachDriveFallback(img, pkg.thumbnail, pkg.thumbnail_url, () => {
+                    coverEl.style.display = 'none';
+                    coverEl.innerHTML = '';
+                });
+            } else {
+                coverEl.innerHTML = '';
+                coverEl.style.display = 'none';
+            }
+        }
+
+        // Ringkasan Harga (Tanpa label "Masa aktif 365 hari")
         if (priceCardEl) {
-            const periodLabel = Number(pkg.active_period_days) > 0
-                ? `Masa aktif ${pkg.active_period_days} hari`
-                : 'Akses selamanya';
             const oldRowHtml = pkg.has_discount
                 ? `
                     <div class="pkg-mpc-old-row">
@@ -387,16 +543,33 @@
                 `
                 : '';
 
+            const totalContents = Number((pkg.counts || {}).total_items) || 0;
+            const rightBadge = totalContents > 0
+                ? `<span class="pkg-mpc-pill">📦 ${escapeHtml(totalContents)} Konten Belajar</span>`
+                : `<span class="pkg-mpc-pill">✨ ${escapeHtml(pkg.type_label || 'Paket Belajar')}</span>`;
+
             priceCardEl.innerHTML = `
                 <div class="pkg-mpc-left">
                     ${oldRowHtml}
                     <div class="pkg-mpc-now">${formatRupiah(pkg.effective_price)}</div>
                 </div>
                 <div class="pkg-mpc-right">
-                    <span class="pkg-mpc-period">🕒 ${escapeHtml(periodLabel)}</span>
+                    ${rightBadge}
                     <span class="pkg-mpc-summary">${escapeHtml(buildContentSummaryText(pkg))}</span>
                 </div>
             `;
+        }
+
+        // Panel Kuota, Full Note & Jadwal Pendaftaran
+        if (availBoxEl) {
+            const availHtml = buildAvailabilityHtml(pkg);
+            if (availHtml) {
+                availBoxEl.innerHTML = availHtml;
+                availBoxEl.style.display = 'block';
+            } else {
+                availBoxEl.innerHTML = '';
+                availBoxEl.style.display = 'none';
+            }
         }
 
         // Banner Irisan Konten
@@ -441,7 +614,7 @@
                     </div>
                 `;
                 pendingEl.style.display = 'block';
-            } else if (pkg.pending_invoice_url) {
+            } else if (!isBlocked && pkg.pending_invoice_url) {
                 pendingEl.innerHTML = `
                     <div class="pkg-modal-pending">
                         <div class="pkg-mp-info">
@@ -490,9 +663,16 @@
 
         // Footer Harga & Tombol Aksi
         if (footLabelEl && footAmountEl) {
+            footAmountEl.classList.remove('is-blocked');
             if (pkg.is_owned) {
                 footLabelEl.textContent = 'Status Paket';
                 footAmountEl.textContent = 'Aktif di Akun';
+            } else if (isBlocked) {
+                footLabelEl.textContent = 'Status Pendaftaran';
+                footAmountEl.classList.add('is-blocked');
+                if (pkg.availability_state === 'full') footAmountEl.textContent = 'Kuota Penuh';
+                else if (pkg.availability_state === 'upcoming') footAmountEl.textContent = 'Segera Dibuka';
+                else footAmountEl.textContent = 'Pendaftaran Ditutup';
             } else {
                 footLabelEl.textContent = 'Total Pembayaran';
                 footAmountEl.textContent = formatRupiah(pkg.effective_price);
@@ -508,6 +688,13 @@
                 footActionsEl.innerHTML =
                     `<button type="button" class="pkg-btn pkg-btn-outline" data-modal-close>Tutup</button>` +
                     actionBtn;
+            } else if (isBlocked) {
+                const waLabel = pkg.availability_state === 'full'
+                    ? '💬 Daftar Waitlist WA'
+                    : (pkg.availability_state === 'upcoming' ? '🔔 Ingatkan via WA' : '💬 Tanya Batch Berikutnya');
+                footActionsEl.innerHTML =
+                    `<button type="button" class="pkg-btn pkg-btn-outline" data-modal-close>Tutup</button>` +
+                    `<a href="${escapeHtml(safeUrl(pkg.wa_inquiry_url))}" target="_blank" rel="noopener noreferrer" class="pkg-btn pkg-btn-waitlist">${waLabel}</a>`;
             } else {
                 const ctaLabel = pkg.pending_invoice_url
                     ? 'Checkout Baru →'
@@ -554,6 +741,8 @@
     // 4. INISIALISASI INTERAKSI SAAT DOM SIAP
     // ----------------------------------------------------------------------
     document.addEventListener('DOMContentLoaded', () => {
+        hydrateCardThumbnails();
+
         const grid = document.getElementById('pkg-grid');
         const cards = Array.from(document.querySelectorAll('.pkg-card'));
         const typeChips = document.querySelectorAll('#pkg-filters .pkg-chip');
@@ -579,8 +768,16 @@
             let visibleCount = 0;
 
             cards.forEach((card) => {
-                const matchType = selectedType === 'all' || card.dataset.type === selectedType;
-                const matchOwned = selectedOwned === 'all' || card.dataset.owned === selectedOwned;
+                const matchType =
+                    selectedType === 'all' ||
+                    (selectedType === 'promo' ? card.dataset.promo === '1' : card.dataset.type === selectedType);
+
+                const matchOwned =
+                    selectedOwned === 'all' ||
+                    (selectedOwned === 'available'
+                        ? card.dataset.owned === 'available' && card.dataset.unavailable !== '1'
+                        : card.dataset.owned === selectedOwned);
+
                 const matchText = !kw || (card.dataset.search || '').includes(kw);
                 const visible = matchType && matchOwned && matchText;
 
@@ -603,7 +800,7 @@
             syncClearBtn();
         }
 
-        // Filter Tipe Paket
+        // Filter Tipe Paket & Promo
         typeChips.forEach((chip) => {
             chip.addEventListener('click', () => {
                 typeChips.forEach((c) => c.classList.remove('active'));
@@ -613,7 +810,7 @@
             });
         });
 
-        // Filter Status Kepemilikan
+        // Filter Status Kepemilikan (Semua / Tersedia / Aktif)
         ownedBtns.forEach((btn) => {
             btn.addEventListener('click', () => {
                 ownedBtns.forEach((b) => b.classList.remove('active'));
@@ -746,17 +943,29 @@
             });
         });
 
-        // Trigger Modal Detail Paket
-        document.querySelectorAll('.js-open-pkg-modal').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const pkgId = btn.dataset.pkgId;
+        // Trigger Modal Detail Paket (Tombol & Cover Thumbnail + Aksesibilitas Keyboard)
+        document.querySelectorAll('.js-open-pkg-modal').forEach((trigger) => {
+            trigger.addEventListener('click', () => {
+                const pkgId = trigger.dataset.pkgId;
                 if (pkgId) {
-                    openPackageModal(pkgId, btn);
+                    openPackageModal(pkgId, trigger);
                 }
             });
+
+            if (trigger.getAttribute('role') === 'button') {
+                trigger.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        const pkgId = trigger.dataset.pkgId;
+                        if (pkgId) {
+                            openPackageModal(pkgId, trigger);
+                        }
+                    }
+                });
+            }
         });
 
-        // Event Delegation di dalam Modal (Tabs & Tombol Tutup)
+        // Event Delegation di dalam Modal Detail Paket (Tabs & Tombol Tutup)
         const modal = document.getElementById('pkg-detail-modal');
         const closeBtn = document.getElementById('pkg-modal-close-btn');
 
@@ -793,8 +1002,67 @@
             }
         });
 
+        // Modal Konfirmasi Hapus Riwayat Transaksi
+        const delModal = document.getElementById('pkg-delete-trx-modal');
+        const delForm = document.getElementById('pkg-delete-trx-form');
+        const delInvoiceEl = document.getElementById('pkg-del-trx-invoice');
+        const delPkgEl = document.getElementById('pkg-del-trx-package');
+        const delAmtEl = document.getElementById('pkg-del-trx-amount');
+        const delSubmitBtn = document.getElementById('pkg-del-trx-submit');
+        let lastDelTrigger = null;
+
+        function openDeleteTrxModal(btn) {
+            if (!delModal || !delForm) return;
+            lastDelTrigger = btn;
+
+            delForm.setAttribute('action', safeUrl(btn.dataset.deleteUrl));
+            if (delInvoiceEl) delInvoiceEl.textContent = btn.dataset.invoice || '-';
+            if (delPkgEl) delPkgEl.textContent = btn.dataset.package || 'Paket Belajar';
+            if (delAmtEl) delAmtEl.textContent = btn.dataset.amount || 'Rp 0';
+            if (delSubmitBtn) {
+                delSubmitBtn.disabled = false;
+                delSubmitBtn.textContent = '🗑️ Ya, Hapus Transaksi';
+            }
+
+            delModal.classList.add('is-open');
+            delModal.setAttribute('aria-hidden', 'false');
+            document.body.classList.add('pkg-modal-open');
+        }
+
+        function closeDeleteTrxModal() {
+            if (!delModal || !delModal.classList.contains('is-open')) return;
+            delModal.classList.remove('is-open');
+            delModal.setAttribute('aria-hidden', 'true');
+            document.body.classList.remove('pkg-modal-open');
+
+            if (lastDelTrigger && typeof lastDelTrigger.focus === 'function') {
+                lastDelTrigger.focus();
+                lastDelTrigger = null;
+            }
+        }
+
+        document.querySelectorAll('.js-delete-trx').forEach((btn) => {
+            btn.addEventListener('click', () => openDeleteTrxModal(btn));
+        });
+
+        delModal?.addEventListener('click', (e) => {
+            if (e.target === delModal || e.target.closest('[data-del-modal-close]')) {
+                closeDeleteTrxModal();
+            }
+        });
+
+        delForm?.addEventListener('submit', () => {
+            if (delSubmitBtn) {
+                delSubmitBtn.disabled = true;
+                delSubmitBtn.textContent = 'Menghapus...';
+            }
+        });
+
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && modal?.classList.contains('is-open')) {
+            if (e.key !== 'Escape') return;
+            if (delModal?.classList.contains('is-open')) {
+                closeDeleteTrxModal();
+            } else if (modal?.classList.contains('is-open')) {
                 closePackageModal();
             }
         });

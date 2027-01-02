@@ -13,8 +13,14 @@
 
     @php
         $berandaLogoUrl = $assetUrls['logo'] ?? '/assets/Logo_FAC.png?v=' . time();
-        $berandaCssUrl  = $assetUrls['css']  ?? '/assets-beranda/beranda.css?v=' . time();
-        $berandaJsUrl   = $assetUrls['js']   ?? '/assets-beranda/beranda.js?v=' . time();
+        $berandaCssUrl = $assetUrls['css'] ?? '/assets-beranda/beranda.css?v=' . time();
+        $berandaJsUrl = $assetUrls['js'] ?? '/assets-beranda/beranda.js?v=' . time();
+        $mascotFullUrl = $assetUrls['mascot_full'] ?? '/assets/FAC_Full_Body.png?v=' . time();
+        $mascotHeadUrl = $assetUrls['mascot_head'] ?? '/assets/FAC_Head.png?v=' . time();
+        $waFloatingUrl = $waConfig['floating_url'] ?? 'https://wa.me/6282285993357';
+        $waConsultUrl = $waConfig['consult_url'] ?? $waFloatingUrl;
+        $waDisplayPhone = $waConfig['display_phone'] ?? '0822-8599-3357';
+        $defaultPkgFilter = $defaultPackageFilter ?? 'promo';
     @endphp
 
     <!-- Favicon dari Logo FAC -->
@@ -101,8 +107,8 @@
     <header class="navbar" id="navbar">
         <div class="container nav-container">
             <a href="{{ route('beranda') }}" class="brand-logo">
-                <img src="{{ $berandaLogoUrl }}"
-                    alt="Logo {{ $settings['brand_name'] ?? 'Forecasting Academy' }}" class="brand-logo-img">
+                <img src="{{ $berandaLogoUrl }}" alt="Logo {{ $settings['brand_name'] ?? 'Forecasting Academy' }}"
+                    class="brand-logo-img">
                 <div class="brand-text">
                     <span class="brand-title">{{ $settings['brand_name'] ?? 'Forecasting' }}</span>
                     <span class="brand-subtitle">{{ $settings['brand_subname'] ?? 'Academy' }}</span>
@@ -158,7 +164,9 @@
         </div>
     </header>
 
-    <!-- Hero Section -->
+    <!-- ======================================================================
+         HERO SECTION (PALING ATAS DENGAN KARAKTER FAC_Full_Body.png)
+         ====================================================================== -->
     <section class="hero-section" id="tentang">
         <div class="container hero-grid">
             <div class="hero-content reveal-up">
@@ -190,7 +198,7 @@
                         </a>
                     @endif
                     @if (!empty($settings['hero_secondary_btn']))
-                        <a href="#fitur" class="btn-secondary btn-lg">
+                        <a href="#diagnostic-preview" class="btn-secondary btn-lg">
                             <span>{{ $settings['hero_secondary_btn'] }}</span>
                         </a>
                     @endif
@@ -209,8 +217,103 @@
                 @endif
             </div>
 
-            <!-- Kartu Pratinjau Competency Diagnostic (Data Statik) -->
+            <!-- Visual Paling Atas: Stage Karakter FAC_Full_Body.png + Floating Glass Cards -->
             <div class="hero-visual reveal-up">
+                <div class="hero-mascot-stage">
+                    <div class="hero-mascot-halo" aria-hidden="true"></div>
+                    <div class="hero-mascot-ring" aria-hidden="true"></div>
+
+                    <!-- Bubble Sapaan Atas -->
+                    <div class="hm-float hm-top-left">
+                        <span class="hm-dot-live"></span>
+                        <div class="hm-float-copy">
+                            <strong>Halo Pejuang SKD &amp; STIS! 👋</strong>
+                            <small>Siap tembus Passing Grade bareng FAC?</small>
+                        </div>
+                    </div>
+
+                    <!-- Karakter Full Body FAC -->
+                    <img src="{{ $mascotFullUrl }}" alt="Maskot Forecasting Academy" class="hero-mascot-img"
+                        fetchpriority="high">
+
+                    <div class="hero-mascot-pedestal" aria-hidden="true"></div>
+
+                    <!-- Floating Card Kanan -->
+                    <div class="hm-float hm-mid-right">
+                        <span class="hm-ic ic-blue">⏱️</span>
+                        <div class="hm-float-copy">
+                            <strong>Smart CBT Timer</strong>
+                            <small>Audit kecepatan tiap soal</small>
+                        </div>
+                    </div>
+
+                    <!-- Floating Card Bawah Kiri -->
+                    <div class="hm-float hm-bot-left">
+                        <span class="hm-ic ic-emerald">📊</span>
+                        <div class="hm-float-copy">
+                            <strong>Live Diagnostic</strong>
+                            <small>Peta sub-bab unggul &amp; lemah</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ======================================================================
+         SHOWCASE LIVE COMPETENCY DIAGNOSTIC (TEPAT DI BAWAH HERO)
+         ====================================================================== -->
+    <section class="section-block section-tinted diagnostic-showcase-section" id="diagnostic-preview">
+        <div class="container diag-showcase-grid">
+            <div class="diag-showcase-info reveal-up">
+                <span class="section-tag">SMART CBT ANALYTICS</span>
+                <h2 class="section-title diag-showcase-title">
+                    Bukan Sekadar Skor — Pahami <span class="text-gradient">Kelemahan Tiap Sub-Bab</span>
+                </h2>
+                <p class="diag-showcase-desc">
+                    Setiap sesi tryout otomatis mencatat akurasi jawaban dan durasi pengerjaan per butir soal, lalu
+                    menyusun rekomendasi belajar paling tepat sasaran untuk mendongkrak skor Anda.
+                </p>
+
+                <div class="diag-points-list">
+                    <div class="diag-point-item">
+                        <span class="dp-ic ic-blue">⏱️</span>
+                        <div>
+                            <strong>Audit Waktu per Butir Soal</strong>
+                            <p>Ketahui soal mana yang menyita waktu melebihi batas ideal agar strategi ujian lebih
+                                tenang.</p>
+                        </div>
+                    </div>
+                    <div class="diag-point-item">
+                        <span class="dp-ic ic-emerald">📈</span>
+                        <div>
+                            <strong>Peta Sub-Topik Unggul &amp; Prioritas</strong>
+                            <p>Fokus berlatih pada sub-bab bernilai rendah terlebih dahulu untuk kenaikan skor tercepat.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="diag-point-item">
+                        <span class="dp-ic ic-amber">🎯</span>
+                        <div>
+                            <strong>Rekomendasi Video &amp; Modul Otomatis</strong>
+                            <p>Coach FAC langsung mengarahkan materi pembahasan sesuai hasil rapor tryout Anda.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="diag-showcase-cta">
+                    <a href="#paket" class="btn-primary btn-lg">
+                        <span>Lihat Paket Promo🔥</span>
+                        <svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+                        </svg>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Kartu Pratinjau Competency Diagnostic + Avatar Coach FAC_Head.png -->
+            <div class="diag-showcase-visual reveal-up">
                 <div class="mockup-card">
                     <div class="mockup-header">
                         <div class="mockup-head-left">
@@ -233,8 +336,7 @@
                         </div>
 
                         <div class="diagnostic-bars">
-                            <div
-                                style="display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#059669;margin-bottom:4px;">
+                            <div class="diag-section-heading is-good">
                                 <span>Sub-Topik Unggulan</span>
                                 <span>Siap Ujian</span>
                             </div>
@@ -257,8 +359,7 @@
                                 </div>
                             @endforeach
 
-                            <div
-                                style="display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.04em;color:#e11d48;margin-top:10px;padding-top:10px;border-top:1px dashed #e2e8f0;margin-bottom:4px;">
+                            <div class="diag-section-heading is-priority">
                                 <span>Prioritas Perbaikan</span>
                                 <span>Target Naik Skor</span>
                             </div>
@@ -282,11 +383,17 @@
                             @endforeach
                         </div>
 
-                        <div class="recommendation-alert">
-                            <span class="rec-dot"></span>
-                            <p><strong>Rekomendasi Belajar:</strong> Kecepatan <em>Penalaran Silogisme</em> (94s/soal)
-                                melewati batas ideal. Tonton <strong>Video Trik 15 Detik Silogisme</strong> untuk
-                                dongkrak skor hingga +25 poin.</p>
+                        <!-- Rekomendasi Belajar dengan Avatar Maskot FAC_Head.png -->
+                        <div class="recommendation-alert has-mascot">
+                            <div class="rec-mascot-avatar">
+                                <img src="{{ $mascotHeadUrl }}" alt="Maskot FAC" loading="lazy">
+                            </div>
+                            <div class="rec-copy">
+                                <span class="rec-mascot-tag">Rekomendasi Coach FAC</span>
+                                <p>Kecepatan <em>Penalaran Silogisme</em> (94s/soal) melewati batas ideal. Tonton
+                                    <strong>Video Trik 15 Detik Silogisme</strong> untuk dongkrak skor hingga +25 poin.
+                                </p>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -409,7 +516,7 @@
     </section>
 
     <!-- Paket Pembelajaran Section -->
-    <section class="section-block" id="paket">
+    <section class="section-block" id="paket" data-default-filter="{{ $defaultPkgFilter }}">
         <div class="container">
             <div class="section-header reveal-up">
                 @if (!empty($settings['package_section_tag']))
@@ -421,91 +528,330 @@
                 @endif
             </div>
 
-            <!-- Filter Kategori Paket -->
+            <!-- Filter Kategori Paket: Semua Paket, Promo🔥 (Default), TryOut, Per Materi, Exclusive Class -->
             <div class="package-filters-wrapper reveal-up">
-                <div class="package-filters">
-                    <button type="button" class="filter-btn active" data-filter="all">Semua Paket</button>
-                    <button type="button" class="filter-btn" data-filter="bundling">Bundling Lengkap</button>
-                    <button type="button" class="filter-btn" data-filter="to_full">Tryout Full</button>
-                    <button type="button" class="filter-btn" data-filter="to_materi">Per Materi</button>
-                    <button type="button" class="filter-btn" data-filter="private_1on1">Private & Custom</button>
+                <div class="package-filters" role="tablist" aria-label="Filter Kategori Paket Belajar">
+                    <button type="button" class="filter-btn {{ $defaultPkgFilter === 'all' ? 'active' : '' }}"
+                        data-filter="all" role="tab"
+                        aria-selected="{{ $defaultPkgFilter === 'all' ? 'true' : 'false' }}">
+                        <span>Semua Paket</span>
+                        <span class="filter-count">{{ $packageTabCounts['all'] ?? $packages->count() }}</span>
+                    </button>
+
+                    <button type="button"
+                        class="filter-btn filter-btn-promo {{ $defaultPkgFilter === 'promo' ? 'active' : '' }}"
+                        data-filter="promo" role="tab"
+                        aria-selected="{{ $defaultPkgFilter === 'promo' ? 'true' : 'false' }}">
+                        <span>Promo🔥</span>
+                        <span class="filter-count">{{ $packageTabCounts['promo'] ?? 0 }}</span>
+                    </button>
+
+                    <button type="button" class="filter-btn {{ $defaultPkgFilter === 'tryout' ? 'active' : '' }}"
+                        data-filter="tryout" role="tab"
+                        aria-selected="{{ $defaultPkgFilter === 'tryout' ? 'true' : 'false' }}">
+                        <span>TryOut</span>
+                        <span class="filter-count">{{ $packageTabCounts['tryout'] ?? 0 }}</span>
+                    </button>
+
+                    <button type="button"
+                        class="filter-btn {{ $defaultPkgFilter === 'per_materi' ? 'active' : '' }}"
+                        data-filter="per_materi" role="tab"
+                        aria-selected="{{ $defaultPkgFilter === 'per_materi' ? 'true' : 'false' }}">
+                        <span>Per Materi</span>
+                        <span class="filter-count">{{ $packageTabCounts['per_materi'] ?? 0 }}</span>
+                    </button>
+
+                    <button type="button" class="filter-btn {{ $defaultPkgFilter === 'exclusive' ? 'active' : '' }}"
+                        data-filter="exclusive" role="tab"
+                        aria-selected="{{ $defaultPkgFilter === 'exclusive' ? 'true' : 'false' }}">
+                        <span>Exclusive Class</span>
+                        <span class="filter-count">{{ $packageTabCounts['exclusive'] ?? 0 }}</span>
+                    </button>
                 </div>
             </div>
 
-            <div class="packages-grid">
+            <div class="packages-grid" id="packages-grid">
                 @foreach ($packages as $pkg)
-                    <div class="package-card {{ $pkg->is_featured ? 'featured-package' : '' }} reveal-up"
-                        data-category="{{ $pkg->type }}">
+                    @php
+                        $matchesDefault = in_array($defaultPkgFilter, $pkg->filter_tags ?? ['all'], true);
+                    @endphp
+                    <div class="package-card {{ $pkg->is_featured ? 'featured-package' : '' }} {{ $pkg->is_unavailable ? 'is-pkg-unavailable' : '' }} {{ $pkg->thumbnail_url ? 'has-thumbnail' : '' }} {{ !$matchesDefault ? 'pkg-hidden' : '' }} reveal-up"
+                        data-category="{{ $pkg->type }}"
+                        data-filters="{{ implode(' ', $pkg->filter_tags ?? ['all']) }}">
 
                         <div class="pkg-top-content">
-                            <div class="pkg-badges-row">
-                                <span class="pkg-type-badge">{{ $pkg->badge_text ?? 'Paket Belajar' }}</span>
-                                @if ($pkg->is_featured)
-                                    <span class="popular-pill">Terlaris</span>
-                                @endif
-                            </div>
-
-                            <h3 class="pkg-name">{{ $pkg->name }}</h3>
-                            @if ($pkg->short_description)
-                                <p class="pkg-short-desc">{{ $pkg->short_description }}</p>
+                            {{-- Cover Thumbnail Paket (mendukung file lokal, URL langsung & Google Drive) --}}
+                            @if ($pkg->thumbnail_url)
+                                <div class="pkg-cover-wrap">
+                                    <img src="{{ $pkg->thumbnail_url }}" data-raw-src="{{ $pkg->thumbnail }}"
+                                        alt="{{ $pkg->name }}" class="pkg-cover-img" referrerpolicy="no-referrer"
+                                        loading="lazy">
+                                    <div class="pkg-cover-badges">
+                                        @if ($pkg->has_discount && $pkg->discount_pct > 0)
+                                            <span class="pkg-cover-pill pill-promo">🔥 Hemat
+                                                {{ $pkg->discount_pct }}%</span>
+                                        @endif
+                                        @if ($pkg->availability_state === 'full')
+                                            <span class="pkg-cover-pill pill-full">🔒 Kuota Penuh</span>
+                                        @elseif ($pkg->availability_state === 'upcoming')
+                                            <span class="pkg-cover-pill pill-upcoming">🕒 Segera Dibuka</span>
+                                        @elseif ($pkg->availability_state === 'closed')
+                                            <span class="pkg-cover-pill pill-closed">⛔ Ditutup</span>
+                                        @elseif ($pkg->is_featured)
+                                            <span class="pkg-cover-pill pill-popular">★ Terlaris</span>
+                                        @endif
+                                    </div>
+                                </div>
                             @endif
 
-                            <div class="pkg-pricing">
-                                @if ($pkg->discount_price)
-                                    <div class="price-strike">Rp {{ number_format($pkg->price, 0, ',', '.') }}</div>
-                                    <div class="price-main">
-                                        <span class="currency">Rp</span>
-                                        <span
-                                            class="amount">{{ number_format($pkg->discount_price, 0, ',', '.') }}</span>
+                            <div class="pkg-card-inner">
+                                <div class="pkg-badges-row">
+                                    <span class="pkg-type-badge">{{ $pkg->badge_text ?? 'Paket Belajar' }}</span>
+                                    <div class="pkg-right-badges">
+                                        @if (!$pkg->thumbnail_url && $pkg->has_discount && $pkg->discount_pct > 0)
+                                            <span class="promo-pill">🔥 -{{ $pkg->discount_pct }}%</span>
+                                        @endif
+                                        @if (!$pkg->thumbnail_url && $pkg->is_featured)
+                                            <span class="popular-pill">Terlaris</span>
+                                        @endif
                                     </div>
-                                @else
-                                    <div class="price-main">
-                                        <span class="currency">Rp</span>
-                                        <span class="amount">{{ number_format($pkg->price, 0, ',', '.') }}</span>
+                                </div>
+
+                                <h3 class="pkg-name">{{ $pkg->name }}</h3>
+
+                                @if ($pkg->short_description)
+                                    <p class="pkg-short-desc">{{ $pkg->short_description }}</p>
+                                @endif
+
+                                {{-- Ringkasan Isi Bundling (Tryout / Video / Modul / Private) --}}
+                                @if ($pkg->tryout_count > 0 || $pkg->video_count > 0 || $pkg->pdf_count > 0 || $pkg->private_sessions_count > 0)
+                                    <div class="pkg-bundle-chips">
+                                        @if ($pkg->tryout_count > 0)
+                                            <span class="pkg-bchip bc-to">🗂️ {{ $pkg->tryout_count }} TryOut</span>
+                                        @endif
+                                        @if ($pkg->video_count > 0)
+                                            <span class="pkg-bchip bc-vid">🎬 {{ $pkg->video_count }} Video</span>
+                                        @endif
+                                        @if ($pkg->pdf_count > 0)
+                                            <span class="pkg-bchip bc-pdf">📄 {{ $pkg->pdf_count }} Modul</span>
+                                        @endif
+                                        @if ($pkg->private_sessions_count > 0)
+                                            <span class="pkg-bchip bc-priv">👨‍🏫 {{ $pkg->private_sessions_count }}x
+                                                Private</span>
+                                        @endif
                                     </div>
                                 @endif
-                            </div>
 
-                            <ul class="pkg-features">
-                                @foreach ($pkg->features_list as $featItem)
-                                    <li>
-                                        <svg class="check-icon" viewBox="0 0 20 20" fill="currentColor">
-                                            <path fill-rule="evenodd"
-                                                d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                                                clip-rule="evenodd" />
-                                        </svg>
-                                        <span>{{ $featItem }}</span>
-                                    </li>
-                                @endforeach
-                            </ul>
+                                {{-- Harga & Masa Aktif --}}
+                                <div class="pkg-pricing">
+                                    @if ($pkg->has_discount)
+                                        <div class="price-strike-row">
+                                            <span class="price-strike">Rp
+                                                {{ number_format($pkg->price, 0, ',', '.') }}</span>
+                                            <span class="price-save-tag">Hemat Rp
+                                                {{ number_format($pkg->price - $pkg->discount_price, 0, ',', '.') }}</span>
+                                        </div>
+                                        <div class="price-main">
+                                            <span class="currency">Rp</span>
+                                            <span
+                                                class="amount">{{ number_format($pkg->discount_price, 0, ',', '.') }}</span>
+                                            <span class="period">/ {{ $pkg->active_period_days ?? 365 }} hari</span>
+                                        </div>
+                                    @else
+                                        <div class="price-main">
+                                            <span class="currency">Rp</span>
+                                            <span class="amount">{{ number_format($pkg->price, 0, ',', '.') }}</span>
+                                            <span class="period">/ {{ $pkg->active_period_days ?? 365 }} hari</span>
+                                        </div>
+                                    @endif
+                                </div>
+
+                                {{-- Panel Kuota, Full Note & Jadwal Pendaftaran --}}
+                                @if (
+                                    $pkg->max_quota ||
+                                        $pkg->is_full ||
+                                        $pkg->full_note ||
+                                        $pkg->registration_open_label ||
+                                        $pkg->registration_close_label)
+                                    <div class="pkg-availability-box state-{{ $pkg->availability_state }}">
+                                        <div class="pkg-av-top">
+                                            @if ($pkg->availability_state === 'full')
+                                                <span class="pkg-av-status">🔴 Kuota Penuh</span>
+                                            @elseif ($pkg->availability_state === 'upcoming')
+                                                <span class="pkg-av-status">🕒 Segera Dibuka</span>
+                                            @elseif ($pkg->availability_state === 'closed')
+                                                <span class="pkg-av-status">⛔ Pendaftaran Ditutup</span>
+                                            @elseif ($pkg->availability_state === 'nearly_full')
+                                                <span class="pkg-av-status">⚡ Sisa {{ $pkg->remaining_quota }}
+                                                    Kursi!</span>
+                                            @else
+                                                <span class="pkg-av-status">✅ Kuota Tersedia</span>
+                                            @endif
+
+                                            @if ($pkg->max_quota)
+                                                <span
+                                                    class="pkg-av-count">{{ $pkg->enrolled_count }}/{{ $pkg->max_quota }}
+                                                    peserta</span>
+                                            @endif
+                                        </div>
+
+                                        @if ($pkg->max_quota)
+                                            <div class="pkg-av-bar">
+                                                <div class="pkg-av-fill" style="width: {{ $pkg->quota_pct }}%">
+                                                </div>
+                                            </div>
+                                        @endif
+
+                                        @if ($pkg->full_note)
+                                            <p class="pkg-av-note">{{ $pkg->full_note }}</p>
+                                        @endif
+
+                                        @if ($pkg->availability_state === 'upcoming' && $pkg->registration_open_label)
+                                            <p class="pkg-av-sched">Dibuka:
+                                                <strong>{{ $pkg->registration_open_label }}</strong></p>
+                                        @elseif ($pkg->registration_close_label && !$pkg->is_unavailable)
+                                            <p class="pkg-av-sched">Ditutup:
+                                                <strong>{{ $pkg->registration_close_label }}</strong></p>
+                                        @endif
+                                    </div>
+                                @endif
+
+                                {{-- Checklist Fitur Etalase --}}
+                                @if (count($pkg->features_list) > 0)
+                                    <ul class="pkg-features">
+                                        @foreach ($pkg->features_list as $featItem)
+                                            <li>
+                                                <svg class="check-icon" viewBox="0 0 20 20" fill="currentColor">
+                                                    <path fill-rule="evenodd"
+                                                        d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
+                                                        clip-rule="evenodd" />
+                                                </svg>
+                                                <span>{{ $featItem }}</span>
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                @endif
+                            </div>
                         </div>
 
-                        <div class="pkg-footer">
-                            @auth
-                                <a href="{{ $authDashboardUrl }}"
-                                    class="btn-choose-pkg {{ $pkg->is_featured ? 'btn-primary' : 'btn-outline' }}">
-                                    <span>{{ $authPackageCtaLabel }}</span>
-                                    <svg width="16" height="16" fill="none" stroke="currentColor"
-                                        stroke-width="2.2" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round"
-                                            d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                                    </svg>
+                        <div class="pkg-footer {{ $pkg->thumbnail_url ? 'pkg-footer-padded' : '' }}">
+                            @if ($pkg->is_unavailable)
+                                <a href="{{ $pkg->wa_inquiry_url }}" target="_blank" rel="noopener noreferrer"
+                                    class="btn-choose-pkg btn-waitlist">
+                                    @if ($pkg->availability_state === 'full')
+                                        <span>Kuota Penuh · Daftar Waitlist WA</span>
+                                    @elseif ($pkg->availability_state === 'upcoming')
+                                        <span>Segera Dibuka · Ingatkan via WA</span>
+                                    @else
+                                        <span>Tutup · Tanya Batch Berikutnya</span>
+                                    @endif
                                 </a>
                             @else
-                                <button type="button"
-                                    class="btn-choose-pkg {{ $pkg->is_featured ? 'btn-primary' : 'btn-outline' }} login-modal-trigger"
-                                    data-package="{{ $pkg->name }}">
-                                    <span>Ambil Paket Ini</span>
-                                    <svg width="16" height="16" fill="none" stroke="currentColor"
-                                        stroke-width="2.2" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round"
-                                            d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                                    </svg>
-                                </button>
-                            @endauth
+                                @auth
+                                    <a href="{{ $authDashboardUrl }}"
+                                        class="btn-choose-pkg {{ $pkg->is_featured ? 'btn-primary' : 'btn-outline' }}">
+                                        <span>{{ $authPackageCtaLabel }}</span>
+                                        <svg width="16" height="16" fill="none" stroke="currentColor"
+                                            stroke-width="2.2" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round"
+                                                d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                                        </svg>
+                                    </a>
+                                @else
+                                    <button type="button"
+                                        class="btn-choose-pkg {{ $pkg->is_featured ? 'btn-primary' : 'btn-outline' }} login-modal-trigger"
+                                        data-package="{{ $pkg->name }}">
+                                        <span>{{ $pkg->has_discount ? 'Ambil Promo Sekarang' : 'Ambil Paket Ini' }}</span>
+                                        <svg width="16" height="16" fill="none" stroke="currentColor"
+                                            stroke-width="2.2" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round"
+                                                d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                                        </svg>
+                                    </button>
+                                @endauth
+                            @endif
                         </div>
                     </div>
                 @endforeach
+            </div>
+
+            <!-- Empty State jika kategori (misal Promo🔥) sedang tidak memiliki paket aktif -->
+            <div class="pkg-empty-state" id="pkg-empty-state"
+                style="{{ ($packageTabCounts[$defaultPkgFilter] ?? 0) > 0 ? 'display:none;' : '' }}">
+                <img src="{{ $mascotHeadUrl }}" alt="Maskot FAC" class="pkg-empty-mascot" loading="lazy">
+                <h4 id="pkg-empty-title">Belum ada paket di kategori ini</h4>
+                <p id="pkg-empty-desc">Cek kategori paket lainnya atau klik tombol di bawah untuk melihat seluruh
+                    katalog kami.</p>
+                <button type="button" class="btn-primary btn-empty-show-all" id="btn-empty-show-all">
+                    Lihat Semua Paket
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- Konsultasi Cepat Banner (Coach FAC Concierge Card dengan FAC_Head.png) -->
+    <section class="section-block mascot-spotlight-section" id="konsultasi">
+        <div class="container">
+            <div class="mascot-banner reveal-up">
+                <div class="mascot-banner-glow" aria-hidden="true"></div>
+
+                <div class="mascot-banner-content">
+                    <div class="mascot-pill">
+                        <span class="hm-dot-live"></span>
+                        <span>Konsultasi Belajar Gratis · Admin Aktif</span>
+                    </div>
+
+                    <h2 class="mascot-banner-title">
+                        Masih Bingung Pilih Paket atau Strategi Lolos <span class="text-gradient">SKD &amp;
+                            STIS?</span>
+                    </h2>
+
+                    <p class="mascot-banner-desc">
+                        Ceritakan target ujian, kendala materi, atau jadwal belajarmu. Tim konsultan Forecasting Academy
+                        siap bantu pilihkan paket paling hemat dan strategi latihan yang pas untukmu.
+                    </p>
+
+                    <div class="mascot-highlights">
+                        <span class="mascot-hl-chip">✅ Rekomendasi Paket Sesuai Target</span>
+                        <span class="mascot-hl-chip">⚡ Respon Cepat via WhatsApp</span>
+                        <span class="mascot-hl-chip">🎯 Konsultasi Gratis</span>
+                    </div>
+
+                    <div class="mascot-cta-row">
+                        <a href="{{ $waConsultUrl }}" target="_blank" rel="noopener noreferrer"
+                            class="btn-wa-primary btn-lg">
+                            <svg width="20" height="20" viewBox="0 0 32 32" fill="currentColor"
+                                aria-hidden="true">
+                                <path
+                                    d="M16.002 3.2c-7.06 0-12.8 5.74-12.8 12.8 0 2.256.59 4.456 1.71 6.394L3.1 29l6.784-1.778A12.74 12.74 0 0 0 16.002 28.8c7.06 0 12.8-5.74 12.8-12.8s-5.74-12.8-12.8-12.8zm7.46 18.08c-.314.888-1.836 1.696-2.556 1.804-.65.098-1.494.14-2.412-.152-.556-.176-1.27-.412-2.186-.808-3.848-1.662-6.36-5.536-6.552-5.792-.192-.256-1.564-2.08-1.564-3.968s.99-2.816 1.34-3.2c.352-.384.768-.48 1.024-.48.256 0 .512.002.736.014.236.012.552-.09.864.66.32.768 1.088 2.656 1.184 2.848.096.192.16.416.032.672-.128.256-.192.416-.384.64-.192.224-.404.5-.576.672-.192.192-.392.4-.168.784.224.384.996 1.644 2.14 2.664 1.47 1.31 2.71 1.716 3.094 1.908.384.192.608.16.832-.096.224-.256.96-1.12 1.216-1.504.256-.384.512-.32.864-.192.352.128 2.24 1.056 2.624 1.248.384.192.64.288.736.448.096.16.096.928-.218 1.816z" />
+                            </svg>
+                            <span>Konsultasi via WhatsApp</span>
+                        </a>
+
+                        @guest
+                            <button type="button" class="btn-secondary btn-lg login-modal-trigger">
+                                <span>Daftar Akun Gratis</span>
+                            </button>
+                        @else
+                            <a href="{{ $authDashboardUrl }}" class="btn-secondary btn-lg">
+                                <span>{{ $authDashboardLabel }}</span>
+                            </a>
+                        @endguest
+                    </div>
+                </div>
+
+                <!-- Coach FAC Concierge Card -->
+                <div class="coach-concierge-card">
+                    <div class="coach-avatar-ring">
+                        <img src="{{ $mascotHeadUrl }}" alt="Coach Forecasting Academy" loading="lazy">
+                        <span class="coach-online-badge" title="Admin Online"></span>
+                    </div>
+                    <strong class="coach-card-name">Coach &amp; Admin FAC</strong>
+                    <span class="coach-card-phone">WhatsApp · {{ $waDisplayPhone }}</span>
+                    <div class="coach-chat-bubble">
+                        "Halo! Kirim pesan saja kalau butuh dibantu pilih paket promo atau info jadwal Exclusive Class."
+                    </div>
+                </div>
             </div>
         </div>
     </section>
@@ -630,8 +976,8 @@
                                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                                 <circle cx="12" cy="12" r="3" />
                             </svg>
-                            <svg class="eye-closed" width="18" height="18" viewBox="0 0 24 24" fill="none"
-                                stroke="currentColor" stroke-width="2" style="display:none;">
+                            <svg class="eye-closed" width="18" height="18" viewBox="0 0 24 24"
+                                fill="none" stroke="currentColor" stroke-width="2" style="display:none;">
                                 <path stroke-linecap="round" stroke-linejoin="round"
                                     d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24" />
                                 <line x1="1" y1="1" x2="23" y2="23" />
@@ -665,7 +1011,8 @@
                 <div class="footer-col">
                     <a href="{{ route('beranda') }}" class="brand-logo footer-logo">
                         <img src="{{ $berandaLogoUrl }}"
-                            alt="Logo {{ $settings['brand_name'] ?? 'Forecasting Academy' }}" class="brand-logo-img">
+                            alt="Logo {{ $settings['brand_name'] ?? 'Forecasting Academy' }}"
+                            class="brand-logo-img">
                         <div class="brand-text">
                             <span class="brand-title">{{ $settings['brand_name'] ?? 'Forecasting' }}</span>
                             <span class="brand-subtitle">{{ $settings['brand_subname'] ?? 'Academy' }}</span>
@@ -720,6 +1067,34 @@
             @endif
         </div>
     </footer>
+
+    <!-- Floating WhatsApp Button (Pojok Kanan Bawah dengan Maskot FAC_Head.png) -->
+    <div class="wa-float-wrap" id="wa-float-wrap">
+        <div class="wa-tooltip" id="wa-tooltip" role="status">
+            <img src="{{ $mascotHeadUrl }}" alt="Maskot FAC" class="wa-tooltip-avatar">
+            <div class="wa-tooltip-text">
+                <strong>Butuh bantuan?</strong>
+                <span>Chat Admin FAC ({{ $waDisplayPhone }})</span>
+            </div>
+            <button type="button" class="wa-tooltip-close" id="wa-tooltip-close"
+                aria-label="Tutup pesan singkat">×</button>
+        </div>
+
+        <a href="{{ $waFloatingUrl }}" target="_blank" rel="noopener noreferrer" class="wa-float-btn"
+            aria-label="Hubungi Admin Forecasting Academy via WhatsApp">
+            <span class="wa-pulse-ring" aria-hidden="true"></span>
+            <span class="wa-btn-mascot">
+                <img src="{{ $mascotHeadUrl }}" alt="FAC">
+            </span>
+            <span class="wa-btn-ic" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 32 32" fill="currentColor">
+                    <path
+                        d="M16.002 3.2c-7.06 0-12.8 5.74-12.8 12.8 0 2.256.59 4.456 1.71 6.394L3.1 29l6.784-1.778A12.74 12.74 0 0 0 16.002 28.8c7.06 0 12.8-5.74 12.8-12.8s-5.74-12.8-12.8-12.8zm7.46 18.08c-.314.888-1.836 1.696-2.556 1.804-.65.098-1.494.14-2.412-.152-.556-.176-1.27-.412-2.186-.808-3.848-1.662-6.36-5.536-6.552-5.792-.192-.256-1.564-2.08-1.564-3.968s.99-2.816 1.34-3.2c.352-.384.768-.48 1.024-.48.256 0 .512.002.736.014.236.012.552-.09.864.66.32.768 1.088 2.656 1.184 2.848.096.192.16.416.032.672-.128.256-.192.416-.384.64-.192.224-.404.5-.576.672-.192.192-.392.4-.168.784.224.384.996 1.644 2.14 2.664 1.47 1.31 2.71 1.716 3.094 1.908.384.192.608.16.832-.096.224-.256.96-1.12 1.216-1.504.256-.384.512-.32.864-.192.352.128 2.24 1.056 2.624 1.248.384.192.64.288.736.448.096.16.096.928-.218 1.816z" />
+                </svg>
+            </span>
+            <span class="wa-btn-label">Chat Admin</span>
+        </a>
+    </div>
 
     <!-- Pemanggilan JavaScript Terpisah dengan Cache-Busting Otomatis -->
     <script src="{{ $berandaJsUrl }}"></script>

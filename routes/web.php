@@ -210,6 +210,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/tryout', [DashboardController::class, 'tryouts'])->name('dashboard.tryouts');
         Route::get('/psikotes', [DashboardController::class, 'psikotes'])->name('dashboard.psikotes');
         Route::get('/paket', [DashboardController::class, 'packages'])->name('dashboard.packages');
+        Route::delete('/transaksi/{id}', [DashboardController::class, 'deleteTransaction'])->name('dashboard.transactions.destroy');
         Route::get('/pengaturan', [DashboardController::class, 'settings'])->name('dashboard.settings');
 
         // Video Materi & Modul PDF Terproteksi (Paket Aktif & Free Preview)
